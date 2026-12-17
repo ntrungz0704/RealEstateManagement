@@ -141,65 +141,53 @@ function lstatOrNull(targetPath: string): fs.Stats | null {
   }
 }
 
+function verifyDirectoryComponentsNoSymlinks(targetDir: string): string {
+  const resolved = path.resolve(targetDir);
+  const parsed = path.parse(resolved);
+  const rel = resolved.slice(parsed.root.length);
+  const segments = rel.split(path.sep).filter(Boolean);
+
+  let current = parsed.root;
+  for (const seg of segments) {
+    current = path.join(current, seg);
+    const stat = lstatOrNull(current);
+    if (stat) {
+      if (stat.isSymbolicLink()) {
+        throw new MediaSecurityError(
+          "SYMLINK_NOT_ALLOWED",
+          403,
+          `Phát hiện symlink trong đường dẫn thư mục: ${seg}`,
+        );
+      }
+      if (!stat.isDirectory()) {
+        throw new MediaSecurityError(
+          "INVALID_STORAGE_ROOT",
+          500,
+          `Thành phần đường dẫn không phải thư mục hợp lệ: ${seg}`,
+        );
+      }
+    }
+  }
+
+  fs.mkdirSync(resolved, { recursive: true });
+  return fs.realpathSync(resolved);
+}
+
 /**
- * Verifies that `storageRoot` is a real directory (not a symlink, including
- * dangling symlinks) and, when `trustedDataDir` is provided, is strictly
- * contained within the canonical `trustedDataDir`.
+ * Verifies every existing path component from filesystem root to `trustedDataDir`
+ * and `storageRoot`, rejecting any symlinked component, and enforces that
+ * `storageRoot` is strictly contained within `canonicalDataDir`.
  */
 export function ensureVerifiedStorageRoot(
   storageRoot: string,
   trustedDataDir?: string,
 ): string {
-  let canonicalDataDir: string | null = null;
-  if (trustedDataDir !== undefined) {
-    const resolvedDataDir = path.resolve(trustedDataDir);
-    const dataDirStat = lstatOrNull(resolvedDataDir);
-    if (dataDirStat) {
-      if (dataDirStat.isSymbolicLink()) {
-        throw new MediaSecurityError(
-          "SYMLINK_NOT_ALLOWED",
-          403,
-          "Thư mục dữ liệu gốc không được phép là liên kết biểu tượng (symlink).",
-        );
-      }
-      if (!dataDirStat.isDirectory()) {
-        throw new MediaSecurityError(
-          "INVALID_STORAGE_ROOT",
-          500,
-          "Thư mục dữ liệu gốc không hợp lệ.",
-        );
-      }
-    } else {
-      fs.mkdirSync(resolvedDataDir, { recursive: true });
-    }
-    canonicalDataDir = fs.realpathSync(resolvedDataDir);
-  }
+  const canonicalDataDir =
+    trustedDataDir !== undefined
+      ? verifyDirectoryComponentsNoSymlinks(trustedDataDir)
+      : null;
 
-  const resolvedRoot = path.resolve(storageRoot);
-  const parentDir = path.dirname(resolvedRoot);
-  fs.mkdirSync(parentDir, { recursive: true });
-
-  const rootStat = lstatOrNull(resolvedRoot);
-  if (rootStat) {
-    if (rootStat.isSymbolicLink()) {
-      throw new MediaSecurityError(
-        "SYMLINK_NOT_ALLOWED",
-        403,
-        "Thư mục gốc lưu trữ không được phép là liên kết biểu tượng (symlink).",
-      );
-    }
-    if (!rootStat.isDirectory()) {
-      throw new MediaSecurityError(
-        "INVALID_STORAGE_ROOT",
-        500,
-        "Thư mục gốc lưu trữ không hợp lệ.",
-      );
-    }
-  } else {
-    fs.mkdirSync(resolvedRoot, { recursive: true });
-  }
-
-  const canonicalRoot = fs.realpathSync(resolvedRoot);
+  const canonicalRoot = verifyDirectoryComponentsNoSymlinks(storageRoot);
   if (
     canonicalDataDir !== null &&
     !isContainedInCanonicalBase(canonicalDataDir, canonicalRoot)
@@ -431,10 +419,66 @@ export function stageMediaFileForDeletion(
   return stagedPath;
 }
 
-export function commitStagedMediaDeletion(stagedPath: string): void {
-  if (lstatOrNull(stagedPath)) {
-    fs.unlinkSync(stagedPath);
+const STAGED_FILENAME_REGEX = /^\.del-[0-9a-f-]{36}$/i;
+
+export function validateStagedPath(
+  stagedPath: string,
+  storageRoot: string,
+  trustedDataDir?: string,
+): string {
+  const canonicalBase = ensureVerifiedStorageRoot(storageRoot, trustedDataDir);
+  const resolvedStaged = path.resolve(stagedPath);
+  const baseName = path.basename(resolvedStaged);
+  if (!STAGED_FILENAME_REGEX.test(baseName)) {
+    throw new MediaSecurityError(
+      "INVALID_STAGED_PATH",
+      403,
+      "Tên tệp cách ly không hợp lệ.",
+    );
   }
+  const parentDir = path.dirname(resolvedStaged);
+  const parentStat = lstatOrNull(parentDir);
+  if (!parentStat || parentStat.isSymbolicLink() || !parentStat.isDirectory()) {
+    throw new MediaSecurityError(
+      "PATH_ESCAPE_DETECTED",
+      403,
+      "Thư mục chứa tệp cách ly không hợp lệ.",
+    );
+  }
+  const realParent = fs.realpathSync(parentDir);
+  if (realParent !== canonicalBase) {
+    throw new MediaSecurityError(
+      "PATH_ESCAPE_DETECTED",
+      403,
+      "Đường dẫn tệp cách ly nằm ngoài thư mục lưu trữ cho phép.",
+    );
+  }
+  return path.join(canonicalBase, baseName);
+}
+
+export function commitStagedMediaDeletion(
+  stagedPath: string,
+  storageRoot?: string,
+  trustedDataDir?: string,
+): boolean {
+  const verifiedPath =
+    storageRoot !== undefined
+      ? validateStagedPath(stagedPath, storageRoot, trustedDataDir)
+      : stagedPath;
+
+  const stat = lstatOrNull(verifiedPath);
+  if (!stat) {
+    return false;
+  }
+  if (stat.isSymbolicLink() || !stat.isFile()) {
+    throw new MediaSecurityError(
+      "SYMLINK_NOT_ALLOWED",
+      403,
+      "Không được phép xóa liên kết biểu tượng hoặc thư mục.",
+    );
+  }
+  fs.unlinkSync(verifiedPath);
+  return true;
 }
 
 export function restoreStagedMediaFile(
@@ -443,13 +487,25 @@ export function restoreStagedMediaFile(
   relativePath: string,
   trustedDataDir?: string,
 ): void {
+  const verifiedStaged = validateStagedPath(
+    stagedPath,
+    storageRoot,
+    trustedDataDir,
+  );
   const { targetPath } = resolveContainedMediaPath(
     storageRoot,
     relativePath,
     trustedDataDir,
   );
-  if (lstatOrNull(stagedPath)) {
-    fs.renameSync(stagedPath, targetPath);
+  if (lstatOrNull(targetPath)) {
+    throw new MediaSecurityError(
+      "RESTORE_TARGET_EXISTS",
+      409,
+      "Không thể khôi phục tệp vì đường dẫn đích đã tồn tại tệp khác.",
+    );
+  }
+  if (lstatOrNull(verifiedStaged)) {
+    fs.renameSync(verifiedStaged, targetPath);
   }
 }
 

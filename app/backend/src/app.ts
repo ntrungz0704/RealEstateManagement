@@ -92,6 +92,15 @@ export async function buildApp(
     maxPdfMb: env.MAX_PDF_UPLOAD_MB,
   });
 
+  // DEF-02: Recover any pending media deletion tasks on startup before accepting requests
+  const recoveryResult = await mediaService.recoverPendingDeletions();
+  if (recoveryResult.failed > 0) {
+    app.log.warn(
+      { recoveryResult },
+      "Some pending media deletion recovery tasks failed during startup; tasks preserved for retry.",
+    );
+  }
+
   registerAuthRoutes(app, authService);
   registerSearchRoutes(app, authService);
   registerSourceRoutes(app, authService, sourceService);

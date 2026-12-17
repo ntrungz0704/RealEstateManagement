@@ -65,7 +65,11 @@ export interface MediaFsOps {
     relativePath: string,
     trustedDataDir?: string,
   ) => string | null;
-  commitDeletion: (stagedPath: string) => void;
+  commitDeletion: (
+    stagedPath: string,
+    storageRoot?: string,
+    trustedDataDir?: string,
+  ) => boolean;
   restoreStaged: (
     stagedPath: string,
     storageRoot: string,
@@ -270,15 +274,51 @@ export class MediaService {
       );
     }
 
-    const stagedPath = this.fsOps.stageForDeletion(
-      this.storageRoot,
-      row.relativeFilePath,
-      this.trustedDataDir,
-    );
-
     const taskId = crypto.randomUUID();
     const nowIso = new Date().toISOString();
 
+    // State 1: Persist deletion INTENT before any filesystem mutation
+    await this.db.insert(mediaDeletionTasks).values({
+      id: taskId,
+      mediaId,
+      propertyId,
+      relativeFilePath: row.relativeFilePath,
+      stagedPath: "",
+      status: "INTENT",
+      lastError: null,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
+
+    // State 2: Stage physical file
+    let stagedPath: string | null = null;
+    try {
+      stagedPath = this.fsOps.stageForDeletion(
+        this.storageRoot,
+        row.relativeFilePath,
+        this.trustedDataDir,
+      );
+      await this.db
+        .update(mediaDeletionTasks)
+        .set({
+          stagedPath: stagedPath ?? "",
+          status: "STAGED",
+          updatedAt: new Date().toISOString(),
+        })
+        .where(eq(mediaDeletionTasks.id, taskId));
+    } catch (stageErr) {
+      await this.db
+        .update(mediaDeletionTasks)
+        .set({
+          lastError:
+            stageErr instanceof Error ? stageErr.message : String(stageErr),
+          updatedAt: new Date().toISOString(),
+        })
+        .where(eq(mediaDeletionTasks.id, taskId));
+      throw stageErr;
+    }
+
+    // State 3: Atomically delete property_media row and transition task to PENDING_CLEANUP
     try {
       await this.db.run(sql.raw("BEGIN IMMEDIATE"));
       try {
@@ -291,18 +331,14 @@ export class MediaService {
             ),
           );
 
-        if (stagedPath) {
-          await this.db.insert(mediaDeletionTasks).values({
-            id: taskId,
-            mediaId,
-            propertyId,
-            stagedPath,
+        await this.db
+          .update(mediaDeletionTasks)
+          .set({
             status: "PENDING_CLEANUP",
-            lastError: null,
-            createdAt: nowIso,
-            updatedAt: nowIso,
-          });
-        }
+            updatedAt: new Date().toISOString(),
+          })
+          .where(eq(mediaDeletionTasks.id, taskId));
+
         await this.db.run(sql.raw("COMMIT"));
       } catch (txErr) {
         try {
@@ -321,6 +357,9 @@ export class MediaService {
             row.relativeFilePath,
             this.trustedDataDir,
           );
+          await this.db
+            .delete(mediaDeletionTasks)
+            .where(eq(mediaDeletionTasks.id, taskId));
         } catch (restoreErr) {
           throw new MediaSecurityError(
             "MEDIA_DELETE_COMPENSATION_FAILED",
@@ -328,13 +367,22 @@ export class MediaService {
             `Xóa metadata thất bại và không thể khôi phục tệp (${stagedPath} -> ${row.relativeFilePath}): ${restoreErr instanceof Error ? restoreErr.message : String(restoreErr)}`,
           );
         }
+      } else {
+        await this.db
+          .delete(mediaDeletionTasks)
+          .where(eq(mediaDeletionTasks.id, taskId));
       }
       throw dbErr;
     }
 
+    // State 4: Physically unlink staged file and remove recovery task
     if (stagedPath) {
       try {
-        this.fsOps.commitDeletion(stagedPath);
+        this.fsOps.commitDeletion(
+          stagedPath,
+          this.storageRoot,
+          this.trustedDataDir,
+        );
         await this.db
           .delete(mediaDeletionTasks)
           .where(eq(mediaDeletionTasks.id, taskId));
@@ -355,32 +403,62 @@ export class MediaService {
           `Metadata đã được xóa và tệp đã được cách ly, nhưng dọn dẹp tệp vật lý thất bại (đã lưu tác vụ khôi phục ${taskId}): ${errMsg}`,
         );
       }
+    } else {
+      await this.db
+        .delete(mediaDeletionTasks)
+        .where(eq(mediaDeletionTasks.id, taskId));
     }
   }
 
   /**
-   * Idempotently retries any pending physical media deletions recorded in
-   * `media_deletion_tasks` (e.g. after a previous unlink failure or crash).
+   * Idempotently recovers any incomplete media deletion tasks (`INTENT`,
+   * `STAGED`, `PENDING_CLEANUP`) after a failure or process restart.
    */
   async recoverPendingDeletions(): Promise<{
     recovered: number;
     failed: number;
   }> {
-    const tasks = await this.db
-      .select()
-      .from(mediaDeletionTasks)
-      .where(eq(mediaDeletionTasks.status, "PENDING_CLEANUP"));
+    const tasks = await this.db.select().from(mediaDeletionTasks);
 
     let recovered = 0;
     let failed = 0;
 
     for (const task of tasks) {
       try {
-        this.fsOps.commitDeletion(task.stagedPath);
-        await this.db
-          .delete(mediaDeletionTasks)
-          .where(eq(mediaDeletionTasks.id, task.id));
-        recovered++;
+        if (task.status === "INTENT") {
+          // Crash before staging: original state is intact; clean up intent
+          await this.db
+            .delete(mediaDeletionTasks)
+            .where(eq(mediaDeletionTasks.id, task.id));
+          recovered++;
+        } else if (task.status === "STAGED") {
+          // Crash after staging but before metadata deletion: restore file
+          if (task.stagedPath && task.relativeFilePath) {
+            this.fsOps.restoreStaged(
+              task.stagedPath,
+              this.storageRoot,
+              task.relativeFilePath,
+              this.trustedDataDir,
+            );
+          }
+          await this.db
+            .delete(mediaDeletionTasks)
+            .where(eq(mediaDeletionTasks.id, task.id));
+          recovered++;
+        } else if (task.status === "PENDING_CLEANUP") {
+          // Metadata already deleted: validate stagedPath and unlink
+          if (task.stagedPath) {
+            this.fsOps.commitDeletion(
+              task.stagedPath,
+              this.storageRoot,
+              this.trustedDataDir,
+            );
+          }
+          await this.db
+            .delete(mediaDeletionTasks)
+            .where(eq(mediaDeletionTasks.id, task.id));
+          recovered++;
+        }
       } catch (err) {
         failed++;
         await this.db

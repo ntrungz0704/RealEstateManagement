@@ -297,11 +297,21 @@ export async function applyPropertyMigrations(client: Client): Promise<void> {
       id TEXT PRIMARY KEY,
       media_id TEXT NOT NULL,
       property_id TEXT NOT NULL,
-      staged_path TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'PENDING_CLEANUP',
+      relative_file_path TEXT NOT NULL DEFAULT '',
+      staged_path TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'INTENT',
       last_error TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     )
   `);
+
+  const delTableInfo = await client.execute(
+    `PRAGMA table_info(media_deletion_tasks)`,
+  );
+  if (!delTableInfo.rows.some((r) => String(r.name) === "relative_file_path")) {
+    await client.execute(
+      `ALTER TABLE media_deletion_tasks ADD COLUMN relative_file_path TEXT NOT NULL DEFAULT ''`,
+    );
+  }
 }

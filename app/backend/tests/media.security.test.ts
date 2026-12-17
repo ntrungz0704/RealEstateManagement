@@ -307,11 +307,19 @@ describe("PBI-004 Media Storage Security & Containment", () => {
       {
         stageForDeletion: stageMediaFileForDeletion,
         restoreStaged: restoreStagedMediaFile,
-        commitDeletion: (stagedPath: string) => {
+        commitDeletion: (
+          stagedPath: string,
+          storageRoot?: string,
+          trustedDataDir?: string,
+        ) => {
           if (failUnlink) {
             throw new Error("Simulated EACCES unlink failure");
           }
-          commitStagedMediaDeletion(stagedPath);
+          return commitStagedMediaDeletion(
+            stagedPath,
+            storageRoot,
+            trustedDataDir,
+          );
         },
       },
     );
@@ -345,6 +353,82 @@ describe("PBI-004 Media Storage Security & Containment", () => {
     const rec2 = await mediaService.recoverPendingDeletions();
     expect(rec2).toEqual({ recovered: 0, failed: 0 });
 
+    // 5. Tampered stagedPath in recovery task is rejected and preserved
+    await dbConn.db.insert(mediaDeletionTasks).values({
+      id: "tampered-task-1",
+      mediaId: "m-1",
+      propertyId: prop.id,
+      relativeFilePath: `${prop.id}/x.png`,
+      stagedPath: path.join(dataDir, "outside-secret.txt"),
+      status: "PENDING_CLEANUP",
+      lastError: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    const recTampered = await mediaService.recoverPendingDeletions();
+    expect(recTampered).toEqual({ recovered: 0, failed: 1 });
+    const tamperedRows = await dbConn.db.select().from(mediaDeletionTasks);
+    expect(tamperedRows).toHaveLength(1);
+    expect(tamperedRows[0]!.lastError).toBeTruthy();
+
     dbConn.close();
+  });
+
+  it("DEF-05: restoreStagedMediaFile refuses to overwrite an unrelated existing file", () => {
+    const root = makeTempDir("rem-no-overwrite-");
+    writeMediaFileSafely(root, "prop-1/orig.png", PNG_MAGIC);
+    const staged = stageMediaFileForDeletion(root, "prop-1/orig.png");
+    expect(staged).not.toBeNull();
+
+    // Unrelated file appears at targetPath
+    writeMediaFileSafely(root, "prop-1/orig.png", PNG_MAGIC);
+
+    expect(() =>
+      restoreStagedMediaFile(staged!, root, "prop-1/orig.png"),
+    ).toThrow(MediaSecurityError);
+  });
+
+  it("DEF-02: buildApp() automatically recovers pending deletion tasks on startup", async () => {
+    const dataDir = makeTempDir("rem-startup-rec-");
+    const dbDir = makeTempDir("rem-startup-db-");
+    const dbPath = path.join(dbDir, "app.sqlite");
+
+    const env = loadEnv({
+      ...process.env,
+      NODE_ENV: "test",
+      DATABASE_PATH: dbPath,
+      DATA_DIR: dataDir,
+    });
+
+    // First boot: create property, stage a file, and insert a PENDING_CLEANUP task
+    const app1 = await buildApp({ env, logger: false });
+    const storageRoot = path.resolve(dataDir, "media");
+    writeMediaFileSafely(storageRoot, "p1/orphan.png", PNG_MAGIC, dataDir);
+    const staged = stageMediaFileForDeletion(
+      storageRoot,
+      "p1/orphan.png",
+      dataDir,
+    );
+    expect(staged).not.toBeNull();
+
+    const dbConn = await createSqliteConnection(dbPath, 5000);
+    await dbConn.db.insert(mediaDeletionTasks).values({
+      id: "startup-task-1",
+      mediaId: "m-startup",
+      propertyId: "p1",
+      relativeFilePath: "p1/orphan.png",
+      stagedPath: staged!,
+      status: "PENDING_CLEANUP",
+      lastError: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    dbConn.close();
+    await app1.app.close();
+
+    // Second boot: buildApp() should automatically unlink staged file and clear task
+    const app2 = await buildApp({ env, logger: false });
+    expect(fs.existsSync(staged!)).toBe(false);
+    await app2.app.close();
   });
 });
