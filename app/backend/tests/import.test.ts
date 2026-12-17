@@ -260,7 +260,8 @@ describe("PBI-009 Import API, Persistence & Duplicate Boundary", () => {
     const summary = execRes.json().data;
     expect(summary.status).toBe("PARTIAL");
     expect(summary.totalItems).toBe(3);
-    expect(summary.successCount).toBe(1);
+    expect(summary.successCount).toBe(0);
+    expect(summary.pendingDuplicateCount).toBe(1);
     expect(summary.errorCount).toBe(2);
 
     // Duplicate execution prevented
@@ -272,13 +273,13 @@ describe("PBI-009 Import API, Persistence & Duplicate Boundary", () => {
     });
     expect(dupExec.statusCode).toBe(404);
 
-    // Verify DB persistence
+    // Verify DB persistence: fail-safe default provider creates SourceRecord (PENDING_REVIEW) & CrawlResult, no Property
     const jobs = await db.select().from(crawlJobs);
     expect(jobs).toHaveLength(1);
     expect(jobs[0]!.status).toBe("PARTIAL");
     expect(await db.select().from(sourceRecords)).toHaveLength(1);
     expect(await db.select().from(crawlResults)).toHaveLength(3);
-    expect(await db.select().from(properties)).toHaveLength(1);
+    expect(await db.select().from(properties)).toHaveLength(0);
 
     // Error report download
     const reportRes = await app.inject({
@@ -292,7 +293,7 @@ describe("PBI-009 Import API, Persistence & Duplicate Boundary", () => {
   });
 
   it("handles NEW, AUTO_MERGED, and PENDING_REVIEW via DuplicateDecisionProvider boundary", async () => {
-    const { app, db, cookie } = await setupAuthedApp();
+    const { db } = await setupAuthedApp();
     const sourceId = crypto.randomUUID();
     const now = new Date().toISOString();
     await db.insert(propertySources).values({
@@ -339,5 +340,164 @@ describe("PBI-009 Import API, Persistence & Duplicate Boundary", () => {
     expect(summary.successCount).toBe(1);
     expect(summary.autoMergedCount).toBe(1);
     expect(summary.pendingDuplicateCount).toBe(1);
+  });
+
+  it("DEF-01 & DEF-04: rejects AUTO_MERGED to nonexistent property and rejects inactive Source Profile", async () => {
+    const { db } = await setupAuthedApp();
+    const inactiveSourceId = crypto.randomUUID();
+    const now = new Date().toISOString();
+    await db.insert(propertySources).values({
+      id: inactiveSourceId,
+      name: "Nguồn Ngừng Hoạt Động",
+      normalizedName: "nguon ngung hoat dong",
+      sourceType: "BROKER",
+      trustScore: 3,
+      isActive: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const propertyService = new PropertyService(db);
+    const importService = new ImportService(db, propertyService);
+    const parsed = await parseImportFile(
+      "inactive.csv",
+      Buffer.from("Tiêu đề\nBĐS 1", "utf8"),
+    );
+
+    await expect(
+      importService.executeImport(parsed, inactiveSourceId, {
+        "Tiêu đề": "title",
+      }),
+    ).rejects.toThrow(/ngừng hoạt động/);
+    expect(await db.select().from(crawlJobs)).toHaveLength(0);
+
+    // Active source + AUTO_MERGED to nonexistent property
+    const activeSourceId = crypto.randomUUID();
+    await db.insert(propertySources).values({
+      id: activeSourceId,
+      name: "Nguồn Hoạt Động",
+      normalizedName: "nguon hoat dong",
+      sourceType: "BROKER",
+      trustScore: 3,
+      isActive: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const badAutoMergeService = new ImportService(db, propertyService, {
+      async evaluate() {
+        return {
+          decision: "AUTO_MERGED" as const,
+          matchedPropertyId: crypto.randomUUID(),
+        };
+      },
+    });
+
+    const badSummary = await badAutoMergeService.executeImport(
+      parsed,
+      activeSourceId,
+      { "Tiêu đề": "title" },
+    );
+    expect(badSummary.status).toBe("FAILED");
+    expect(badSummary.errorCount).toBe(1);
+    expect(await db.select().from(sourceRecords)).toHaveLength(0);
+  });
+
+  it("DEF-02: rolls back Property atomically if SourceRecord insertion fails, while subsequent row succeeds", async () => {
+    const { db } = await setupAuthedApp();
+    const sourceId = crypto.randomUUID();
+    const now = new Date().toISOString();
+    await db.insert(propertySources).values({
+      id: sourceId,
+      name: "Nguồn Atomic Test",
+      normalizedName: "nguon atomic test",
+      sourceType: "BROKER",
+      trustScore: 3,
+      isActive: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const propertyService = new PropertyService(db);
+    const importService = new ImportService(db, propertyService, {
+      async evaluate() {
+        return { decision: "NEW" as const };
+      },
+    });
+
+    // Inject failure on first sourceRecords insert only
+    const origInsert = db.insert.bind(db);
+    let sourceRecordInsertCount = 0;
+    db.insert = ((table: unknown) => {
+      if (table === sourceRecords) {
+        sourceRecordInsertCount++;
+        if (sourceRecordInsertCount === 1) {
+          return {
+            values: async () => {
+              throw new Error("Simulated SourceRecord failure");
+            },
+          } as never;
+        }
+      }
+      return origInsert(table as never);
+    }) as typeof db.insert;
+
+    const parsed = await parseImportFile(
+      "atomic.csv",
+      Buffer.from("Tiêu đề\nBĐS Lỗi Rollback\nBĐS Thành Công", "utf8"),
+    );
+
+    const summary = await importService.executeImport(parsed, sourceId, {
+      "Tiêu đề": "title",
+    });
+
+    expect(summary.status).toBe("PARTIAL");
+    expect(summary.successCount).toBe(1);
+    expect(summary.errorCount).toBe(1);
+    // First property must have been rolled back; only second property exists
+    const persistedProps = await db.select().from(properties);
+    expect(persistedProps).toHaveLength(1);
+    expect(persistedProps[0]!.title).toBe("BĐS Thành Công");
+  });
+
+  it("DEF-03: validates Custom Fields (NUMBER, BOOLEAN, unknown key) against PropertyTypeDefinition", async () => {
+    const { db } = await setupAuthedApp();
+    const propertyService = new PropertyService(db);
+    const importService = new ImportService(db, propertyService);
+
+    const parsed = await parseImportFile(
+      "custom.csv",
+      Buffer.from(
+        "Tiêu đề,Số phòng ngủ,Có hồ bơi\nBiệt thự A,4,có\nBiệt thự B,abc,không",
+        "utf8",
+      ),
+    );
+
+    const preview = importService.previewImport(
+      parsed,
+      {
+        "Tiêu đề": "title",
+        "Số phòng ngủ": "custom:bedrooms",
+        "Có hồ bơi": "custom:has_pool",
+      },
+      "VILLA",
+    );
+
+    expect(preview.validCount).toBe(1);
+    expect(preview.invalidCount).toBe(1);
+    expect(preview.rows[0]!.normalized?.customFields).toEqual([
+      {
+        fieldKey: "bedrooms",
+        fieldLabel: "Số phòng ngủ",
+        fieldValue: "4",
+        valueType: "NUMBER",
+      },
+      {
+        fieldKey: "has_pool",
+        fieldLabel: "Có hồ bơi",
+        fieldValue: "true",
+        valueType: "BOOLEAN",
+      },
+    ]);
   });
 });

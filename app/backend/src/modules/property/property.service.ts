@@ -714,6 +714,16 @@ export class PropertyService {
   }
 
   async createProperty(input: CreatePropertyInput): Promise<PublicPropertyDto> {
+    return this.withTransaction(() => this.createPropertyInCurrentTx(input));
+  }
+
+  /**
+   * Executes property creation within an already-open `withDbTransaction`
+   * boundary (used by atomic multi-table workflows such as PBI-009 import).
+   */
+  async createPropertyInCurrentTx(
+    input: CreatePropertyInput,
+  ): Promise<PublicPropertyDto> {
     await this.assertValidPropertyType(input.propertyTypeCode);
     if (input.sourceId) {
       await this.assertValidSourceId(input.sourceId);
@@ -724,7 +734,7 @@ export class PropertyService {
       input.customFields ?? [],
     );
 
-    return this.withTransaction(async () => {
+    {
       const nowIso = new Date().toISOString();
       const id = crypto.randomUUID();
       const code = await this.allocateNextCode();
@@ -810,7 +820,7 @@ export class PropertyService {
       await this.syncPropertyFts(id);
 
       return toPublicPropertyDto(newRow, locRow, featRows);
-    });
+    }
   }
 
   async updateProperty(

@@ -69,7 +69,7 @@ export interface NormalizedPropertyPayload {
     fieldKey: string;
     fieldLabel: string;
     fieldValue: string;
-    valueType: "TEXT" | "NUMBER" | "BOOLEAN";
+    valueType: "TEXT" | "NUMBER" | "BOOLEAN" | "SELECT";
   }>;
 }
 
@@ -94,7 +94,11 @@ export interface ImportPreviewResult {
 export type DuplicateDecision =
   | { decision: "NEW" }
   | { decision: "AUTO_MERGED"; matchedPropertyId: string }
-  | { decision: "PENDING_REVIEW"; candidatePropertyId?: string };
+  | {
+      decision: "PENDING_REVIEW";
+      candidatePropertyId?: string;
+      reason?: string;
+    };
 
 export interface DuplicateDecisionProvider {
   evaluate(
@@ -105,7 +109,11 @@ export interface DuplicateDecisionProvider {
 
 export const defaultDuplicateDecisionProvider: DuplicateDecisionProvider = {
   async evaluate() {
-    return { decision: "NEW" };
+    return {
+      decision: "PENDING_REVIEW",
+      reason:
+        "Chức năng kiểm tra trùng lặp (PBI-010) chưa được kích hoạt; bản ghi được chuyển sang chờ duyệt.",
+    };
   },
 };
 

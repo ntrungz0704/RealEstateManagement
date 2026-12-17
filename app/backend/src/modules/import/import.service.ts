@@ -5,9 +5,11 @@ import * as schema from "../../core/db/schema.js";
 import {
   crawlJobs,
   crawlResults,
+  properties,
   propertySources,
   sourceRecords,
 } from "../../core/db/schema.js";
+import { withDbTransaction } from "../../core/db/transaction.js";
 import { DEFAULT_PROPERTY_TYPES } from "../property/propertyTypeConfig.js";
 import type { PropertyService } from "../property/property.service.js";
 import { mapAndNormalizeRow } from "./import.normalizer.js";
@@ -119,6 +121,7 @@ export class ImportService {
   previewImport(
     parsed: ParsedFileResult,
     mappings: Record<string, ImportTargetField | "">,
+    defaultPropertyTypeCode = "TOWNHOUSE",
   ): ImportPreviewResult {
     validateColumnMappings(mappings);
 
@@ -134,6 +137,7 @@ export class ImportService {
         row.raw,
         mappings,
         DEFAULT_PROPERTY_TYPES,
+        defaultPropertyTypeCode,
       );
 
       if (errors.length > 0 || !normalized) {
@@ -174,10 +178,11 @@ export class ImportService {
     parsed: ParsedFileResult,
     sourceId: string,
     mappings: Record<string, ImportTargetField | "">,
+    defaultPropertyTypeCode = "TOWNHOUSE",
   ): Promise<ImportExecutionSummary> {
     validateColumnMappings(mappings);
 
-    // 1. Validate Source Profile exists and is active
+    // 1. Validate Source Profile exists, is active, and is not soft-deleted (DEF-04)
     const [source] = await this.db
       .select()
       .from(propertySources)
@@ -185,15 +190,16 @@ export class ImportService {
         and(
           eq(propertySources.id, sourceId),
           isNull(propertySources.deletedAt),
+          eq(propertySources.isActive, true),
         ),
       )
       .limit(1);
 
     if (!source) {
       throw new ImportHttpError(
-        404,
-        "SOURCE_NOT_FOUND",
-        "Không tìm thấy nguồn hàng hoặc nguồn hàng đã bị xóa.",
+        400,
+        "SOURCE_INACTIVE_OR_NOT_FOUND",
+        "Nguồn hàng không tồn tại, đã bị xóa hoặc đang ngừng hoạt động.",
       );
     }
 
@@ -230,6 +236,7 @@ export class ImportService {
         row.raw,
         mappings,
         DEFAULT_PROPERTY_TYPES,
+        defaultPropertyTypeCode,
       );
 
       if (rowErrors.length > 0 || !normalized) {
@@ -256,97 +263,124 @@ export class ImportService {
         const sourceRecordId = crypto.randomUUID();
 
         if (decision.decision === "NEW") {
-          const created = await this.propertyService.createProperty({
-            title: normalized.title,
-            transactionType: normalized.transactionType,
-            propertyTypeCode: normalized.propertyTypeCode,
-            priceVnd: normalized.priceVnd,
-            areaSqm: normalized.areaSqm,
-            location: {
-              fullAddress: normalized.addressLine,
-              ward: normalized.ward,
-              district: normalized.district,
-              province: normalized.province,
-            },
-            availabilityStatus: normalized.availabilityStatus,
-            verificationStatus: normalized.verificationStatus,
-            notes: normalized.notes ?? undefined,
-            sourceId,
-            customFields: normalized.customFields.map((cf) => ({
-              fieldKey: cf.fieldKey,
-              fieldLabel: cf.fieldLabel,
-              fieldValue: cf.fieldValue,
-              valueType: cf.valueType,
-            })),
+          const createdId = await withDbTransaction(this.db, async () => {
+            const created =
+              await this.propertyService.createPropertyInCurrentTx({
+                title: normalized.title,
+                transactionType: normalized.transactionType,
+                propertyTypeCode: normalized.propertyTypeCode,
+                priceVnd: normalized.priceVnd,
+                areaSqm: normalized.areaSqm,
+                location: {
+                  fullAddress: normalized.addressLine,
+                  ward: normalized.ward,
+                  district: normalized.district,
+                  province: normalized.province,
+                },
+                availabilityStatus: normalized.availabilityStatus,
+                verificationStatus: normalized.verificationStatus,
+                notes: normalized.notes ?? undefined,
+                sourceId,
+                customFields: normalized.customFields.map((cf) => ({
+                  fieldKey: cf.fieldKey,
+                  fieldLabel: cf.fieldLabel,
+                  fieldValue: cf.fieldValue,
+                  valueType: cf.valueType,
+                })),
+              });
+
+            await this.db.insert(sourceRecords).values({
+              id: sourceRecordId,
+              sourceId,
+              propertyId: created.id,
+              externalUrl: normalized.externalUrl,
+              rawPayload: JSON.stringify(row.raw),
+              normalizedPayload: JSON.stringify(normalized),
+              status: "LINKED",
+              createdAt: now,
+              updatedAt: now,
+            });
+
+            await this.db.insert(crawlResults).values({
+              id: crypto.randomUUID(),
+              crawlJobId: jobId,
+              sourceRecordId,
+              rowNumber: row.rowNumber,
+              status: "SUCCESS",
+              createdAt: now,
+            });
+
+            return created.id;
           });
 
-          createdPropertyIds.push(created.id);
-
-          await this.db.insert(sourceRecords).values({
-            id: sourceRecordId,
-            sourceId,
-            propertyId: created.id,
-            externalUrl: normalized.externalUrl,
-            rawPayload: JSON.stringify(row.raw),
-            normalizedPayload: JSON.stringify(normalized),
-            status: "LINKED",
-            createdAt: now,
-            updatedAt: now,
-          });
-
-          await this.db.insert(crawlResults).values({
-            id: crypto.randomUUID(),
-            crawlJobId: jobId,
-            sourceRecordId,
-            rowNumber: row.rowNumber,
-            status: "SUCCESS",
-            createdAt: now,
-          });
-
+          createdPropertyIds.push(createdId);
           successCount++;
         } else if (decision.decision === "AUTO_MERGED") {
-          await this.db.insert(sourceRecords).values({
-            id: sourceRecordId,
-            sourceId,
-            propertyId: decision.matchedPropertyId,
-            externalUrl: normalized.externalUrl,
-            rawPayload: JSON.stringify(row.raw),
-            normalizedPayload: JSON.stringify(normalized),
-            status: "AUTO_MERGED",
-            createdAt: now,
-            updatedAt: now,
-          });
+          await withDbTransaction(this.db, async () => {
+            const [targetProp] = await this.db
+              .select({ id: properties.id })
+              .from(properties)
+              .where(
+                and(
+                  eq(properties.id, decision.matchedPropertyId),
+                  isNull(properties.deletedAt),
+                ),
+              )
+              .limit(1);
 
-          await this.db.insert(crawlResults).values({
-            id: crypto.randomUUID(),
-            crawlJobId: jobId,
-            sourceRecordId,
-            rowNumber: row.rowNumber,
-            status: "AUTO_MERGED",
-            createdAt: now,
+            if (!targetProp) {
+              throw new ImportHttpError(
+                400,
+                "IMPORT_INVALID_AUTO_MERGE_TARGET",
+                `BĐS đích (${decision.matchedPropertyId}) để tự động gộp không tồn tại hoặc đã bị xóa.`,
+              );
+            }
+
+            await this.db.insert(sourceRecords).values({
+              id: sourceRecordId,
+              sourceId,
+              propertyId: decision.matchedPropertyId,
+              externalUrl: normalized.externalUrl,
+              rawPayload: JSON.stringify(row.raw),
+              normalizedPayload: JSON.stringify(normalized),
+              status: "AUTO_MERGED",
+              createdAt: now,
+              updatedAt: now,
+            });
+
+            await this.db.insert(crawlResults).values({
+              id: crypto.randomUUID(),
+              crawlJobId: jobId,
+              sourceRecordId,
+              rowNumber: row.rowNumber,
+              status: "AUTO_MERGED",
+              createdAt: now,
+            });
           });
 
           autoMergedCount++;
         } else {
-          await this.db.insert(sourceRecords).values({
-            id: sourceRecordId,
-            sourceId,
-            propertyId: null,
-            externalUrl: normalized.externalUrl,
-            rawPayload: JSON.stringify(row.raw),
-            normalizedPayload: JSON.stringify(normalized),
-            status: "PENDING_REVIEW",
-            createdAt: now,
-            updatedAt: now,
-          });
+          await withDbTransaction(this.db, async () => {
+            await this.db.insert(sourceRecords).values({
+              id: sourceRecordId,
+              sourceId,
+              propertyId: null,
+              externalUrl: normalized.externalUrl,
+              rawPayload: JSON.stringify(row.raw),
+              normalizedPayload: JSON.stringify(normalized),
+              status: "PENDING_REVIEW",
+              createdAt: now,
+              updatedAt: now,
+            });
 
-          await this.db.insert(crawlResults).values({
-            id: crypto.randomUUID(),
-            crawlJobId: jobId,
-            sourceRecordId,
-            rowNumber: row.rowNumber,
-            status: "PENDING_REVIEW",
-            createdAt: now,
+            await this.db.insert(crawlResults).values({
+              id: crypto.randomUUID(),
+              crawlJobId: jobId,
+              sourceRecordId,
+              rowNumber: row.rowNumber,
+              status: "PENDING_REVIEW",
+              createdAt: now,
+            });
           });
 
           pendingDuplicateCount++;

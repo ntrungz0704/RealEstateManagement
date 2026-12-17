@@ -32,12 +32,14 @@ const mappingsSchema = z.record(z.string(), z.string());
 const previewBodySchema = z.object({
   uploadId: z.string().uuid(),
   mappings: mappingsSchema,
+  defaultPropertyTypeCode: z.string().optional(),
 });
 
 const executeBodySchema = z.object({
   uploadId: z.string().uuid(),
   sourceId: z.string().uuid(),
   mappings: mappingsSchema,
+  defaultPropertyTypeCode: z.string().optional(),
 });
 
 const errorReportBodySchema = z.object({
@@ -138,6 +140,7 @@ export function registerImportRoutes(
       const preview = importService.previewImport(
         staged.parsed,
         body.mappings as Record<string, ImportTargetField | "">,
+        body.defaultPropertyTypeCode,
       );
 
       return reply.status(200).send({
@@ -174,6 +177,7 @@ export function registerImportRoutes(
           staged.parsed,
           body.sourceId,
           body.mappings as Record<string, ImportTargetField | "">,
+          body.defaultPropertyTypeCode,
         );
         stagedUploads.delete(body.uploadId);
         return reply.status(200).send({

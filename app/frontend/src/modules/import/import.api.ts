@@ -97,10 +97,12 @@ export async function parseImportFileApi(
 export async function previewImportApi(
   uploadId: string,
   mappings: Record<string, string>,
+  defaultPropertyTypeCode?: string,
 ): Promise<ImportPreviewResponse> {
   return jsonPost<ImportPreviewResponse>("/api/v1/import/preview", {
     uploadId,
     mappings,
+    defaultPropertyTypeCode,
   });
 }
 
@@ -108,11 +110,13 @@ export async function executeImportApi(
   uploadId: string,
   sourceId: string,
   mappings: Record<string, string>,
+  defaultPropertyTypeCode?: string,
 ): Promise<ImportExecutionResponse> {
   return jsonPost<ImportExecutionResponse>("/api/v1/import/execute", {
     uploadId,
     sourceId,
     mappings,
+    defaultPropertyTypeCode,
   });
 }
 

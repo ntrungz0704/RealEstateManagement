@@ -216,6 +216,7 @@ export function mapAndNormalizeRow(
   raw: Record<string, string>,
   mappings: Record<string, ImportTargetField | "">,
   catalog: readonly PropertyTypeDefinition[],
+  defaultPropertyTypeCode = "TOWNHOUSE",
 ): {
   normalized: NormalizedPropertyPayload | null;
   errors: RowValidationError[];
@@ -258,7 +259,10 @@ export function mapAndNormalizeRow(
   }
 
   const typeEntry = getMapped("propertyTypeCode");
-  const typeRes = normalizePropertyTypeCode(typeEntry.val, catalog);
+  const typeRes = normalizePropertyTypeCode(
+    typeEntry.val || defaultPropertyTypeCode,
+    catalog,
+  );
   if (typeRes.error) {
     errors.push({
       rowNumber,
@@ -317,15 +321,94 @@ export function mapAndNormalizeRow(
     });
   }
 
+  const typeDef = catalog.find((c) => c.code === typeRes.value);
   const customFields: NormalizedPropertyPayload["customFields"] = [];
   for (const [col, target] of Object.entries(mappings)) {
     if (typeof target === "string" && target.startsWith("custom:")) {
       const fieldKey = target.slice("custom:".length).trim();
       const val = (raw[col] ?? "").trim();
-      if (fieldKey && val !== "") {
+      if (!fieldKey) continue;
+
+      const fieldDef = typeDef?.customFields.find(
+        (cf) => cf.fieldKey === fieldKey,
+      );
+      if (!fieldDef) {
+        errors.push({
+          rowNumber,
+          sourceColumn: col,
+          targetField: target,
+          originalValue: val,
+          message: `Trường tùy chỉnh "${fieldKey}" không thuộc loại hình BĐS "${typeRes.value}".`,
+        });
+        continue;
+      }
+
+      if (val === "") continue;
+
+      if (fieldDef.valueType === "NUMBER") {
+        const num = Number(val.replace(",", "."));
+        if (!Number.isFinite(num)) {
+          errors.push({
+            rowNumber,
+            sourceColumn: col,
+            targetField: target,
+            originalValue: val,
+            message: `Trường "${fieldDef.fieldLabel}" phải là số hợp lệ.`,
+          });
+          continue;
+        }
         customFields.push({
           fieldKey,
-          fieldLabel: col,
+          fieldLabel: fieldDef.fieldLabel,
+          fieldValue: String(num),
+          valueType: "NUMBER",
+        });
+      } else if (fieldDef.valueType === "BOOLEAN") {
+        const lower = normText(val);
+        let boolStr: string | null = null;
+        if (["true", "1", "có", "co", "yes"].includes(lower)) boolStr = "true";
+        else if (["false", "0", "không", "khong", "no"].includes(lower))
+          boolStr = "false";
+        if (!boolStr) {
+          errors.push({
+            rowNumber,
+            sourceColumn: col,
+            targetField: target,
+            originalValue: val,
+            message: `Trường "${fieldDef.fieldLabel}" phải là giá trị đúng/sai (true/false hoặc có/không).`,
+          });
+          continue;
+        }
+        customFields.push({
+          fieldKey,
+          fieldLabel: fieldDef.fieldLabel,
+          fieldValue: boolStr,
+          valueType: "BOOLEAN",
+        });
+      } else if (fieldDef.valueType === "SELECT") {
+        const matchedOpt = fieldDef.options?.find(
+          (opt) => normText(opt) === normText(val),
+        );
+        if (!matchedOpt) {
+          errors.push({
+            rowNumber,
+            sourceColumn: col,
+            targetField: target,
+            originalValue: val,
+            message: `Giá trị "${val}" không hợp lệ cho trường "${fieldDef.fieldLabel}".`,
+          });
+          continue;
+        }
+        customFields.push({
+          fieldKey,
+          fieldLabel: fieldDef.fieldLabel,
+          fieldValue: matchedOpt,
+          valueType: "SELECT",
+        });
+      } else {
+        customFields.push({
+          fieldKey,
+          fieldLabel: fieldDef.fieldLabel,
           fieldValue: val,
           valueType: "TEXT",
         });

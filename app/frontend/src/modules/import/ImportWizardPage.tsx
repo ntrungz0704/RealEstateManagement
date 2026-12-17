@@ -15,6 +15,19 @@ interface SourceItem {
   id: string;
   name: string;
   sourceType: string;
+  isActive?: boolean;
+}
+
+interface CustomFieldDef {
+  fieldKey: string;
+  fieldLabel: string;
+  valueType: string;
+}
+
+interface PropertyTypeDef {
+  code: string;
+  displayName: string;
+  customFields: CustomFieldDef[];
 }
 
 const TARGET_FIELD_OPTIONS = [
@@ -40,6 +53,8 @@ export function ImportWizardPage() {
   const [step, setStep] = useState<WizardStep>(1);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [selectedSourceId, setSelectedSourceId] = useState<string>("");
+  const [defaultPropertyTypeCode, setDefaultPropertyTypeCode] =
+    useState<string>("TOWNHOUSE");
   const [parsed, setParsed] = useState<ParsedImportResponse | null>(null);
   const [mappings, setMappings] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState<ImportPreviewResponse | null>(null);
@@ -59,12 +74,57 @@ export function ImportWizardPage() {
         ok: boolean;
         data?: { items: SourceItem[] };
       };
+
       if (!res.ok || !json.ok || !json.data) {
         throw new Error("Không thể tải danh sách nguồn hàng.");
       }
       return json.data;
     },
   });
+
+  const propertyTypesQuery = useQuery<{ items: PropertyTypeDef[] }>({
+    queryKey: ["import-property-types"],
+    queryFn: async () => {
+      const res = await fetch("/api/v1/property-types", {
+        credentials: "include",
+      });
+      const json = (await res.json()) as {
+        ok: boolean;
+        data?: { items: PropertyTypeDef[] };
+      };
+
+      if (!res.ok || !json.ok || !json.data) {
+        return { items: [] };
+      }
+      return json.data;
+    },
+  });
+
+  const selectedTypeDef = propertyTypesQuery.data?.items.find(
+    (t) => t.code === defaultPropertyTypeCode,
+  );
+  const availableCustomFields = selectedTypeDef?.customFields ?? [];
+
+  const handlePropertyTypeChange = (nextCode: string) => {
+    setDefaultPropertyTypeCode(nextCode);
+    const nextDef = propertyTypesQuery.data?.items.find(
+      (t) => t.code === nextCode,
+    );
+    const validCustomKeys = new Set(
+      (nextDef?.customFields ?? []).map((cf) => `custom:${cf.fieldKey}`),
+    );
+    setMappings((prev) => {
+      const cleaned: Record<string, string> = {};
+      for (const [col, target] of Object.entries(prev)) {
+        if (target.startsWith("custom:") && !validCustomKeys.has(target)) {
+          cleaned[col] = "";
+        } else {
+          cleaned[col] = target;
+        }
+      }
+      return cleaned;
+    });
+  };
 
   const handleParse = async () => {
     if (!selectedFile) {
@@ -99,7 +159,11 @@ export function ImportWizardPage() {
     setErrorMsg(null);
     setIsLoading(true);
     try {
-      const res = await previewImportApi(parsed.uploadId, mappings);
+      const res = await previewImportApi(
+        parsed.uploadId,
+        mappings,
+        defaultPropertyTypeCode,
+      );
       setPreview(res);
       setStep(3);
     } catch (err) {
@@ -118,6 +182,7 @@ export function ImportWizardPage() {
         parsed.uploadId,
         selectedSourceId,
         mappings,
+        defaultPropertyTypeCode,
       );
       setExecution(res);
       setStep(4);
@@ -222,11 +287,13 @@ export function ImportWizardPage() {
               className="w-full max-w-md rounded-md border border-slate-300 px-3 py-2 text-sm"
             >
               <option value="">-- Chọn nguồn hàng --</option>
-              {sourcesQuery.data?.items.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} ({s.sourceType})
-                </option>
-              ))}
+              {sourcesQuery.data?.items
+                .filter((s) => s.isActive !== false)
+                .map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} ({s.sourceType})
+                  </option>
+                ))}
             </select>
           </div>
 
@@ -274,6 +341,31 @@ export function ImportWizardPage() {
             <strong>Tiêu đề BĐS</strong>).
           </div>
 
+          <div>
+            <label
+              htmlFor="import-property-type-select"
+              className="mb-1 block text-sm font-medium text-slate-700"
+            >
+              Loại hình BĐS mặc định (để hiển thị Trường tùy chỉnh)
+            </label>
+            <select
+              id="import-property-type-select"
+              value={defaultPropertyTypeCode}
+              onChange={(e) => handlePropertyTypeChange(e.target.value)}
+              className="w-full max-w-xs rounded-md border border-slate-300 px-2.5 py-1.5 text-sm"
+            >
+              {(propertyTypesQuery.data?.items ?? []).length > 0 ? (
+                propertyTypesQuery.data!.items.map((t) => (
+                  <option key={t.code} value={t.code}>
+                    {t.displayName}
+                  </option>
+                ))
+              ) : (
+                <option value="TOWNHOUSE">Nhà phố</option>
+              )}
+            </select>
+          </div>
+
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
@@ -307,6 +399,14 @@ export function ImportWizardPage() {
                         {TARGET_FIELD_OPTIONS.map((opt) => (
                           <option key={opt.value} value={opt.value}>
                             {opt.label}
+                          </option>
+                        ))}
+                        {availableCustomFields.map((cf) => (
+                          <option
+                            key={`custom:${cf.fieldKey}`}
+                            value={`custom:${cf.fieldKey}`}
+                          >
+                            [Tùy chỉnh] {cf.fieldLabel} ({cf.valueType})
                           </option>
                         ))}
                       </select>
