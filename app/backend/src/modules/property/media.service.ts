@@ -11,7 +11,9 @@ import {
 } from "../../core/db/schema.js";
 import {
   commitStagedMediaDeletion,
+  computeDeterministicStagedPath,
   deleteContainedMediaFile,
+  inspectMediaFilePresence,
   MediaSecurityError,
   readContainedMediaFile,
   restoreStagedMediaFile,
@@ -64,6 +66,7 @@ export interface MediaFsOps {
     storageRoot: string,
     relativePath: string,
     trustedDataDir?: string,
+    explicitStagedPath?: string,
   ) => string | null;
   commitDeletion: (
     stagedPath: string,
@@ -276,27 +279,33 @@ export class MediaService {
 
     const taskId = crypto.randomUUID();
     const nowIso = new Date().toISOString();
+    const expectedStagedPath = computeDeterministicStagedPath(
+      this.storageRoot,
+      taskId,
+      this.trustedDataDir,
+    );
 
-    // State 1: Persist deletion INTENT before any filesystem mutation
+    // State 1: Persist deletion INTENT with deterministic stagedPath BEFORE any filesystem mutation
     await this.db.insert(mediaDeletionTasks).values({
       id: taskId,
       mediaId,
       propertyId,
       relativeFilePath: row.relativeFilePath,
-      stagedPath: "",
+      stagedPath: expectedStagedPath,
       status: "INTENT",
       lastError: null,
       createdAt: nowIso,
       updatedAt: nowIso,
     });
 
-    // State 2: Stage physical file
+    // State 2: Stage physical file to the pre-recorded deterministic stagedPath
     let stagedPath: string | null = null;
     try {
       stagedPath = this.fsOps.stageForDeletion(
         this.storageRoot,
         row.relativeFilePath,
         this.trustedDataDir,
+        expectedStagedPath,
       );
       await this.db
         .update(mediaDeletionTasks)
@@ -425,28 +434,58 @@ export class MediaService {
 
     for (const task of tasks) {
       try {
-        if (task.status === "INTENT") {
-          // Crash before staging: original state is intact; clean up intent
-          await this.db
-            .delete(mediaDeletionTasks)
-            .where(eq(mediaDeletionTasks.id, task.id));
-          recovered++;
-        } else if (task.status === "STAGED") {
-          // Crash after staging but before metadata deletion: restore file
-          if (task.stagedPath && task.relativeFilePath) {
+        if (task.status === "INTENT" || task.status === "STAGED") {
+          const { originalExists, stagedExists } = inspectMediaFilePresence(
+            this.storageRoot,
+            task.relativeFilePath,
+            task.stagedPath,
+            this.trustedDataDir,
+          );
+
+          if (originalExists && !stagedExists) {
+            // Crash before rename: original intact, safely cancel task
+            await this.db
+              .delete(mediaDeletionTasks)
+              .where(eq(mediaDeletionTasks.id, task.id));
+            recovered++;
+          } else if (!originalExists && stagedExists) {
+            // Crash after rename (either before or after STAGED update): restore original
             this.fsOps.restoreStaged(
               task.stagedPath,
               this.storageRoot,
               task.relativeFilePath,
               this.trustedDataDir,
             );
+            await this.db
+              .delete(mediaDeletionTasks)
+              .where(eq(mediaDeletionTasks.id, task.id));
+            recovered++;
+          } else if (originalExists && stagedExists) {
+            throw new MediaSecurityError(
+              "RECOVERY_CONFLICT_BOTH_EXIST",
+              409,
+              "Cả tệp gốc và tệp cách ly đều tồn tại; cần kiểm tra thủ công.",
+            );
+          } else {
+            const metaRows = await this.db
+              .select({ id: propertyMedia.id })
+              .from(propertyMedia)
+              .where(eq(propertyMedia.id, task.mediaId))
+              .limit(1);
+            if (metaRows.length > 0) {
+              throw new MediaSecurityError(
+                "RECOVERY_MISSING_FILES",
+                500,
+                "Không tìm thấy cả tệp gốc lẫn tệp cách ly trong khi metadata vẫn tồn tại.",
+              );
+            }
+            await this.db
+              .delete(mediaDeletionTasks)
+              .where(eq(mediaDeletionTasks.id, task.id));
+            recovered++;
           }
-          await this.db
-            .delete(mediaDeletionTasks)
-            .where(eq(mediaDeletionTasks.id, task.id));
-          recovered++;
         } else if (task.status === "PENDING_CLEANUP") {
-          // Metadata already deleted: validate stagedPath and unlink
+          // Metadata already deleted: validate stagedPath and unlink (idempotent if already absent)
           if (task.stagedPath) {
             this.fsOps.commitDeletion(
               task.stagedPath,

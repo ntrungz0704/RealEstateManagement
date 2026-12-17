@@ -392,10 +392,67 @@ export function readContainedMediaFile(
   }
 }
 
+export function computeDeterministicStagedPath(
+  storageRoot: string,
+  taskId: string,
+  trustedDataDir?: string,
+): string {
+  const canonicalBase = ensureVerifiedStorageRoot(storageRoot, trustedDataDir);
+  const candidate = path.join(canonicalBase, `.del-${taskId}`);
+  return validateStagedPath(candidate, storageRoot, trustedDataDir);
+}
+
+export function inspectMediaFilePresence(
+  storageRoot: string,
+  relativePath: string,
+  stagedPath: string,
+  trustedDataDir?: string,
+): { originalExists: boolean; stagedExists: boolean } {
+  const { targetPath } = resolveContainedMediaPath(
+    storageRoot,
+    relativePath,
+    trustedDataDir,
+  );
+  const origStat = lstatOrNull(targetPath);
+  if (origStat && (origStat.isSymbolicLink() || !origStat.isFile())) {
+    throw new MediaSecurityError(
+      "SYMLINK_NOT_ALLOWED",
+      403,
+      "Tệp gốc không hợp lệ hoặc là symlink.",
+    );
+  }
+
+  let stagedExists = false;
+  if (stagedPath) {
+    const verifiedStaged = validateStagedPath(
+      stagedPath,
+      storageRoot,
+      trustedDataDir,
+    );
+    const stagedStat = lstatOrNull(verifiedStaged);
+    if (stagedStat) {
+      if (stagedStat.isSymbolicLink() || !stagedStat.isFile()) {
+        throw new MediaSecurityError(
+          "SYMLINK_NOT_ALLOWED",
+          403,
+          "Tệp cách ly không hợp lệ hoặc là symlink.",
+        );
+      }
+      stagedExists = true;
+    }
+  }
+
+  return {
+    originalExists: origStat !== null,
+    stagedExists,
+  };
+}
+
 export function stageMediaFileForDeletion(
   storageRoot: string,
   relativePath: string,
   trustedDataDir?: string,
+  explicitStagedPath?: string,
 ): string | null {
   const { canonicalBase, targetPath } = resolveContainedMediaPath(
     storageRoot,
@@ -414,7 +471,9 @@ export function stageMediaFileForDeletion(
     );
   }
 
-  const stagedPath = path.join(canonicalBase, `.del-${crypto.randomUUID()}`);
+  const stagedPath = explicitStagedPath
+    ? validateStagedPath(explicitStagedPath, storageRoot, trustedDataDir)
+    : path.join(canonicalBase, `.del-${crypto.randomUUID()}`);
   fs.renameSync(targetPath, stagedPath);
   return stagedPath;
 }

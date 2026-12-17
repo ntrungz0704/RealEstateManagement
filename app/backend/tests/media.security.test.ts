@@ -16,6 +16,7 @@ import { loadEnv } from "../src/core/config/env.js";
 import {
   MediaSecurityError,
   commitStagedMediaDeletion,
+  computeDeterministicStagedPath,
   ensureVerifiedStorageRoot,
   readContainedMediaFile,
   resolveContainedMediaPath,
@@ -430,5 +431,125 @@ describe("PBI-004 Media Storage Security & Containment", () => {
     const app2 = await buildApp({ env, logger: false });
     expect(fs.existsSync(staged!)).toBe(false);
     await app2.app.close();
+  });
+
+  it("DEF-02: recovers all crash windows (INTENT before rename, INTENT after rename before STAGED, both-exist, neither-exists)", async () => {
+    const dataDir = makeTempDir("rem-crash-matrix-");
+    const dbConn = await createSqliteConnection(":memory:", 5000);
+    await applyAuthMigrations(dbConn.client);
+    await applySourceMigrations(dbConn.client);
+    await applyPropertyMigrations(dbConn.client);
+
+    const propService = new PropertyService(dbConn.db);
+    const prop = await propService.createProperty({
+      title: "Crash Matrix Property",
+      transactionType: "SALE",
+      propertyTypeCode: "TOWNHOUSE",
+    });
+
+    const mediaService = new MediaService(dbConn.db, {
+      dataDir,
+      maxImageMb: 10,
+      maxPdfMb: 20,
+    });
+    const storageRoot = mediaService.getStorageRoot();
+
+    // 1. Crash after INTENT persistence but before rename
+    const m1 = await mediaService.uploadMedia(prop.id, PNG_MAGIC, "m1.png");
+    const t1Id = "11111111-1111-4111-8111-111111111111";
+    const s1 = computeDeterministicStagedPath(storageRoot, t1Id, dataDir);
+    await dbConn.db.insert(mediaDeletionTasks).values({
+      id: t1Id,
+      mediaId: m1.id,
+      propertyId: prop.id,
+      relativeFilePath: `${prop.id}/${m1.id}.png`,
+      stagedPath: s1,
+      status: "INTENT",
+      lastError: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    expect(await mediaService.recoverPendingDeletions()).toEqual({
+      recovered: 1,
+      failed: 0,
+    });
+    expect((await mediaService.getMediaFile(prop.id, m1.id)).buffer).toEqual(
+      PNG_MAGIC,
+    );
+
+    // 2. Crash immediately after rename but before STAGED update
+    const m2 = await mediaService.uploadMedia(prop.id, PNG_MAGIC, "m2.png");
+    const t2Id = "22222222-2222-4222-8222-222222222222";
+    const s2 = computeDeterministicStagedPath(storageRoot, t2Id, dataDir);
+    stageMediaFileForDeletion(
+      storageRoot,
+      `${prop.id}/${m2.id}.png`,
+      dataDir,
+      s2,
+    );
+    await dbConn.db.insert(mediaDeletionTasks).values({
+      id: t2Id,
+      mediaId: m2.id,
+      propertyId: prop.id,
+      relativeFilePath: `${prop.id}/${m2.id}.png`,
+      stagedPath: s2,
+      status: "INTENT",
+      lastError: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    expect(await mediaService.recoverPendingDeletions()).toEqual({
+      recovered: 1,
+      failed: 0,
+    });
+    expect((await mediaService.getMediaFile(prop.id, m2.id)).buffer).toEqual(
+      PNG_MAGIC,
+    );
+
+    // 3. Both original and staged files exist -> preserves both, keeps task, records error
+    const m3 = await mediaService.uploadMedia(prop.id, PNG_MAGIC, "m3.png");
+    const t3Id = "33333333-3333-4333-8333-333333333333";
+    const s3 = computeDeterministicStagedPath(storageRoot, t3Id, dataDir);
+    fs.writeFileSync(s3, PNG_MAGIC);
+    await dbConn.db.insert(mediaDeletionTasks).values({
+      id: t3Id,
+      mediaId: m3.id,
+      propertyId: prop.id,
+      relativeFilePath: `${prop.id}/${m3.id}.png`,
+      stagedPath: s3,
+      status: "STAGED",
+      lastError: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    expect(await mediaService.recoverPendingDeletions()).toEqual({
+      recovered: 0,
+      failed: 1,
+    });
+    expect(fs.existsSync(s3)).toBe(true);
+
+    // Clean up t3Id and test 4: Neither file exists while metadata remains
+    await dbConn.db.delete(mediaDeletionTasks);
+    const m4 = await mediaService.uploadMedia(prop.id, PNG_MAGIC, "m4.png");
+    const t4Id = "44444444-4444-4444-8444-444444444444";
+    const s4 = computeDeterministicStagedPath(storageRoot, t4Id, dataDir);
+    fs.unlinkSync(path.join(storageRoot, prop.id, `${m4.id}.png`));
+    await dbConn.db.insert(mediaDeletionTasks).values({
+      id: t4Id,
+      mediaId: m4.id,
+      propertyId: prop.id,
+      relativeFilePath: `${prop.id}/${m4.id}.png`,
+      stagedPath: s4,
+      status: "INTENT",
+      lastError: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    expect(await mediaService.recoverPendingDeletions()).toEqual({
+      recovered: 0,
+      failed: 1,
+    });
+
+    dbConn.close();
   });
 });
