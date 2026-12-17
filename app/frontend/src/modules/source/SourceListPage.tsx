@@ -1,5 +1,6 @@
-import { Eye, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Eye, Pencil, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import {
   createSource,
   deleteSource,
@@ -16,6 +17,7 @@ interface SourceListPageProps {
 }
 
 export function SourceListPage({ onSessionExpired }: SourceListPageProps) {
+  const navigate = useNavigate();
   const [sources, setSources] = useState<PropertySource[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -28,7 +30,6 @@ export function SourceListPage({ onSessionExpired }: SourceListPageProps) {
   const [formSubmitting, setFormSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const [detailSource, setDetailSource] = useState<PropertySource | null>(null);
   const [deletingSource, setDeletingSource] = useState<PropertySource | null>(
     null,
   );
@@ -95,9 +96,6 @@ export function SourceListPage({ onSessionExpired }: SourceListPageProps) {
     try {
       await deleteSource(deletingSource.id);
       setDeletingSource(null);
-      if (detailSource?.id === deletingSource.id) {
-        setDetailSource(null);
-      }
       setFeedback("Đã lưu trữ (xóa mềm) Source Profile thành công.");
       await fetchSources();
     } catch (err: unknown) {
@@ -221,7 +219,12 @@ export function SourceListPage({ onSessionExpired }: SourceListPageProps) {
               {sources.map((src) => (
                 <tr key={src.id} className="hover:bg-subtle/50">
                   <td className="px-4 py-3 font-medium text-text-primary">
-                    {src.name}
+                    <Link
+                      to={`/sources/${src.id}`}
+                      className="hover:text-accent hover:underline"
+                    >
+                      {src.name}
+                    </Link>
                   </td>
                   <td className="px-4 py-3 text-text-secondary">
                     {SOURCE_TYPE_LABELS[src.sourceType]}
@@ -244,7 +247,7 @@ export function SourceListPage({ onSessionExpired }: SourceListPageProps) {
                     <div className="flex items-center justify-end gap-1.5">
                       <button
                         type="button"
-                        onClick={() => setDetailSource(src)}
+                        onClick={() => navigate(`/sources/${src.id}`)}
                         aria-label={`Xem chi tiết ${src.name}`}
                         className="rounded p-1.5 text-text-secondary hover:bg-subtle hover:text-text-primary"
                       >
@@ -292,63 +295,6 @@ export function SourceListPage({ onSessionExpired }: SourceListPageProps) {
         }}
         onSubmit={handleSaveSource}
       />
-
-      {/* SRC-002 Detail Modal */}
-      {detailSource && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Chi tiết nguồn ${detailSource.name}`}
-            className="w-full max-w-md rounded-xl border border-border-subtle bg-surface p-5 shadow-xl"
-          >
-            <div className="flex items-start justify-between border-b border-border-subtle pb-3">
-              <div>
-                <p className="text-xs font-medium uppercase text-text-muted">
-                  SRC-002
-                </p>
-                <h2 className="text-lg font-semibold text-text-primary">
-                  {detailSource.name}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDetailSource(null)}
-                aria-label="Đóng chi tiết"
-                className="rounded p-1 text-text-muted hover:bg-subtle"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <dl className="mt-4 space-y-2.5 text-sm">
-              <div className="flex justify-between">
-                <dt className="text-text-secondary">Phân loại:</dt>
-                <dd className="font-medium">
-                  {SOURCE_TYPE_LABELS[detailSource.sourceType]}
-                </dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-text-secondary">Độ tin cậy:</dt>
-                <dd className="font-medium tabular-nums">
-                  {detailSource.trustScore} / 5
-                </dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-text-secondary">Trạng thái:</dt>
-                <dd className="font-medium">
-                  {detailSource.isActive ? "Đang hoạt động" : "Ngưng hoạt động"}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-text-secondary">Ghi chú:</dt>
-                <dd className="mt-1 whitespace-pre-wrap rounded bg-canvas p-2.5 text-xs text-text-primary">
-                  {detailSource.notes || "Không có ghi chú."}
-                </dd>
-              </div>
-            </dl>
-          </div>
-        </div>
-      )}
 
       {/* Delete Confirmation Modal */}
       {deletingSource && (

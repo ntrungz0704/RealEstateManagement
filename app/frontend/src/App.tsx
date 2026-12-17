@@ -8,6 +8,7 @@ import {
 } from "./modules/auth/auth.api";
 import { AuthPage } from "./modules/auth/AuthPage";
 import { AccountSettingsPage } from "./modules/settings/AccountSettingsPage";
+import { SourceDetailPage } from "./modules/source/SourceDetailPage";
 import { SourceListPage } from "./modules/source/SourceListPage";
 import { PlaceholderPage } from "./modules/workspace/PlaceholderPage";
 import { vi } from "./shared/i18n/vi";
@@ -141,6 +142,10 @@ export function AppRoutes() {
         <Route
           path="/sources"
           element={<SourceListPage onSessionExpired={handleSessionExpired} />}
+        />
+        <Route
+          path="/sources/:id"
+          element={<SourceDetailPage onSessionExpired={handleSessionExpired} />}
         />
         <Route
           path="/customers"

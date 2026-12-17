@@ -97,6 +97,13 @@ export function getBreadcrumbsForPath(pathname: string): BreadcrumbSegment[] {
     ];
   }
 
+  if (pathname.startsWith("/sources/") && pathname !== "/sources") {
+    return [
+      { label: vi.navItems.sources, path: "/sources" },
+      { label: "Chi tiết nguồn hàng" },
+    ];
+  }
+
   const matched = MVP_NAV_ITEMS.find((item) =>
     item.path === "/" ? pathname === "/" : pathname.startsWith(item.path),
   );

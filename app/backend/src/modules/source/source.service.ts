@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import type * as schema from "../../core/db/schema.js";
 import {
@@ -43,8 +43,44 @@ export class SourceError extends Error {
   }
 }
 
+function isUniqueConstraintError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    msg.includes("UNIQUE constraint failed") ||
+    msg.includes("SQLITE_CONSTRAINT")
+  );
+}
+
 export class SourceService {
   constructor(private readonly db: LibSQLDatabase<typeof schema>) {}
+
+  private async assertUniqueActiveName(
+    name: string,
+    excludeId?: string,
+  ): Promise<void> {
+    const normalized = name.trim().toLowerCase();
+    const conditions = [
+      isNull(propertySources.deletedAt),
+      sql`LOWER(TRIM(${propertySources.name})) = ${normalized}`,
+    ];
+    if (excludeId) {
+      conditions.push(ne(propertySources.id, excludeId));
+    }
+
+    const existing = await this.db
+      .select({ id: propertySources.id })
+      .from(propertySources)
+      .where(and(...conditions))
+      .limit(1);
+
+    if (existing.length > 0) {
+      throw new SourceError(
+        "SOURCE_NAME_ALREADY_EXISTS",
+        409,
+        "Tên nguồn hàng đã tồn tại. Vui lòng chọn tên khác.",
+      );
+    }
+  }
 
   async listSources(): Promise<PropertySourceRow[]> {
     return this.db
@@ -73,12 +109,15 @@ export class SourceService {
   }
 
   async createSource(input: CreateSourceInput): Promise<PropertySourceRow> {
+    const trimmedName = input.name.trim();
+    await this.assertUniqueActiveName(trimmedName);
+
     const nowIso = new Date().toISOString();
     const id = crypto.randomUUID();
 
     const newRow = {
       id,
-      name: input.name,
+      name: trimmedName,
       sourceType: input.sourceType ?? "MANUAL",
       trustScore: input.trustScore ?? 3,
       isActive: input.isActive ?? true,
@@ -88,7 +127,18 @@ export class SourceService {
       deletedAt: null,
     };
 
-    await this.db.insert(propertySources).values(newRow);
+    try {
+      await this.db.insert(propertySources).values(newRow);
+    } catch (err: unknown) {
+      if (isUniqueConstraintError(err)) {
+        throw new SourceError(
+          "SOURCE_NAME_ALREADY_EXISTS",
+          409,
+          "Tên nguồn hàng đã tồn tại. Vui lòng chọn tên khác.",
+        );
+      }
+      throw err;
+    }
     return newRow;
   }
 
@@ -97,10 +147,14 @@ export class SourceService {
     input: UpdateSourceInput,
   ): Promise<PropertySourceRow> {
     const existing = await this.getSourceById(id);
+    const nextName =
+      input.name !== undefined ? input.name.trim() : existing.name;
+    await this.assertUniqueActiveName(nextName, id);
+
     const nowIso = new Date().toISOString();
 
     const updated = {
-      name: input.name ?? existing.name,
+      name: nextName,
       sourceType: input.sourceType ?? existing.sourceType,
       trustScore: input.trustScore ?? existing.trustScore,
       isActive: input.isActive ?? existing.isActive,
@@ -108,12 +162,23 @@ export class SourceService {
       updatedAt: nowIso,
     };
 
-    await this.db
-      .update(propertySources)
-      .set(updated)
-      .where(
-        and(eq(propertySources.id, id), isNull(propertySources.deletedAt)),
-      );
+    try {
+      await this.db
+        .update(propertySources)
+        .set(updated)
+        .where(
+          and(eq(propertySources.id, id), isNull(propertySources.deletedAt)),
+        );
+    } catch (err: unknown) {
+      if (isUniqueConstraintError(err)) {
+        throw new SourceError(
+          "SOURCE_NAME_ALREADY_EXISTS",
+          409,
+          "Tên nguồn hàng đã tồn tại. Vui lòng chọn tên khác.",
+        );
+      }
+      throw err;
+    }
 
     return {
       ...existing,

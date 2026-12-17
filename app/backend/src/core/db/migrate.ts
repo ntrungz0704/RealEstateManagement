@@ -78,4 +78,11 @@ export async function applySourceMigrations(client: Client): Promise<void> {
   await client.execute(`
     CREATE INDEX IF NOT EXISTS idx_property_sources_deleted_at ON property_sources(deleted_at)
   `);
+
+  // DEF-PBI003-01: DB-level case-insensitive & trimmed unique name among non-deleted sources
+  await client.execute(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_property_sources_unique_active_name
+    ON property_sources(LOWER(TRIM(name)))
+    WHERE deleted_at IS NULL
+  `);
 }

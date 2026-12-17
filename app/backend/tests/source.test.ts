@@ -237,4 +237,112 @@ describe("PBI-003 Source Profile CRUD", () => {
       }
     }
   });
+
+  it("DEF-PBI003-01: enforces case-insensitive trimmed unique name among active sources and allows reuse after soft delete", async () => {
+    const { app, cookie } = await makeAuthenticatedApp();
+    built = app;
+
+    // 1. Create first source
+    const res1 = await app.app.inject({
+      method: "POST",
+      url: "/api/v1/sources",
+      headers: { cookie },
+      payload: {
+        name: "Môi giới Anh Tuấn",
+        sourceType: "BROKER",
+        trustScore: 4,
+      },
+    });
+    expect(res1.statusCode).toBe(201);
+    const src1 = res1.json().data;
+
+    // 2. Duplicate exact name -> 409 SOURCE_NAME_ALREADY_EXISTS
+    const dupExact = await app.app.inject({
+      method: "POST",
+      url: "/api/v1/sources",
+      headers: { cookie },
+      payload: {
+        name: "Môi giới Anh Tuấn",
+        sourceType: "MANUAL",
+        trustScore: 3,
+      },
+    });
+    expect(dupExact.statusCode).toBe(409);
+    expect(dupExact.json().error.code).toBe("SOURCE_NAME_ALREADY_EXISTS");
+
+    // 3. Duplicate differing only by case & surrounding whitespace -> 409
+    const dupCaseSpace = await app.app.inject({
+      method: "POST",
+      url: "/api/v1/sources",
+      headers: { cookie },
+      payload: {
+        name: "  môi giới anh tuấn  ",
+        sourceType: "MANUAL",
+        trustScore: 3,
+      },
+    });
+    expect(dupCaseSpace.statusCode).toBe(409);
+    expect(dupCaseSpace.json().error.code).toBe("SOURCE_NAME_ALREADY_EXISTS");
+
+    // 4. Create second distinct source
+    const res2 = await app.app.inject({
+      method: "POST",
+      url: "/api/v1/sources",
+      headers: { cookie },
+      payload: {
+        name: "BatDongSan.com.vn",
+        sourceType: "WEBSITE",
+        trustScore: 4,
+      },
+    });
+    expect(res2.statusCode).toBe(201);
+    const src2 = res2.json().data;
+
+    // 5. Updating src2 to src1's name -> 409, and src2 remains unchanged
+    const updateDup = await app.app.inject({
+      method: "PATCH",
+      url: `/api/v1/sources/${src2.id}`,
+      headers: { cookie },
+      payload: { name: "  MÔI GIỚI ANH TUẤN " },
+    });
+    expect(updateDup.statusCode).toBe(409);
+    expect(updateDup.json().error.code).toBe("SOURCE_NAME_ALREADY_EXISTS");
+
+    const checkSrc2 = await app.app.inject({
+      method: "GET",
+      url: `/api/v1/sources/${src2.id}`,
+      headers: { cookie },
+    });
+    expect(checkSrc2.json().data.name).toBe("BatDongSan.com.vn");
+
+    // 6. Updating src1 without changing its own name -> 200
+    const updateSelf = await app.app.inject({
+      method: "PATCH",
+      url: `/api/v1/sources/${src1.id}`,
+      headers: { cookie },
+      payload: { name: "Môi giới Anh Tuấn", trustScore: 5 },
+    });
+    expect(updateSelf.statusCode).toBe(200);
+    expect(updateSelf.json().data.trustScore).toBe(5);
+
+    // 7. Soft-delete src1, then reuse its name for a new source -> 201
+    const del1 = await app.app.inject({
+      method: "DELETE",
+      url: `/api/v1/sources/${src1.id}`,
+      headers: { cookie },
+    });
+    expect(del1.statusCode).toBe(200);
+
+    const reuseRes = await app.app.inject({
+      method: "POST",
+      url: "/api/v1/sources",
+      headers: { cookie },
+      payload: {
+        name: "Môi giới Anh Tuấn",
+        sourceType: "BROKER",
+        trustScore: 5,
+      },
+    });
+    expect(reuseRes.statusCode).toBe(201);
+  });
 });
