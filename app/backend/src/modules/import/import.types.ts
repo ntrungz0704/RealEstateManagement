@@ -69,7 +69,7 @@ export interface NormalizedPropertyPayload {
     fieldKey: string;
     fieldLabel: string;
     fieldValue: string;
-    valueType: "TEXT" | "NUMBER" | "BOOLEAN" | "SELECT";
+    valueType: "TEXT" | "NUMBER" | "BOOLEAN" | "DATE" | "SELECT";
   }>;
 }
 

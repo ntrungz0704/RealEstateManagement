@@ -405,6 +405,23 @@ export function mapAndNormalizeRow(
           fieldValue: matchedOpt,
           valueType: "SELECT",
         });
+      } else if (fieldDef.valueType === "DATE") {
+        if (Number.isNaN(Date.parse(val))) {
+          errors.push({
+            rowNumber,
+            sourceColumn: col,
+            targetField: target,
+            originalValue: val,
+            message: `Trường "${fieldDef.fieldLabel}" phải là ngày hợp lệ.`,
+          });
+          continue;
+        }
+        customFields.push({
+          fieldKey,
+          fieldLabel: fieldDef.fieldLabel,
+          fieldValue: val,
+          valueType: "DATE",
+        });
       } else {
         customFields.push({
           fieldKey,

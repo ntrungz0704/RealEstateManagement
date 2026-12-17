@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import ExcelJS from "exceljs";
 import { buildApp } from "../src/app.js";
 import {
+  mapAndNormalizeRow,
   normalizeAreaSqm,
   normalizePriceVnd,
 } from "../src/modules/import/import.normalizer.js";
@@ -18,6 +19,10 @@ import {
   ImportService,
   validateColumnMappings,
 } from "../src/modules/import/import.service.js";
+import {
+  DEFAULT_PROPERTY_TYPES,
+  type PropertyTypeDefinition,
+} from "../src/modules/property/propertyTypeConfig.js";
 import { PropertyService } from "../src/modules/property/property.service.js";
 import {
   crawlJobs,
@@ -499,5 +504,89 @@ describe("PBI-009 Import API, Persistence & Duplicate Boundary", () => {
         valueType: "BOOLEAN",
       },
     ]);
+  });
+
+  it("DEF-05: validates DATE Custom Fields, preserves valueType DATE, and persists via PropertyService", async () => {
+    const { db } = await setupAuthedApp();
+    const dateCatalog: PropertyTypeDefinition[] = [
+      ...DEFAULT_PROPERTY_TYPES.filter((t) => t.code !== "TOWNHOUSE"),
+      {
+        ...DEFAULT_PROPERTY_TYPES.find((t) => t.code === "TOWNHOUSE")!,
+        customFields: [
+          ...DEFAULT_PROPERTY_TYPES.find((t) => t.code === "TOWNHOUSE")!
+            .customFields,
+          {
+            fieldKey: "handover_date",
+            fieldLabel: "Ngày bàn giao",
+            valueType: "DATE",
+          },
+        ],
+      },
+    ];
+
+    const validRow = mapAndNormalizeRow(
+      2,
+      { "Tiêu đề": "Nhà phố A", "Ngày bàn giao": "2026-06-15" },
+      { "Tiêu đề": "title", "Ngày bàn giao": "custom:handover_date" },
+      dateCatalog,
+      "TOWNHOUSE",
+    );
+    expect(validRow.errors).toHaveLength(0);
+    expect(validRow.normalized?.customFields).toEqual([
+      {
+        fieldKey: "handover_date",
+        fieldLabel: "Ngày bàn giao",
+        fieldValue: "2026-06-15",
+        valueType: "DATE",
+      },
+    ]);
+
+    const invalidRow = mapAndNormalizeRow(
+      3,
+      { "Tiêu đề": "Nhà phố B", "Ngày bàn giao": "khong-phai-ngay" },
+      { "Tiêu đề": "title", "Ngày bàn giao": "custom:handover_date" },
+      dateCatalog,
+      "TOWNHOUSE",
+    );
+    expect(invalidRow.normalized).toBeNull();
+    expect(invalidRow.errors).toHaveLength(1);
+    expect(invalidRow.errors[0]!.targetField).toBe("custom:handover_date");
+
+    const emptyRow = mapAndNormalizeRow(
+      4,
+      { "Tiêu đề": "Nhà phố C", "Ngày bàn giao": "" },
+      { "Tiêu đề": "title", "Ngày bàn giao": "custom:handover_date" },
+      dateCatalog,
+      "TOWNHOUSE",
+    );
+    expect(emptyRow.errors).toHaveLength(0);
+    expect(emptyRow.normalized?.customFields).toEqual([]);
+
+    // Verify PropertyService accepts the normalized DATE value
+    const townhouse = DEFAULT_PROPERTY_TYPES.find(
+      (t) => t.code === "TOWNHOUSE",
+    )!;
+    const mutableFields = townhouse.customFields as Array<{
+      fieldKey: string;
+      fieldLabel: string;
+      valueType: string;
+    }>;
+    mutableFields.push({
+      fieldKey: "handover_date",
+      fieldLabel: "Ngày bàn giao",
+      valueType: "DATE",
+    });
+    try {
+      const propertyService = new PropertyService(db);
+      const created = await propertyService.createProperty({
+        title: validRow.normalized!.title,
+        transactionType: "SALE",
+        propertyTypeCode: "TOWNHOUSE",
+        customFields: validRow.normalized!.customFields,
+      });
+      expect(created.id).toBeDefined();
+    } finally {
+      mutableFields.pop();
+    }
   });
 });
