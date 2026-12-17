@@ -526,14 +526,14 @@ describe("PBI-001 Final Security Remediation (R1, R2, R3 & Migration Safety)", (
       };
       expect(lockedSnapshot.attempts).toBe(5);
 
-      // Advance 5 minutes while locked and send unknown-username request
+      // Advance 5 minutes while locked and send unknown-username request -> must return 401 (not 429)
       currentTime = new Date(currentTime.getTime() + 5 * 60 * 1000);
       const unknownWhileLocked = await built.app.inject({
         method: "POST",
         url: "/api/v1/auth/login",
         payload: { username: "attacker", password: "Wrong!" },
       });
-      expect(unknownWhileLocked.statusCode).toBe(429);
+      expect(unknownWhileLocked.statusCode).toBe(401);
 
       // Lockout state must not be extended or modified
       const afterLockedRow = await built.dbConn.client.execute(
@@ -548,6 +548,38 @@ describe("PBI-001 Final Security Remediation (R1, R2, R3 & Migration Safety)", (
       expect(String(afterLockedRow.rows[0]?.updated_at)).toBe(
         lockedSnapshot.updatedAt,
       );
+
+      // Advance past 15m (expired lockout) -> unknown username STILL returns 401 and does NOT clear expired lockout
+      currentTime = new Date(currentTime.getTime() + 11 * 60 * 1000);
+      const unknownExpired = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        payload: { username: "attacker", password: "ValidPassword123!" },
+      });
+      expect(unknownExpired.statusCode).toBe(401);
+      expect(unknownExpired.headers["set-cookie"]).toBeUndefined();
+
+      const afterExpiredUnknown = await built.dbConn.client.execute(
+        "SELECT failed_login_attempts, locked_until, updated_at FROM user_accounts WHERE username = 'realowner'",
+      );
+      expect(Number(afterExpiredUnknown.rows[0]?.failed_login_attempts)).toBe(
+        lockedSnapshot.attempts,
+      );
+      expect(String(afterExpiredUnknown.rows[0]?.locked_until)).toBe(
+        lockedSnapshot.lockedUntil,
+      );
+      expect(String(afterExpiredUnknown.rows[0]?.updated_at)).toBe(
+        lockedSnapshot.updatedAt,
+      );
+
+      // Known username after expired lockout -> clears lockout and succeeds
+      const knownAfterExpiry = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        payload: { username: "realowner", password: "ValidPassword123!" },
+      });
+      expect(knownAfterExpiry.statusCode).toBe(200);
+      expect(knownAfterExpiry.headers["set-cookie"]).toBeDefined();
     });
 
     it("Test E: concurrent unknown-username requests never mutate account state", async () => {
