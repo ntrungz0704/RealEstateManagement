@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, ne } from "drizzle-orm";
 import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import type * as schema from "../../core/db/schema.js";
 import {
@@ -43,11 +43,19 @@ export class SourceError extends Error {
   }
 }
 
+import { normalizeSourceName } from "./sourceNormalization.js";
+
 function isUniqueConstraintError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
-  return (
+  const isUnique =
     msg.includes("UNIQUE constraint failed") ||
-    msg.includes("SQLITE_CONSTRAINT")
+    msg.includes("SQLITE_CONSTRAINT_UNIQUE");
+  if (!isUnique) {
+    return false;
+  }
+  return (
+    msg.includes("normalized_name") ||
+    msg.includes("idx_property_sources_unique_active_name")
   );
 }
 
@@ -58,10 +66,10 @@ export class SourceService {
     name: string,
     excludeId?: string,
   ): Promise<void> {
-    const normalized = name.trim().toLowerCase();
+    const normalized = normalizeSourceName(name);
     const conditions = [
       isNull(propertySources.deletedAt),
-      sql`LOWER(TRIM(${propertySources.name})) = ${normalized}`,
+      eq(propertySources.normalizedName, normalized),
     ];
     if (excludeId) {
       conditions.push(ne(propertySources.id, excludeId));
@@ -110,6 +118,7 @@ export class SourceService {
 
   async createSource(input: CreateSourceInput): Promise<PropertySourceRow> {
     const trimmedName = input.name.trim();
+    const normalizedName = normalizeSourceName(trimmedName);
     await this.assertUniqueActiveName(trimmedName);
 
     const nowIso = new Date().toISOString();
@@ -118,6 +127,7 @@ export class SourceService {
     const newRow = {
       id,
       name: trimmedName,
+      normalizedName,
       sourceType: input.sourceType ?? "MANUAL",
       trustScore: input.trustScore ?? 3,
       isActive: input.isActive ?? true,
@@ -149,12 +159,14 @@ export class SourceService {
     const existing = await this.getSourceById(id);
     const nextName =
       input.name !== undefined ? input.name.trim() : existing.name;
+    const nextNormalizedName = normalizeSourceName(nextName);
     await this.assertUniqueActiveName(nextName, id);
 
     const nowIso = new Date().toISOString();
 
     const updated = {
       name: nextName,
+      normalizedName: nextNormalizedName,
       sourceType: input.sourceType ?? existing.sourceType,
       trustScore: input.trustScore ?? existing.trustScore,
       isActive: input.isActive ?? existing.isActive,

@@ -23,6 +23,7 @@ export const authSessions = sqliteTable("auth_sessions", {
 export const propertySources = sqliteTable("property_sources", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
+  normalizedName: text("normalized_name"),
   sourceType: text("source_type").notNull().default("MANUAL"),
   trustScore: integer("trust_score").notNull().default(3),
   isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),

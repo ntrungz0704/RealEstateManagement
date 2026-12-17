@@ -1,9 +1,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createClient } from "@libsql/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApp, type BuiltApp } from "../src/app.js";
 import { loadEnv } from "../src/core/config/env.js";
+import { applySourceMigrations } from "../src/core/db/migrate.js";
 
 function extractCookie(setCookie: string | string[] | undefined): string {
   const raw = Array.isArray(setCookie) ? setCookie[0] : setCookie;
@@ -344,5 +346,340 @@ describe("PBI-003 Source Profile CRUD", () => {
       },
     });
     expect(reuseRes.statusCode).toBe(201);
+  });
+});
+
+describe("DEF-PBI003-03 Unicode Case-Insensitive Source Name Normalization", () => {
+  let built: BuiltApp | undefined;
+  const tempDirs: string[] = [];
+
+  afterEach(async () => {
+    if (built) {
+      await built.app.close();
+      built = undefined;
+    }
+    for (const dir of tempDirs.splice(0)) {
+      try {
+        fs.rmSync(dir, {
+          recursive: true,
+          force: true,
+          maxRetries: 3,
+          retryDelay: 50,
+        });
+      } catch {
+        // Ignore Windows file-handle cleanup EPERM
+      }
+    }
+  });
+
+  async function setupAuthenticatedApp() {
+    const env = loadEnv({
+      ...process.env,
+      NODE_ENV: "test",
+      DATABASE_PATH: ":memory:",
+    });
+    built = await buildApp({ env, logger: false });
+    const setupRes = await built.app.inject({
+      method: "POST",
+      url: "/api/v1/auth/setup",
+      payload: { username: "admin", password: "ValidPassword123!" },
+    });
+    const cookie = extractCookie(setupRes.headers["set-cookie"]);
+    return { app: built.app, cookie };
+  }
+
+  it("A: rejects Vietnamese uppercase/lowercase duplicates in both insertion orders", async () => {
+    const { app, cookie } = await setupAuthenticatedApp();
+
+    const first = await app.inject({
+      method: "POST",
+      url: "/api/v1/sources",
+      headers: { cookie },
+      payload: { name: "Môi Giới Anh Tuấn" },
+    });
+    expect(first.statusCode).toBe(201);
+
+    const second = await app.inject({
+      method: "POST",
+      url: "/api/v1/sources",
+      headers: { cookie },
+      payload: { name: "môi giới anh tuấn" },
+    });
+    expect(second.statusCode).toBe(409);
+    expect(second.json().error.code).toBe("SOURCE_NAME_ALREADY_EXISTS");
+
+    // Reverse order with another name
+    const third = await app.inject({
+      method: "POST",
+      url: "/api/v1/sources",
+      headers: { cookie },
+      payload: { name: "nguồn hàng quận 7" },
+    });
+    expect(third.statusCode).toBe(201);
+
+    const fourth = await app.inject({
+      method: "POST",
+      url: "/api/v1/sources",
+      headers: { cookie },
+      payload: { name: "NGUỒN HÀNG QUẬN 7" },
+    });
+    expect(fourth.statusCode).toBe(409);
+    expect(fourth.json().error.code).toBe("SOURCE_NAME_ALREADY_EXISTS");
+  });
+
+  it("B: rejects Vietnamese Đ/đ case-insensitive duplicates", async () => {
+    const { app, cookie } = await setupAuthenticatedApp();
+
+    const first = await app.inject({
+      method: "POST",
+      url: "/api/v1/sources",
+      headers: { cookie },
+      payload: { name: "Đất Xanh Miền Nam" },
+    });
+    expect(first.statusCode).toBe(201);
+
+    const second = await app.inject({
+      method: "POST",
+      url: "/api/v1/sources",
+      headers: { cookie },
+      payload: { name: "đất xanh miền nam" },
+    });
+    expect(second.statusCode).toBe(409);
+    expect(second.json().error.code).toBe("SOURCE_NAME_ALREADY_EXISTS");
+  });
+
+  it("C: rejects NFC vs NFD Unicode equivalent duplicates", async () => {
+    const { app, cookie } = await setupAuthenticatedApp();
+
+    const nfcName = "Hòa Bình".normalize("NFC");
+    const nfdName = "Hòa Bình".normalize("NFD");
+
+    const first = await app.inject({
+      method: "POST",
+      url: "/api/v1/sources",
+      headers: { cookie },
+      payload: { name: nfcName },
+    });
+    expect(first.statusCode).toBe(201);
+
+    const second = await app.inject({
+      method: "POST",
+      url: "/api/v1/sources",
+      headers: { cookie },
+      payload: { name: nfdName },
+    });
+    expect(second.statusCode).toBe(409);
+    expect(second.json().error.code).toBe("SOURCE_NAME_ALREADY_EXISTS");
+  });
+
+  it("D: rejects ASCII case and surrounding whitespace duplicates", async () => {
+    const { app, cookie } = await setupAuthenticatedApp();
+
+    const first = await app.inject({
+      method: "POST",
+      url: "/api/v1/sources",
+      headers: { cookie },
+      payload: { name: "  Vinhomes  " },
+    });
+    expect(first.statusCode).toBe(201);
+
+    const second = await app.inject({
+      method: "POST",
+      url: "/api/v1/sources",
+      headers: { cookie },
+      payload: { name: "vinhomes" },
+    });
+    expect(second.statusCode).toBe(409);
+    expect(second.json().error.code).toBe("SOURCE_NAME_ALREADY_EXISTS");
+  });
+
+  it("E: allows updating own name casing while rejecting conflict with another source", async () => {
+    const { app, cookie } = await setupAuthenticatedApp();
+
+    const s1 = await app.inject({
+      method: "POST",
+      url: "/api/v1/sources",
+      headers: { cookie },
+      payload: { name: "Đất Xanh" },
+    });
+    expect(s1.statusCode).toBe(201);
+    const id1 = s1.json().data.id;
+
+    const s2 = await app.inject({
+      method: "POST",
+      url: "/api/v1/sources",
+      headers: { cookie },
+      payload: { name: "Phú Mỹ Hưng" },
+    });
+    expect(s2.statusCode).toBe(201);
+
+    // Update self with different casing succeeds
+    const selfUpdate = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/sources/${id1}`,
+      headers: { cookie },
+      payload: { name: "đất xanh" },
+    });
+    expect(selfUpdate.statusCode).toBe(200);
+
+    // Update to conflict with s2 fails
+    const conflictUpdate = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/sources/${id1}`,
+      headers: { cookie },
+      payload: { name: "phú mỹ hưng" },
+    });
+    expect(conflictUpdate.statusCode).toBe(409);
+    expect(conflictUpdate.json().error.code).toBe("SOURCE_NAME_ALREADY_EXISTS");
+  });
+
+  it("F: allows reusing a Unicode-equivalent name after soft-delete", async () => {
+    const { app, cookie } = await setupAuthenticatedApp();
+
+    const first = await app.inject({
+      method: "POST",
+      url: "/api/v1/sources",
+      headers: { cookie },
+      payload: { name: "Đất Xanh" },
+    });
+    expect(first.statusCode).toBe(201);
+    const id1 = first.json().data.id;
+
+    const del = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/sources/${id1}`,
+      headers: { cookie },
+    });
+    expect(del.statusCode).toBe(200);
+
+    const reuse = await app.inject({
+      method: "POST",
+      url: "/api/v1/sources",
+      headers: { cookie },
+      payload: { name: "đất xanh" },
+    });
+    expect(reuse.statusCode).toBe(201);
+  });
+
+  it("G: enforces DB-level uniqueness under concurrent Unicode-equivalent creation", async () => {
+    const { app, cookie } = await setupAuthenticatedApp();
+
+    const [res1, res2] = await Promise.all([
+      app.inject({
+        method: "POST",
+        url: "/api/v1/sources",
+        headers: { cookie },
+        payload: { name: "Đất Xanh Đồng Thời" },
+      }),
+      app.inject({
+        method: "POST",
+        url: "/api/v1/sources",
+        headers: { cookie },
+        payload: { name: "đất xanh đồng thời" },
+      }),
+    ]);
+
+    const statuses = [res1.statusCode, res2.statusCode].sort((a, b) => a - b);
+    expect(statuses).toEqual([201, 409]);
+    const failed = res1.statusCode === 409 ? res1 : res2;
+    expect(failed.json().error.code).toBe("SOURCE_NAME_ALREADY_EXISTS");
+  });
+
+  it("H: migrates existing DBs, backfills normalized_name, is idempotent, and fails explicitly on collisions", async () => {
+    // H1 & H2: Existing DB with old LOWER(TRIM(name)) index and no normalized_name column
+    const dir1 = fs.mkdtempSync(path.join(os.tmpdir(), "rem-mig-ok-"));
+    tempDirs.push(dir1);
+    const dbPath1 = path.join(dir1, "test.db");
+    const client1 = createClient({ url: `file:${dbPath1}` });
+
+    await client1.execute(`
+      CREATE TABLE property_sources (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        source_type TEXT NOT NULL DEFAULT 'MANUAL',
+        trust_score INTEGER NOT NULL DEFAULT 3,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        notes TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT
+      )
+    `);
+    await client1.execute(`
+      CREATE UNIQUE INDEX idx_property_sources_unique_active_name
+      ON property_sources(LOWER(TRIM(name)))
+      WHERE deleted_at IS NULL
+    `);
+    await client1.execute({
+      sql: `INSERT INTO property_sources (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)`,
+      args: [
+        "s1",
+        "  Đất Xanh  ",
+        "2026-01-01T00:00:00.000Z",
+        "2026-01-01T00:00:00.000Z",
+      ],
+    });
+
+    await applySourceMigrations(client1);
+    // Run a second time to verify idempotency
+    await applySourceMigrations(client1);
+
+    const row1 = await client1.execute(
+      `SELECT normalized_name FROM property_sources WHERE id = 's1'`,
+    );
+    expect(row1.rows[0].normalized_name).toBe("đất xanh");
+
+    const idx1 = await client1.execute(
+      `SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_property_sources_unique_active_name'`,
+    );
+    expect(String(idx1.rows[0].sql)).toContain("normalized_name");
+    client1.close();
+
+    // H3: Existing DB with pre-existing Unicode collision fails explicitly without modifying rows
+    const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), "rem-mig-col-"));
+    tempDirs.push(dir2);
+    const dbPath2 = path.join(dir2, "test.db");
+    const client2 = createClient({ url: `file:${dbPath2}` });
+
+    await client2.execute(`
+      CREATE TABLE property_sources (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        source_type TEXT NOT NULL DEFAULT 'MANUAL',
+        trust_score INTEGER NOT NULL DEFAULT 3,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        notes TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT
+      )
+    `);
+    await client2.execute({
+      sql: `INSERT INTO property_sources (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)`,
+      args: [
+        "c1",
+        "Đất Xanh",
+        "2026-01-01T00:00:00.000Z",
+        "2026-01-01T00:00:00.000Z",
+      ],
+    });
+    await client2.execute({
+      sql: `INSERT INTO property_sources (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)`,
+      args: [
+        "c2",
+        "đất xanh",
+        "2026-01-01T00:00:00.000Z",
+        "2026-01-01T00:00:00.000Z",
+      ],
+    });
+
+    await expect(applySourceMigrations(client2)).rejects.toThrow(
+      /collisions detected/i,
+    );
+    const countRes = await client2.execute(
+      `SELECT COUNT(*) AS cnt FROM property_sources`,
+    );
+    expect(Number(countRes.rows[0].cnt)).toBe(2);
+    client2.close();
   });
 });

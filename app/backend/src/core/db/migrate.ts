@@ -1,4 +1,5 @@
 import type { Client } from "@libsql/client";
+import { normalizeSourceName } from "../../modules/source/sourceNormalization.js";
 
 /**
  * Applies PBI-001 authentication tables and DB-level single-user invariant idempotently.
@@ -65,6 +66,7 @@ export async function applySourceMigrations(client: Client): Promise<void> {
     CREATE TABLE IF NOT EXISTS property_sources (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
+      normalized_name TEXT,
       source_type TEXT NOT NULL DEFAULT 'MANUAL',
       trust_score INTEGER NOT NULL DEFAULT 3,
       is_active INTEGER NOT NULL DEFAULT 1,
@@ -75,14 +77,81 @@ export async function applySourceMigrations(client: Client): Promise<void> {
     )
   `);
 
+  const tableInfo = await client.execute(`PRAGMA table_info(property_sources)`);
+  const hasNormalizedName = tableInfo.rows.some(
+    (row) => String(row.name) === "normalized_name",
+  );
+  if (!hasNormalizedName) {
+    await client.execute(
+      `ALTER TABLE property_sources ADD COLUMN normalized_name TEXT`,
+    );
+  }
+
+  // Backfill normalized_name for existing rows using canonical Unicode-aware normalization
+  const existingRows = await client.execute(
+    `SELECT id, name, normalized_name, deleted_at FROM property_sources`,
+  );
+  const activeByNormalized = new Map<
+    string,
+    Array<{ id: string; name: string }>
+  >();
+
+  for (const row of existingRows.rows) {
+    const id = String(row.id);
+    const name = String(row.name);
+    const computed = normalizeSourceName(name);
+    const current =
+      row.normalized_name === null || row.normalized_name === undefined
+        ? null
+        : String(row.normalized_name);
+
+    if (current !== computed) {
+      await client.execute({
+        sql: `UPDATE property_sources SET normalized_name = ? WHERE id = ?`,
+        args: [computed, id],
+      });
+    }
+
+    if (row.deleted_at === null || row.deleted_at === undefined) {
+      const group = activeByNormalized.get(computed) ?? [];
+      group.push({ id, name });
+      activeByNormalized.set(computed, group);
+    }
+  }
+
+  const collisions: string[] = [];
+  for (const [norm, group] of activeByNormalized.entries()) {
+    if (group.length > 1) {
+      const details = group.map((g) => `${g.id} ("${g.name}")`).join(", ");
+      collisions.push(`"${norm}" -> [${details}]`);
+    }
+  }
+  if (collisions.length > 0) {
+    throw new Error(
+      `Cannot create unique index idx_property_sources_unique_active_name: active source name collisions detected after Unicode normalization: ${collisions.join("; ")}`,
+    );
+  }
+
   await client.execute(`
     CREATE INDEX IF NOT EXISTS idx_property_sources_deleted_at ON property_sources(deleted_at)
   `);
 
-  // DEF-PBI003-01: DB-level case-insensitive & trimmed unique name among non-deleted sources
+  const existingIndex = await client.execute(
+    `SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_property_sources_unique_active_name'`,
+  );
+  if (existingIndex.rows.length > 0) {
+    const indexSql = String(existingIndex.rows[0]?.sql ?? "");
+    if (!indexSql.includes("normalized_name")) {
+      await client.execute(
+        `DROP INDEX IF EXISTS idx_property_sources_unique_active_name`,
+      );
+    }
+  }
+
+  // DEF-PBI003-03: DB-level Unicode case-insensitive unique name among non-deleted sources
   await client.execute(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_property_sources_unique_active_name
-    ON property_sources(LOWER(TRIM(name)))
+    ON property_sources(normalized_name)
     WHERE deleted_at IS NULL
   `);
 }
