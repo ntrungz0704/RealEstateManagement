@@ -1,9 +1,9 @@
 # PRODUCT REQUIREMENTS DOCUMENT (PRD)
 ## Real Estate CRM & Property Source Management
 
-> **Phiên bản:** v1.0  
+> **Phiên bản:** v2.0  
 > **Ngày cập nhật:** 2026-12-17  
-> **Trạng thái:** Draft (Chờ Project Owner rà soát và phê duyệt)  
+> **Trạng thái:** Finalized Draft (Đã cập nhật toàn bộ `OQ-01`–`OQ-10` và `OQ-MATCH-01/02`; chờ Project Owner ký duyệt cuối)  
 > **Tài liệu tham chiếu:** [PROJECT_OVERVIEW.md](file:///e:/RealEstateManagement/00_Project_Context/PROJECT_OVERVIEW.md), [DISCOVERY_DECISIONS.md](file:///e:/RealEstateManagement/01_Product_Discovery/DISCOVERY_DECISIONS.md), [MVP_SCOPE.md](file:///e:/RealEstateManagement/02_Product_Requirements/MVP_SCOPE.md), [BUSINESS_RULES.md](file:///e:/RealEstateManagement/02_Product_Requirements/BUSINESS_RULES.md), [OPEN_QUESTIONS.md](file:///e:/RealEstateManagement/01_Product_Discovery/OPEN_QUESTIONS.md)
 
 ---
@@ -59,19 +59,19 @@ Người quản lý bất động sản cá nhân thường phải xử lý lư�
 - Cam kết crawl mọi website bất kể rào cản kỹ thuật hay chính sách nền tảng.
 - Các dịch vụ trả phí bắt buộc cho tính năng cốt lõi (đi ngược nguyên tắc Free-first).
 
-### 3. MVP Scope (Phương án B — MVP thực dụng) `[Confirmed]`
-1. **Property Management** (hồ sơ BĐS, trường cố định + Notes + Custom Fields, trạng thái, xác minh, lịch sử thay đổi, Duplicate Detection).
-2. **Data Collection** (nhập thủ công, Excel/CSV, Website Crawler khả thi).
-3. **Source Management** (Source Profile, độ tin cậy, lịch sử thu thập).
-4. **Property Search** (tìm kiếm nâng cao, bộ lọc, tìm kiếm ngôn ngữ tự nhiên).
-5. **Customer CRM** (hồ sơ khách hàng, nhu cầu, nguồn khách).
-6. **Property Matching** (tự động tìm BĐS phù hợp với nhu cầu khách).
-7. **Property Recommendation** (quản lý BĐS đã giới thiệu, lịch sử xem nhà & phản hồi).
-8. **Interaction History** (lịch sử liên hệ & tương tác).
-9. **Shortlist** (yêu thích, danh sách BĐS & so sánh).
-10. **Dashboard** *(mức hỗ trợ vận hành cần thiết — Property & CRM)*.
-11. **Notification** *(mức cơ bản — cảnh báo hệ thống & nhắc việc theo thời hạn)*.
-12. **Backup & Security** (sao lưu tự động/thủ công, khôi phục, xác thực tài khoản đơn lẻ).
+- **MVP Scope (Phương án B — MVP thực dụng) `[Confirmed]`:**
+  1. **Property Management & Media:** Hồ sơ BĐS (`SALE`/`RENT`, 12 loại hình mở rộng qua cấu hình, trường cố định + Notes + Custom Fields), 2 chiều trạng thái độc lập (6 Availability + 4 Verification & 6 nhóm xác minh), lịch sử thay đổi, ảnh BĐS & upload PDF/tài liệu cơ bản (lưu file cục bộ + metadata SQLite).
+  2. **Data Collection & Crawler:** Nhập thủ công, Excel/CSV, Website Crawler local-first nâng cao (đa website qua adapter, queue, concurrency/resource limits, pause/resume/cancel, quét định kỳ cảnh báo — tuân thủ ToS), Duplicate Detection (High/Medium/Low + Undo Merge, không ghi đè dữ liệu đã xác minh).
+  3. **Source Management:** Source Profile, độ tin cậy, cấu hình trạng thái từng website crawler, lịch sử thu thập.
+  4. **Property Search:** Tìm kiếm nâng cao, bộ lọc đa tiêu chí (`SALE`/`RENT`), Natural Language Search bằng **Local Vietnamese rule-based parser** theo luồng 4 bước (nhập → chuyển bộ lọc → xác nhận → tìm).
+  5. **Customer CRM:** Hồ sơ khách hàng, nhu cầu, nguồn khách thủ công (dropdown/tag) & Excel/CSV, **Customer Pipeline 7 bước**, **ViewingAppointment cơ bản**, **Task & Reminder cơ bản**.
+  6. **Property Matching:** Lọc theo điều kiện (**NO SCORING**) theo `CustomerRequirement` + Over-Budget Tolerance (`<= 10%` và `> 10%–20%` = Near Match; `> 20%` loại mặc định).
+  7. **Property Recommendation:** Quản lý BĐS đã giới thiệu (N–N), lịch sử xem nhà & phản hồi.
+  8. **Interaction History:** Lịch sử liên hệ & tương tác.
+  9. **Shortlist:** Yêu thích, danh sách BĐS & so sánh.
+  10. **Dashboard** *(mức hỗ trợ vận hành cần thiết — Property & CRM)*.
+  11. **Notification** *(mức cơ bản — cảnh báo hệ thống & nhắc việc/task theo thời hạn)*.
+  12. **Backup & Security:** Backup tự động hàng ngày, Backup thủ công ngay, chọn thư mục cục bộ, retention & tự động dọn bản cũ, Restore kiểm tra toàn vẹn; 1 tài khoản username/password cục bộ.
 
 ### 4. Future Scope (Giai đoạn mở rộng) `[Confirmed]`
 - **Marketing Operations:** AI tạo nội dung (1 hoặc nhiều BĐS), tự động lưu, quản lý trạng thái bài viết (`Draft`/`Ready`/`Published`/`Archived`), Property Media & Media Library, Template tùy chỉnh, AI Content QA, ghi nhận URL & tương tác thủ công, Marketing Analytics.
@@ -255,18 +255,19 @@ Người quản lý bất động sản cá nhân thường phải xử lý lư�
 - **Priority:** Must Have.
 - **Scope:** MVP `[Confirmed]`.
 
-#### `FR-SRCH-02` — Tìm kiếm ngôn ngữ tự nhiên (Natural Language Search)
-- **Description:** Cho phép người dùng nhập câu truy vấn bằng tiếng Việt tự nhiên (ví dụ: *"nhà phố quận 7 dưới 8 tỷ đã xác minh"*) để tìm BĐS phù hợp.
+#### `FR-SRCH-02` — Tìm kiếm ngôn ngữ tự nhiên (Local Vietnamese Rule-based Parser) `[Confirmed — OQ-06]`
+- **Description:** Cho phép người dùng nhập câu truy vấn tiếng Việt tự nhiên (ví dụ: *"nhà phố quận 7 dưới 8 tỷ đã xác minh"*) để bộ phân tích quy tắc cục bộ (không dùng AI API/Local LLM) chuyển thành bộ lọc có cấu trúc.
 - **Actor:** Quản lý BĐS.
-- **Preconditions:** Hệ thống có dữ liệu BĐS; cơ chế xử lý ngôn ngữ tự nhiên đã được chốt (`OQ-06`).
+- **Preconditions:** Hệ thống có dữ liệu BĐS.
 - **Main Flow:**
   1. Người dùng nhập câu tìm kiếm tiếng Việt tự nhiên vào thanh tìm kiếm.
-  2. Hệ thống phân tích câu nhập thành các tiêu chí lọc tương ứng và hiển thị các tiêu chí đã nhận diện để người dùng kiểm tra.
-  3. Hệ thống trả về danh sách BĐS phù hợp.
+  2. Local Vietnamese rule-based parser phân tích các tiêu chí (loại giao dịch, loại hình, vị trí, giá, diện tích, phòng ngủ...) thành bộ lọc có cấu trúc.
+  3. Người dùng xem lại và xác nhận (hoặc chỉnh sửa) các bộ lọc đã nhận diện.
+  4. Hệ thống thực thi tìm kiếm và trả về danh sách BĐS phù hợp.
 - **Alternative Flow:**
-  - 2a. Hệ thống không nhận diện được đầy đủ tiêu chí → Thực hiện tìm kiếm toàn văn (full-text search) và cho phép người dùng chỉnh lại bộ lọc thủ công.
-- **Business Rules:** `BR-PROP-05`.
-- **Expected Result:** Người dùng tìm nhanh BĐS bằng tiếng Việt tự nhiên mà không cần thao tác nhiều bộ lọc thủ công.
+  - 2a. Không nhận diện được tiêu chí cấu trúc → Fallback sang tìm kiếm toàn văn (SQLite FTS5) và cho phép chỉnh bộ lọc thủ công.
+- **Business Rules:** `BR-PROP-05`, `BR-PROP-07`.
+- **Expected Result:** Người dùng tìm nhanh BĐS bằng tiếng Việt tự nhiên hoàn toàn cục bộ, minh bạch và kiểm soát được bộ lọc trước khi chạy.
 - **Priority:** Should Have.
 - **Scope:** MVP `[Confirmed]`.
 
@@ -304,19 +305,19 @@ Người quản lý bất động sản cá nhân thường phải xử lý lư�
 - **Priority:** Must Have.
 - **Scope:** MVP `[Confirmed]`.
 
-#### `FR-MATCH-01` — Tự động gợi ý BĐS phù hợp (Property Matching)
-- **Description:** Tự động đối chiếu tiêu chí nhu cầu của khách hàng với kho BĐS khả dụng để đề xuất danh sách BĐS phù hợp kèm mức độ phù hợp.
+#### `FR-MATCH-01` — Ghép nối BĐS theo điều kiện (Condition-based Property Matching — NO SCORING) `[Confirmed — OQ-MATCH-01/02]`
+- **Description:** Tự động lọc kho BĐS khả dụng theo điều kiện của `CustomerRequirement` (tôn trọng `SALE`/`RENT`), phân tách rõ **Normal Match** (trong ngân sách) và **Near Match** (vượt tối đa `<= 10%` và `> 10%–20%`; loại `> 20%`), không chấm điểm % hay trọng số.
 - **Actor:** Quản lý BĐS.
 - **Preconditions:** Khách hàng đã có thông tin nhu cầu; hệ thống có dữ liệu BĐS.
 - **Main Flow:**
-  1. Người dùng mở hồ sơ khách hàng và chọn tab/chức năng *Property Matching*.
-  2. Hệ thống tự động đối chiếu nhu cầu khách hàng với các BĐS đang khả dụng.
-  3. Hệ thống hiển thị danh sách BĐS gợi ý sắp xếp theo mức độ phù hợp, nêu rõ tiêu chí khớp/chưa khớp.
-  4. Người dùng có thể thêm trực tiếp BĐS gợi ý vào Shortlist hoặc chuyển sang giới thiệu cho khách (`FR-REC-01`).
+  1. Người dùng mở hồ sơ khách hàng và chọn tab *Property Matching*.
+  2. Hệ thống lọc BĐS khả dụng theo các điều kiện nhu cầu của khách.
+  3. Hệ thống hiển thị danh sách **Normal Match** và **Near Match** kèm giá thực tế, mức chênh lệch ngân sách và giải thích điều kiện khớp minh bạch.
+  4. Người dùng có thể thêm trực tiếp BĐS vào Shortlist hoặc giới thiệu cho khách (`FR-REC-01`).
 - **Alternative Flow:**
-  - 2a. Không có BĐS khớp hoàn toàn → Hiển thị các BĐS gần khớp (nếu có) và chỉ rõ điểm chênh lệch.
+  - 2a. Không có Normal Match → Hiển thị nhóm Near Match (trong biên độ 10–20%) hoặc gợi ý mở tìm kiếm nâng cao `PROP-001`.
 - **Business Rules:** `BR-CRM-05`.
-- **Expected Result:** Rút ngắn thời gian tìm nguồn hàng phù hợp cho từng khách hàng.
+- **Expected Result:** Rút ngắn thời gian tìm nguồn hàng phù hợp với giải thích minh bạch, không dùng điểm số mơ hồ.
 - **Priority:** Must Have.
 - **Scope:** MVP `[Confirmed]`.
 

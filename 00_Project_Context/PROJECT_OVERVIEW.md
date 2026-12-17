@@ -1,8 +1,8 @@
 # PROJECT OVERVIEW — Real Estate CRM & Property Source Management
 
-> **Phiên bản:** v1.0  
+> **Phiên bản:** v1.1  
 > **Ngày cập nhật:** 2026-12-17  
-> **Trạng thái:** Confirmed (Dựa trên thông tin đầu vào từ Project Owner)
+> **Trạng thái:** Confirmed (Đã đồng bộ toàn bộ quyết định `OQ-01`–`OQ-10` và `OQ-MATCH-01/02`)
 
 ---
 
@@ -21,9 +21,12 @@
 5. Tìm kiếm bất động sản phù hợp với khách hàng.
 6. Quản lý lịch sử tư vấn và giới thiệu bất động sản.
 
-### Tầm nhìn sản phẩm dài hạn (Out of MVP Scope) `[Confirmed]`
-- **Marketing Operations** (Vận hành marketing, đăng tin, chiến dịch).
-- **Transaction Management** (Quản lý giao dịch, đặt cọc, hợp đồng, thanh toán).
+### Tầm nhìn sản phẩm & Phạm vi triển khai hiện tại `[Confirmed — OQ-03]`
+- **Hai trụ cột dài hạn của sản phẩm (Product Vision):**
+  1. **Property Source Management** (Quản lý nguồn hàng bất động sản).
+  2. **Marketing Operations** (Vận hành marketing bất động sản).
+- **Ưu tiên phát triển hiện tại (Core MVP):** Hoàn thiện **Property Source Management + CRM Core** trước.
+- **Giai đoạn mở rộng (Future Scope):** **Marketing Operations** và **Transaction Management** sẽ được phát triển ở các giai đoạn tiếp theo sau khi Core MVP hoàn thành.
 
 ---
 
@@ -78,17 +81,9 @@ Dự án được triển khai tuần tự theo 11 giai đoạn:
 
 ---
 
-## 5. Thông tin còn thiếu / Cần làm rõ `[Open Question]`
+## 5. Trạng thái câu hỏi mở `[Resolved]`
 
-Các nội dung sau chưa có thông tin chi tiết ở giai đoạn Project Context và sẽ được làm rõ trong **Bước 2: Product Discovery**:
-
-1. **Loại hình BĐS cụ thể:** Hệ thống quản lý phân khúc nào (nhà phố, căn hộ, đất nền, cho thuê, bán hay cả hai)?
-2. **Quy mô dữ liệu dự kiến:** Số lượng BĐS và khách hàng ước tính trong 1–3 năm đầu.
-3. **Nguồn dữ liệu cho Crawler:** Danh sách nguồn mục tiêu cụ thể và mức độ khả thi kỹ thuật/pháp lý của từng nguồn.
-4. **Tìm kiếm ngôn ngữ tự nhiên (Natural Language Search):** Phạm vi kỳ vọng trong MVP (xử lý từ khóa thông minh cục bộ hay tích hợp AI miễn phí/local LLM)?
-5. **Quy trình xác minh BĐS:** Các tiêu chí và trạng thái cụ thể của quy trình xác minh nguồn hàng.
-6. **Cơ chế sao lưu (Backup):** Hình thức mong muốn (xuất file cục bộ, đồng bộ thư mục máy tính, hay cloud miễn phí).
-7. **Thông báo & nhắc việc (Notification):** Kênh nhận thông báo (chỉ trong web app hay có desktop notification).
+Toàn bộ các câu hỏi mở ban đầu (`OQ-01` đến `OQ-10` và `OQ-MATCH-01/02`) đã được Project Owner chốt chính thức và ghi nhận tại [DISCOVERY_DECISIONS.md](file:///e:/RealEstateManagement/01_Product_Discovery/DISCOVERY_DECISIONS.md) và [OPEN_QUESTIONS.md](file:///e:/RealEstateManagement/01_Product_Discovery/OPEN_QUESTIONS.md).
 
 ---
 
@@ -96,4 +91,5 @@ Các nội dung sau chưa có thông tin chi tiết ở giai đoạn Project Con
 
 | Phiên bản | Ngày | Nội dung thay đổi |
 |---|---|---|
+| v1.1 | 2026-12-17 | Đồng bộ Product Vision hai trụ cột (`OQ-03`) và cập nhật trạng thái hoàn tất giải quyết câu hỏi mở. |
 | v1.0 | 2026-12-17 | Khởi tạo tài liệu tổng quan dự án từ thông tin đầu vào của Project Owner. |

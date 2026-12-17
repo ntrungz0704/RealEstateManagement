@@ -1,8 +1,8 @@
 # TECH STACK EVALUATION — Đánh giá & Đề xuất Công nghệ
 
-> **Phiên bản:** v1.0  
+> **Phiên bản:** v2.0  
 > **Ngày cập nhật:** 2026-12-17  
-> **Trạng thái:** Proposed (Chờ Project Owner phê duyệt; không mặc định công nghệ nào là duy nhất tốt nhất)
+> **Trạng thái:** Approved (Tech Stack chính thức đã được Project Owner phê duyệt)
 
 ---
 
@@ -61,13 +61,15 @@ Mọi công nghệ được đánh giá theo 9 tiêu chí: **License**, **Cost**
 
 ---
 
-## 3. Đề xuất Tech Stack cho MVP `[Proposed — Chờ Project Owner phê duyệt]`
+## 3. Approved Tech Stack cho MVP `[Confirmed — Approved by Project Owner]`
 
-- **Frontend:** React + TypeScript + Vite + Tailwind CSS + Radix/shadcn UI + TanStack Table.
+- **Frontend:** React + TypeScript + Vite + Tailwind CSS + Radix UI / shadcn + TanStack Table.
 - **Backend:** Node.js + TypeScript + Fastify (kiến trúc Modular Monolith).
-- **Database:** SQLite (WAL mode + FTS5) qua ORM/Query Builder hỗ trợ migration (như Drizzle ORM hoặc Prisma) để dễ chuyển đổi sang PostgreSQL nếu cần mở rộng tương lai.
-- **Data Collection:** `ExcelJS` / `PapaParse` (Import) + `Cheerio` (Static Crawl) + `Playwright` (tùy chọn cho nguồn JS khả thi).
-- **Natural Language Search (MVP):** Bộ phân tích từ khóa/quy tắc tiếng Việt cục bộ + SQLite FTS5 (tách thành adapter để dễ gắn AI ở giai đoạn sau).
+- **Database & ORM:** SQLite (WAL mode + FTS5) + **Drizzle ORM**.
+- **Data Import:** **ExcelJS** + **PapaParse**.
+- **Crawler:** **Cheerio** + **Playwright** *(chỉ dùng khi trang web yêu cầu dynamic rendering và được phép theo ToS)*.
+- **Natural Language Search (MVP):** **Local Vietnamese rule-based parser** (không dùng AI API, không yêu cầu Local LLM; thiết kế tách adapter để mở rộng AI sau này).
+- **File & Media Storage (MVP):** Lưu file ảnh/PDF thực tế trong thư mục dữ liệu cục bộ tách biệt; chỉ lưu metadata và đường dẫn tham chiếu trong SQLite (không lưu binary trực tiếp trong SQLite).
 
 ---
 
@@ -75,4 +77,5 @@ Mọi công nghệ được đánh giá theo 9 tiêu chí: **License**, **Cost**
 
 | Phiên bản | Ngày | Nội dung thay đổi |
 |---|---|---|
+| v2.0 | 2026-12-17 | Chốt Approved Tech Stack (bao gồm Drizzle ORM, ExcelJS/PapaParse, Cheerio/Playwright, Local Vietnamese rule-based parser và lưu trữ file cục bộ tách biệt SQLite). |
 | v1.0 | 2026-12-17 | Đánh giá khách quan các lựa chọn công nghệ và đề xuất Tech Stack cho MVP. |

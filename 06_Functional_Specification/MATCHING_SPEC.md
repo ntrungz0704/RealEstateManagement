@@ -1,88 +1,81 @@
-# PROPERTY MATCHING SPECIFICATION — Đặc tả thuật toán & Logic ghép nối BĐS
+# PROPERTY MATCHING SPECIFICATION — Lọc theo điều kiện & Biên độ ngân sách (MVP)
 
-> **Phiên bản:** v1.0  
+> **Phiên bản:** v2.0  
 > **Ngày cập nhật:** 2026-12-17  
-> **Trạng thái:** Proposed (Trọng số và ngưỡng lọc dưới đây là đề xuất minh bạch để Project Owner rà soát; đồng bộ với [PRD.md](file:///e:/RealEstateManagement/02_Product_Requirements/PRD.md) v1.0 và [DATA_DICTIONARY.md](file:///e:/RealEstateManagement/05_Data_Architecture/DATA_DICTIONARY.md) v1.0)
+> **Trạng thái:** Confirmed (`OQ-MATCH-01` và `OQ-MATCH-02` đã `RESOLVED` — **NO SCORING IN MVP**, loại bỏ hoàn toàn điểm %, trọng số 35/30/20/15 và ngưỡng điểm 70/40)
 
 ---
 
 ## 1. Identification
 - **Feature ID:** `FEAT-MATCH-01`
-- **Feature Name:** Tự động ghép nối BĐS phù hợp với nhu cầu khách hàng (Property Matching)
+- **Feature Name:** Ghép nối BĐS theo điều kiện (Condition-based Property Matching)
 - **Module:** Property Matching (`CRM-002` — Tab *BĐS phù hợp*)
 - **Priority:** Must Have
 - **Scope:** MVP `[Confirmed]`
 
 ## 2. Description
-- **Business Purpose:** Tự động sàng lọc kho BĐS để đề xuất các lựa chọn phù hợp nhất với từng nhu cầu khách hàng, giảm thời gian rà soát thủ công.
-- **User Goal:** Xem ngay danh sách BĐS khớp nhất với nhu cầu của khách kèm **giải thích rõ lý do khớp và điểm chưa khớp**.
-- **Expected Outcome:** Danh sách BĐS được xếp hạng minh bạch, có thể chuyển thẳng sang Shortlist hoặc Giới thiệu cho khách.
+- **Business Purpose:** Tự động sàng lọc kho BĐS khả dụng dựa trên các điều kiện nhu cầu của khách hàng (`CustomerRequirement`), tách bạch kết quả khớp hoàn toàn trong ngân sách (**Normal Match**) và kết quả vượt ngân sách trong biên độ cho phép (**Near Match**).
+- **User Goal:** Xem ngay danh sách BĐS phù hợp kèm giá thực tế, mức chênh lệch ngân sách và lý do khớp minh bạch mà không bị nhiễu bởi điểm phần trăm mơ hồ.
+- **Expected Outcome:** Danh sách **Normal Match** và **Near Match** rõ ràng, tôn trọng ngữ cảnh `SALE`/`RENT`, chuyển thẳng sang Shortlist hoặc Giới thiệu cho khách.
 
 ## 3. Inputs
-- **Required Fields:** `CustomerRequirement` đang `IsActive = true` của khách hàng; tập `Property` trong hệ thống.
-- **Optional Fields:** Tùy chọn lọc bổ sung tại màn hình Matching (ví dụ: *Chỉ hiện BĐS đã xác minh*, *Ẩn BĐS đã giới thiệu cho khách này*).
+- **Required Fields:** `CustomerRequirement` đang `IsActive = true` (`TransactionType`, `PropertyTypes[]`, `TargetAreas[]`, `MinPriceVnd`, `MaxPriceVnd`, `MinAreaSqm`, `MaxAreaSqm`, `Bedrooms`...).
+- **Optional Fields:** Tùy chọn lọc nhanh trên màn hình Matching: *Chỉ hiện BĐS Đã xác minh*, *Ẩn BĐS đã giới thiệu cho khách này*, *Hiện/Ẩn nhóm Near Match*.
 
 ---
 
-## 4. Processing — Cơ chế lọc, chấm điểm & giải thích `[Proposed]`
+## 4. Processing — Cơ chế lọc theo điều kiện & Biên độ vượt ngân sách `[Confirmed]`
 
-### 4.1. Hard Filters (Bộ lọc cứng — Loại trừ trực tiếp)
-Một BĐS **bắt buộc** thỏa mãn toàn bộ điều kiện sau mới được đưa vào danh sách chấm điểm:
+### 4.1. Nguyên tắc cốt lõi (NO SCORING IN MVP)
+- **Không** tính điểm phần trăm (%), **không** xếp hạng theo trọng số, **không** dùng ngưỡng điểm (như 70 hoặc 40).
+- Mọi kết quả đều được xác định bằng **điều kiện lọc minh bạch (condition-based filtering)**.
+
+### 4.2. Hard Filters (Điều kiện bắt buộc)
+Một BĐS chỉ được xem xét khi thỏa mãn đồng thời:
 1. **Không bị xóa mềm:** `Property.DeletedAt IS NULL`.
-2. **Đang khả dụng:** `Property.Status == AVAILABLE` *(loại trừ BĐS đã bán/thuê hoặc không khả dụng theo `EC-07`)*.
-3. **Đúng loại giao dịch:** `Property.TransactionType == CustomerRequirement.TransactionType` (`SALE` hoặc `RENT`).
+2. **Đang khả dụng theo đúng loại giao dịch (`OQ-05`, `OQ-09`):**
+   - Nếu `CustomerRequirement.TransactionType == SALE` → `Property.TransactionType == SALE` và `Property.AvailabilityStatus == Đang bán`.
+   - Nếu `CustomerRequirement.TransactionType == RENT` → `Property.TransactionType == RENT` và `Property.AvailabilityStatus == Đang cho thuê`.
+   - *(Lưu ý: `VerificationStatus` độc lập với `AvailabilityStatus`; BĐS chưa xác minh vẫn có thể xuất hiện kèm badge trạng thái xác minh trừ khi người dùng bật bộ lọc "Chỉ hiện Đã xác minh").*
+3. **Khớp các điều kiện cơ bản đã nhập** (nếu khách có nhập): Loại hình BĐS (`PropertyTypes`), Khu vực (`TargetAreas`), Diện tích (`MinAreaSqm`–`MaxAreaSqm`), Số phòng ngủ (nếu có).
 
-### 4.2. Soft Preferences & Scoring Criteria (Tiêu chí chấm điểm mềm)
-Các tiêu chí sau được dùng để tính điểm phù hợp trên thang **100 điểm**, cho phép BĐS gần khớp vẫn được hiển thị kèm cảnh báo chênh lệch:
+### 4.3. Over-Budget Tolerance (Quy tắc biên độ vượt ngân sách — `OQ-MATCH-02`)
+Áp dụng đúng ngữ cảnh giá **Bán (`SALE`)** hoặc **Thuê (`RENT`)** so với `CustomerRequirement.MaxPriceVnd`:
 
-| Tiêu chí | Trọng số đề xuất (`[Proposed]`) | Quy tắc tính điểm thành phần |
+| Nhóm kết quả | Điều kiện giá | Hành vi hiển thị |
 |---|---|---|
-| **1. Ngân sách (Price)** | **35 điểm** | • Nằm trong `[MinPriceVnd, MaxPriceVnd]`: **100%** (35đ).<br>• Chênh lệch ngoài khoảng `<= 10%`: **60%** (21đ).<br>• Chênh lệch ngoài khoảng `> 10%` đến `<= 20%`: **25%** (8.75đ).<br>• Chênh lệch `> 20%`: **0%**. |
-| **2. Khu vực (Location)** | **30 điểm** | • Khớp đúng Quận/Huyện (hoặc Phường/Xã) trong `TargetAreas`: **100%** (30đ).<br>• Cùng Tỉnh/Thành nhưng khác Quận/Huyện: **20%** (6đ).<br>• Khác Tỉnh/Thành: **0%**. |
-| **3. Loại hình BĐS (Property Type)** | **20 điểm** | • Thuộc danh sách `PropertyTypes` khách muốn: **100%** (20đ).<br>• Không thuộc: **0%**. |
-| **4. Diện tích (Area)** | **15 điểm** | • Nằm trong `[MinAreaSqm, MaxAreaSqm]`: **100%** (15đ).<br>• Chênh lệch ngoài khoảng `<= 15%`: **50%** (7.5đ).<br>• Chênh lệch `> 15%`: **0%**. |
+| **Normal Match** | `MinPriceVnd <= PriceVnd <= MaxPriceVnd` | Hiển thị ở nhóm chính **Phù hợp trong ngân sách**. |
+| **Near Match (Mức 1)** | Vượt `MaxPriceVnd` tối đa **đến 10%** (`MaxPriceVnd < PriceVnd <= MaxPriceVnd * 1.10`) | Hiển thị ở nhóm **Gần khớp (Vượt ngân sách <= 10%)** kèm giá thực tế và số tiền/% vượt cụ thể. |
+| **Near Match (Mức 2)** | Vượt `MaxPriceVnd` **trên 10% đến 20%** (`MaxPriceVnd * 1.10 < PriceVnd <= MaxPriceVnd * 1.20`) | Hiển thị ở nhóm **Gần khớp (Vượt ngân sách 10%–20%)** kèm giá thực tế và số tiền/% vượt cụ thể. |
+| **Loại trừ mặc định** | Vượt `MaxPriceVnd` **trên 20%** (`PriceVnd > MaxPriceVnd * 1.20`) | **Loại khỏi** kết quả Near Match mặc định. |
 
-> **Điểm ưu tiên phụ (Tie-breaker):** Khi 2 BĐS có cùng tổng điểm, ưu tiên BĐS có `OverallVerificationStatus = VERIFIED` trước, sau đó đến BĐS mới cập nhật gần nhất (`UpdatedAt` giảm dần).
+> **Thứ tự sắp xếp mặc định (không dùng điểm số):** Sắp xếp theo nhóm (`Normal Match` → `Near Match <= 10%` → `Near Match 10%–20%`), trong cùng nhóm ưu tiên BĐS `Đã xác minh` trước, sau đó theo `UpdatedAt` mới nhất.
 
-### 4.3. Xử lý Dữ liệu thiếu (Missing Data Handling)
-- **Khi Khách hàng không nhập một tiêu chí** (ví dụ: không giới hạn diện tích): Tiêu chí đó được loại khỏi mẫu số và trọng số của các tiêu chí còn lại được **chuẩn hóa tỷ lệ (re-normalize)** về tổng 100 điểm.
-- **Khi BĐS thiếu dữ liệu ở một tiêu chí khách hàng có yêu cầu** (ví dụ: `PriceVnd = null` — giá thỏa thuận): Tiêu chí đó nhận **0 điểm** (hoặc điểm trung lập nếu cấu hình sau) và **bắt buộc gắn nhãn cảnh báo** *"Thiếu thông tin giá"* trong phần Match Explanation để người dùng biết không phải do sai lệch mà do thiếu dữ liệu.
+### 4.4. Xử lý Dữ liệu thiếu (Missing Data Handling)
+- Nếu Khách hàng **không nhập** một điều kiện (ví dụ bỏ trống `MinAreaSqm`/`MaxAreaSqm`) → Điều kiện đó không bị áp dụng để loại BĐS.
+- Nếu BĐS **thiếu thông tin giá** (`PriceVnd = null` — giá thỏa thuận) → Không tự động xếp vào Normal Match; có thể hiển thị ở mục tham khảo kèm nhãn rõ ràng *"Chưa có giá (Thỏa thuận)"*.
 
-### 4.4. Xử lý Tiêu chí mâu thuẫn (Conflicting Criteria)
-- Trường hợp nhu cầu khách hàng có ràng buộc bất hợp lý (ví dụ: `MinPriceVnd > MaxPriceVnd`): Chặn ngay từ bước nhập liệu (`FEAT-CRM-02`).
-- Trường hợp khách hàng có yêu cầu rất khắt khe dẫn đến 0 BĐS đạt điểm cao (`>= 70`): Hệ thống vẫn hiển thị nhóm **Gần khớp** (điểm `40–69`) tách biệt rõ với nhóm **Phù hợp cao** (`>= 70`), đồng thời chỉ rõ tiêu chí nào đang gây lệch nhiều nhất (`EC-09`).
-
-### 4.5. Match Explanation (Bắt buộc giải thích cơ sở tính toán)
-Hệ thống **không bao giờ** chỉ hiển thị một con số phần trăm đơn lẻ. Mỗi BĐS trong kết quả Matching bắt buộc hiển thị **bảng/thẻ giải thích ngắn gọn** gồm:
-- **Điểm tổng & Phân loại:** Ví dụ `85/100 — Phù hợp cao`.
-- **Chi tiết từng tiêu chí:**
-  - `✅ Khu vực`: Khớp Quận 7 (+30/30đ).
-  - `✅ Loại hình`: Khớp Nhà phố (+20/20đ).
-  - `✅ Diện tích`: 80 m² nằm trong khoảng 70–100 m² (+15/15đ).
-  - `⚠️ Giá`: 8.4 tỷ — cao hơn ngân sách tối đa 8 tỷ khoảng 5% (+21/35đ).
-- **Trạng thái liên quan:** Gắn nhãn nếu BĐS này **đã từng được giới thiệu** cho khách hàng trước đó.
+### 4.5. Match Explanation (Giải thích điều kiện khớp minh bạch)
+Mỗi BĐS trong kết quả Matching hiển thị rõ:
+- **Nhãn nhóm:** `Phù hợp trong ngân sách` hoặc `Gần khớp — Vượt ngân sách +5% (+400 triệu ₫)`.
+- **Danh sách điều kiện khớp:** Ví dụ `✅ Giao dịch: Bán`, `✅ Loại hình: Nhà phố`, `✅ Khu vực: Quận 7`, `✅ Diện tích: 80 m² (trong 60–90 m²)`, `⚠️ Giá: 8.4 tỷ (vượt tối đa 8 tỷ là 400 triệu ₫ / +5%)`.
+- **Trạng thái liên quan:** Badge `VerificationStatus` và nhãn nếu BĐS đã từng được giới thiệu cho khách.
 
 ---
 
-## 5. Outputs
-- **Results:** Danh sách BĐS gợi ý sắp xếp theo điểm giảm dần, kèm Match Explanation chi tiết.
-- **Status / Empty State:** Nếu không có BĐS nào đạt ngưỡng tối thiểu (`< 40đ`) → Hiển thị trạng thái trống kèm nút mở tìm kiếm nâng cao `PROP-001`.
+## 5. Outputs & User Interactions
+- **Outputs:** Danh sách phân tách rõ **Normal Match** và **Near Match**; nếu trống cả hai nhóm → hiển thị Empty State kèm nút mở `PROP-001`.
+- **User Interactions:** Bật/tắt lọc *Chỉ hiện Đã xác minh*, *Ẩn đã giới thiệu*, *Thêm Shortlist*, *So sánh*, *Giới thiệu cho khách (`REC-001`)*.
 
-## 6. User Interactions
-- **Available Actions:** Bật/tắt bộ lọc *"Chỉ hiện BĐS đã xác minh"*, *"Ẩn BĐS đã giới thiệu"*, Mở chi tiết `PROP-002`, Thêm vào Shortlist (`SHRT-003`), Chọn nhiều BĐS để So sánh (`SHRT-002`), Giới thiệu trực tiếp cho khách (`REC-001`).
-
-## 7. Business Rules
-- Tuân thủ `BR-CRM-05`, `EC-07`, `EC-08`, `EC-09`.
-
-## 8. Acceptance Criteria
-- **Given** Khách hàng A có nhu cầu mua Nhà phố Quận 7, giá 6–8 tỷ, diện tích 60–90 m², **When** người dùng mở tab *BĐS phù hợp* trên `CRM-002`, **Then** hệ thống loại bỏ các BĐS cho thuê hoặc đã bán, xếp hạng các BĐS khả dụng theo điểm và hiển thị rõ chi tiết từng tiêu chí khớp/chưa khớp bên cạnh điểm số.
-- **Given** BĐS B có giá `null` (thỏa thuận), **When** xuất hiện trong kết quả Matching, **Then** phần Match Explanation hiển thị rõ nhãn *"Thiếu thông tin giá"* thay vì chỉ trừ điểm âm thầm.
+## 6. Acceptance Criteria (Given / When / Then)
+- **Given** Khách hàng A cần mua (`SALE`) Nhà phố Quận 7, ngân sách 6–8 tỷ, **When** mở tab *BĐS phù hợp* trên `CRM-002`, **Then** BĐS giá 7.8 tỷ hiển thị ở nhóm **Normal Match**, BĐS giá 8.4 tỷ (+5%) và 9.2 tỷ (+15%) hiển thị ở nhóm **Near Match** kèm mức chênh lệch rõ ràng, còn BĐS giá 10 tỷ (+25%) bị loại khỏi kết quả mặc định; không có điểm % nào xuất hiện.
+- **Given** BĐS đang có `AvailabilityStatus = Đang bán` và `VerificationStatus = Chưa xác minh`, **When** chạy Matching, **Then** BĐS vẫn xuất hiện (kèm badge *Chưa xác minh*) nếu người dùng không bật bộ lọc *Chỉ hiện Đã xác minh*.
 
 ---
 
-## 9. Open Questions về thuật toán Matching `[Open Question]`
-1. **OQ-MATCH-01:** Trọng số đề xuất (`Giá 35%`, `Khu vực 30%`, `Loại hình 20%`, `Diện tích 15%`) đã phù hợp với thực tế tư vấn của Project Owner chưa, hay cần điều chỉnh (hoặc cho phép tùy chỉnh trong Settings ở giai đoạn sau)?
-2. **OQ-MATCH-02:** Ngưỡng chênh lệch giá chấp nhận được cho nhóm "Gần khớp" là `10%–20%` đã hợp lý chưa?
+## 7. Trạng thái Open Questions `[RESOLVED]`
+- **`OQ-MATCH-01`:** `RESOLVED` — Không chấm điểm trong MVP (NO SCORING), dùng lọc theo điều kiện.
+- **`OQ-MATCH-02`:** `RESOLVED` — Áp dụng biên độ vượt ngân sách `<= 10%` và `> 10%–20%` là Near Match; `> 20%` loại khỏi Near Match mặc định.
 
 ---
 
@@ -90,4 +83,5 @@ Hệ thống **không bao giờ** chỉ hiển thị một con số phần trăm
 
 | Phiên bản | Ngày | Nội dung thay đổi |
 |---|---|---|
-| v1.0 | 2026-12-17 | Đặc tả chi tiết Property Matching gồm Hard Filters, Soft Preferences, Trọng số đề xuất, xử lý Missing Data và Match Explanation. |
+| v2.0 | 2026-12-17 | Loại bỏ hoàn toàn cơ chế chấm điểm %, trọng số 35/30/20/15 và ngưỡng 70/40; chuyển sang lọc theo điều kiện + biên độ vượt ngân sách 10–20% (`OQ-MATCH-01/02`). |
+| v1.0 | 2026-12-17 | Bản đề xuất ban đầu có trọng số chấm điểm (đã thay thế). |

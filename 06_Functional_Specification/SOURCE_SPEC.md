@@ -1,8 +1,8 @@
 # DATA COLLECTION, SOURCE MANAGEMENT & DUPLICATE DETECTION SPECIFICATION
 
-> **Phiên bản:** v1.0  
+> **Phiên bản:** v2.0  
 > **Ngày cập nhật:** 2026-12-17  
-> **Trạng thái:** Proposed (Đồng bộ với [PRD.md](file:///e:/RealEstateManagement/02_Product_Requirements/PRD.md) v1.0, [DATA_DICTIONARY.md](file:///e:/RealEstateManagement/05_Data_Architecture/DATA_DICTIONARY.md) v1.0)
+> **Trạng thái:** Confirmed (Đồng bộ với `OQ-07` và `OQ-08`)
 
 ---
 
@@ -55,7 +55,8 @@
 - **Scope:** MVP `[Confirmed]`
 
 ### Description
-- **Business Purpose:** Tự động hóa việc lấy thông tin từ các website công khai khả thi và phát hiện biến động giá/trạng thái tin đăng.
+- **Business Purpose (`OQ-08`):** Kiến trúc crawler local-first nâng cao hỗ trợ nhiều website qua từng adapter riêng (nhập URL thủ công, crawl trang danh sách nơi được phép, quét định kỳ phát hiện thay đổi & thông báo, xử lý hàng đợi queue, giới hạn concurrency/tài nguyên, pause/resume/cancel job, cấu hình trạng thái từng website).
+- **Safety & Compliance:** Tuân thủ nghiêm Terms of Service & chính sách truy cập từng website; **không** vượt CAPTCHA, giới hạn đăng nhập hay cơ chế anti-bot; đánh giá tính khả thi riêng từng website; **không** tự kết luận BĐS đã bán; **không** tự ghi đè dữ liệu đã xác minh.
 - **User Goal:** Dán URL để lấy nhanh 1 BĐS, chạy bộ lọc cho nguồn khả thi, và nhận cảnh báo khi tin gốc thay đổi.
 - **Expected Outcome:** Dữ liệu bóc tách sạch vào `SourceRecord`; biến động định kỳ tạo cảnh báo mà không tự sửa trạng thái thực tế.
 
@@ -137,11 +138,11 @@
 - **Required Fields:** `SourceRecord.NormalizedPayload` của bản ghi mới và tập `Property` hiện có.
 
 ### Processing
-- **Calculation:** Tính điểm tương đồng `DuplicateScore` (0–100) dựa trên các tiêu chí so khớp (địa chỉ/vị trí, diện tích, khoảng giá, loại hình, URL gốc — ngưỡng cụ thể chờ chốt tại `OQ-07`).
+- **Calculation (`OQ-07`):** Đánh giá độ tương đồng trên đa trường (địa chỉ, đặc điểm, giá, nguồn/liên hệ, URL, tiêu đề, mô tả — **giá không phải tiêu chí duy nhất**). *Lưu ý: Không tự bịa công thức hay ngưỡng định lượng chính xác; cần định nghĩa và kiểm chứng trước khi triển khai (`TQ-01`).*
 - **Decision Rules (`BR-COLL-04`):**
-  - `DuplicateScore >= Ngưỡng rất cao` → `DuplicateStatus = AUTO_MERGED`, tự động gắn `SourceRecord.PropertyId` vào `Property` hiện có, bổ sung các trường còn thiếu (không ghi đè trường đã xác minh), ghi `PropertyHistory`.
-  - `Ngưỡng nghi ngờ <= DuplicateScore < Ngưỡng rất cao` → `DuplicateStatus = PENDING_REVIEW`, đẩy vào `COLL-004` và tạo thông báo `DUPLICATE_PENDING`.
-  - `DuplicateScore < Ngưỡng nghi ngờ` → Tạo `Property` mới (`DuplicateStatus = NEW`).
+  - **High confidence:** Tự động gộp (`AUTO_MERGED`), bảo toàn mọi `SourceRecord`, ghi lịch sử gộp và hỗ trợ **Undo Merge**, **không bao giờ ghi đè dữ liệu đã xác minh bằng dữ liệu crawler chưa xác minh**.
+  - **Medium confidence:** Cảnh báo & đẩy vào `COLL-004` chờ người dùng xác nhận (`PENDING_REVIEW`).
+  - **Low confidence:** Giữ riêng biệt (`NEW`).
 
 ### Outputs
 - **Results:** BĐS được gộp tự động hoặc xuất hiện trong hàng đợi `COLL-004` để người dùng duyệt trên `COLL-005`.

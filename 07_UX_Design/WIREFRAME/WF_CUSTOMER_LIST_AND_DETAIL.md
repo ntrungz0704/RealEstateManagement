@@ -32,25 +32,26 @@
 | CỘT TRÁI (Hồ sơ & Nhu cầu - 30%)       | CỘT PHẢI (4 Tabs ngữ cảnh - 70%)                         |
 |                                        |                                                          |
 | NHU CẦU ĐANG HOẠT ĐỘNG [Sửa]           | [Hồ sơ & Nhu cầu] [*BĐS phù hợp (4)*] [Đã giới thiệu (2)] [Tương tác] |
-| • Giao dịch: Mua                       |----------------------------------------------------------|
-| • Loại hình: Nhà phố                   | Bộ lọc: [x] Chỉ hiện BĐS đã xác minh  [ ] Ẩn đã giới thiệu |
+| • Giao dịch: Mua (SALE)                  |----------------------------------------------------------|
+| • Loại hình: Nhà phố                   | Bộ lọc: [x] Chỉ hiện Đã xác minh  [ ] Ẩn đã giới thiệu   |
 | • Khu vực: Quận 7                      |                                                          |
-| • Ngân sách: 6 – 8 tỷ VND              | +------------------------------------------------------+ |
-| • Diện tích: 60 – 90 m²                | | BDS-0102 — Nhà phố KDC Tân Quy, Q7      [96/100 Cao] | |
-| • Ghi chú: Hẻm xe hơi                  | | 7.8 tỷ • 80 m² • [✓ Đã xác minh]                     | |
-|                                        | | Giải thích khớp (Match Explanation):                 | |
-| LIÊN HỆ                                | | ✅ Giá: 7.8 tỷ (nằm trong 6–8 tỷ)        +35/35đ    | |
-| • SĐT: 0909xxxxxx                      | | ✅ Khu vực: Khớp Quận 7                  +30/30đ    | |
-| • Email: minh@...                      | | ✅ Loại hình: Khớp Nhà phố               +20/20đ    | |
-|                                        | | ✅ Diện tích: 80 m² (trong 60–90 m²)     +15/15đ    | |
+| • Ngân sách: 6 – 8 tỷ VND              | === PHÙ HỢP TRONG NGÂN SÁCH (Normal Match) ===           |
+| • Diện tích: 60 – 90 m²                | +------------------------------------------------------+ |
+| • Ghi chú: Hẻm xe hơi                  | | BDS-0102 — Nhà phố KDC Tân Quy, Q7  [Normal Match]   | |
+|                                        | | 7.8 tỷ • 80 m² • [✓ Đã xác minh] • [Đang bán]        | |
+| LIÊN HỆ                                | | Điều kiện khớp:                                      | |
+| • SĐT: 0909xxxxxx                      | | ✅ Giao dịch: Bán  ✅ Loại hình: Nhà phố              | |
+| • Email: minh@...                      | | ✅ Khu vực: Quận 7 ✅ Diện tích: 80 m² (60–90 m²)    | |
+|                                        | | ✅ Giá: 7.8 tỷ (trong ngân sách 6–8 tỷ)              | |
 |                                        | | [★ Shortlist]  [⇄ So sánh]  [✉ Giới thiệu cho khách] | |
 |                                        | +------------------------------------------------------+ |
 |                                        |                                                          |
+|                                        | === GẦN KHỚP — VƯỢT NGÂN SÁCH 10–20% (Near Match) ===    |
 |                                        | +------------------------------------------------------+ |
-|                                        | | BDS-0115 — Nhà phố Phú Mỹ Hưng, Q7      [81/100 Cao] | |
+|                                        | | BDS-0115 — Nhà phố Phú Mỹ Hưng, Q7  [Near Match +5%] | |
 |                                        | | 8.4 tỷ • 82 m² • [Đã giới thiệu ngày 14/12]          | |
-|                                        | | ⚠️ Giá: 8.4 tỷ (cao hơn 8 tỷ khoảng 5%)  +21/35đ    | |
-|                                        | | ✅ Khu vực, Loại hình, Diện tích: Khớp   +65/65đ    | |
+|                                        | | ⚠️ Giá: 8.4 tỷ — vượt tối đa 8 tỷ là +400 triệu (+5%)| |
+|                                        | | ✅ Giao dịch, Loại hình, Khu vực, Diện tích: Khớp    | |
 |                                        | +------------------------------------------------------+ |
 +---------------------------------------------------------------------------------------------------+
 ```

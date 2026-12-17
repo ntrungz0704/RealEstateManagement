@@ -15,7 +15,7 @@
 - **`AC-009` (Excel/CSV Import):** **Given** file CSV có cả dòng hợp lệ và dòng lỗi định dạng, **When** chạy Import trên `COLL-002`, **Then** các dòng hợp lệ được lưu `SourceRecord`, dòng lỗi được báo rõ số dòng/lý do mà không làm hỏng đợt import.
 - **`AC-010` (Duplicate Detection):** **Given** bản ghi mới nghi ngờ trùng với BĐS cũ, **When** hoàn tất thu thập, **Then** hệ thống không tự ghi đè mà đưa vào `COLL-004`; khi người dùng chọn *Gộp* trên `COLL-005`, cả 2 `SourceRecord` đều liên kết với `Property` đích.
 - **`AC-011` (Crawler Alert):** **Given** crawler định kỳ phát hiện giá trên web gốc thay đổi, **When** hoàn tất quét, **Then** hệ thống ghi `SourceChangeLog` và tạo thông báo tại `NOTI-001`, tuyệt đối không tự động thay đổi `Property.Status` hay ghi đè giá đã xác minh.
-- **`AC-015` (Property Matching):** **Given** Khách hàng có nhu cầu đang `IsActive = true`, **When** mở tab *BĐS phù hợp* trên `CRM-002`, **Then** hệ thống loại trừ BĐS không khả dụng, xếp hạng theo điểm và hiển thị đầy đủ **Match Explanation** (kể cả cảnh báo thiếu dữ liệu nếu có).
+- **`AC-015` (Condition-based Property Matching — NO SCORING):** **Given** Khách hàng có nhu cầu mua (`SALE`) ngân sách tối đa 8 tỷ đang `IsActive = true`, **When** mở tab *BĐS phù hợp* trên `CRM-002`, **Then** hệ thống lọc theo điều kiện (không tính điểm % hay trọng số), hiển thị BĐS trong ngân sách ở nhóm **Normal Match**, BĐS vượt tối đa `<= 10%` và `> 10%–20%` ở nhóm **Near Match** kèm giá thực tế & chênh lệch, và loại BĐS vượt `> 20%` khỏi Near Match mặc định.
 - **`AC-016` (Recommendation N–N):** **Given** BĐS A đã giới thiệu cho Khách X, **When** giới thiệu tiếp BĐS A cho Khách Y, **Then** cả 2 khách đều hiển thị trên `PROP-002` với trạng thái phản hồi độc lập; nếu giới thiệu lại cho Khách X, hệ thống cảnh báo trùng.
 - **`AC-019` (Backup & Restore):** **Given** người dùng có 1 bản sao lưu hợp lệ, **When** thực hiện Restore trên `SET-001`, **Then** hệ thống kiểm tra checksum, tạo bản `PRE_RESTORE` snapshot trước, sau đó khôi phục nguyên vẹn dữ liệu; nếu file hỏng thì giữ nguyên dữ liệu hiện tại và báo lỗi.
 
@@ -25,7 +25,7 @@
 
 | Lớp kiểm thử | Phạm vi & Mục tiêu | Trọng tâm kiểm tra |
 |---|---|---|
-| **1. Unit Tests** | Các hàm nghiệp vụ lõi độc lập. | Chuẩn hóa VND/m², tính toán `DuplicateScore`, thuật toán chấm điểm & chuẩn hóa trọng số `Property Matching`, validate input. |
+| **1. Unit Tests** | Các hàm nghiệp vụ lõi độc lập. | Chuẩn hóa VND/m², bộ phân tích Local Vietnamese Rule-based NL Search, quy tắc lọc điều kiện & biên độ 10–20% `Property Matching` (không scoring), validate input. |
 | **2. Integration Tests** | Tương tác giữa các module và tầng lưu trữ dữ liệu. | Luồng `SourceRecord` → `Property` + `PropertyHistory`; quan hệ N–N `Customer` ↔ `Property`; đồng bộ `Reminder` → `Notification`. |
 | **3. End-to-End (E2E) Tests** | Các luồng người dùng hoàn chỉnh trên trình duyệt desktop. | Đăng nhập → Tạo nguồn → Nhập BĐS → Xác minh → Tạo khách & nhu cầu → Chạy Matching → Giới thiệu BĐS → Ghi nhận tương tác. |
 | **4. Data Validation Tests** | Kiểm soát dữ liệu biên và dữ liệu bẩn. | Giá âm/ký tự lạ, `Min > Max`, URL sai định dạng, thiếu trường bắt buộc, ký tự tiếng Việt có dấu trong tìm kiếm. |

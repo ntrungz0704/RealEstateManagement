@@ -1,8 +1,8 @@
 # BUSINESS RULES — Quy tắc nghiệp vụ hệ thống
 
-> **Phiên bản:** v1.0  
+> **Phiên bản:** v2.0  
 > **Ngày cập nhật:** 2026-12-17  
-> **Trạng thái:** Draft (Đồng bộ với `DISCOVERY_DECISIONS.md` v1.0 và `PRD.md` v1.0; các quy tắc gắn nhãn `[Proposed]` hoặc `[Open Question]` cần Project Owner xác nhận)
+> **Trạng thái:** Confirmed (Đã đồng bộ toàn bộ quyết định `OQ-01`–`OQ-10` và `OQ-MATCH-01/02`)
 
 ---
 
@@ -15,7 +15,8 @@
 | **BR-PROP-03** | Mọi thay đổi quan trọng trên hồ sơ BĐS (như giá, trạng thái, thông tin pháp lý, xác minh) phải được ghi nhận vào **Lịch sử thay đổi (Audit/Change History)** kèm thời điểm thay đổi. | `[Confirmed]` | MVP |
 | **BR-PROP-04** | Hệ thống **không** tự động kết luận trạng thái thực tế của BĐS (ví dụ: đã bán/ngưng bán) chỉ dựa trên kết quả quét của crawler; mọi biến động từ crawler chỉ tạo **cảnh báo (Alert)** để người dùng kiểm tra và tự cập nhật. | `[Confirmed]` | MVP |
 | **BR-PROP-05** | Giá BĐS mặc định lưu và hiển thị theo đơn vị tiền tệ **VND** và định dạng dữ liệu chuẩn Việt Nam. | `[Confirmed]` | MVP |
-| **BR-PROP-06** | Danh sách trạng thái vòng đời BĐS và danh sách các nhóm thông tin xác minh cụ thể cần được chuẩn hóa trước khi thiết kế dữ liệu chi tiết *(tham chiếu OQ-09)*. | `[Open Question]` | MVP |
+| **BR-PROP-06** | **Hai chiều trạng thái độc lập (`OQ-09`):** **Property Availability** gồm 6 trạng thái (`Mới thu thập`, `Đang bán`, `Đang cho thuê`, `Tạm ngưng`, `Đã giao dịch`, `Không khả dụng`) và **Verification Status** gồm 4 trạng thái (`Chưa xác minh`, `Đang xác minh`, `Đã xác minh`, `Cần xác minh lại`) với 6 nhóm xác minh (*Địa chỉ/vị trí, Giá bán/thuê, Diện tích/đặc điểm, Pháp lý, Ảnh/hiện trạng, Chủ/nguồn*). BĐS có thể đang bán/cho thuê khi vẫn chưa xác minh; Availability phải nhất quán với `TransactionType` (`SALE`/`RENT`). | `[Confirmed]` | MVP |
+| **BR-PROP-07** | **Loại hình & Media (`OQ-02`, `OQ-05`):** Hỗ trợ `SALE` và `RENT` cùng 12 loại hình BĐS mặc định mở rộng qua cấu hình (không hardcode). Ảnh BĐS và tài liệu PDF/cơ bản lưu trong thư mục cục bộ tách biệt, chỉ lưu metadata/đường dẫn trong SQLite. | `[Confirmed]` | MVP |
 
 ---
 
@@ -26,9 +27,9 @@
 | **BR-COLL-01** | Dữ liệu BĐS có thể được thu thập từ 3 kênh: **nhập thủ công**, **nhập từ file Excel/CSV**, và **Website Crawler**. | `[Confirmed]` | MVP |
 | **BR-COLL-02** | Website Crawler phải hỗ trợ 2 chế độ: **nhập URL thủ công** và **quét tự động theo bộ lọc** (nếu nguồn mục tiêu khả thi về mặt kỹ thuật và chính sách). | `[Confirmed]` | MVP |
 | **BR-COLL-03** | Mọi BĐS mới đưa vào hệ thống đều phải qua bước kiểm tra **Duplicate Detection** (phát hiện trùng lặp). | `[Confirmed]` | MVP |
-| **BR-COLL-04** | **Quy tắc gộp trùng lặp:** Chỉ tự động gộp khi độ tin cậy trùng lặp **rất cao**; mọi trường hợp chưa chắc chắn phải đưa về hàng đợi chờ người dùng xác nhận thủ công (không tự ý ghi đè dữ liệu). | `[Confirmed]` | MVP |
-| **BR-COLL-05** | Khi gộp BĐS trùng lặp, hệ thống phải giữ lại liên kết với các nguồn (Source) đã cung cấp dữ liệu và ghi nhận vào lịch sử thay đổi để đảm bảo truy vết. | `[Proposed]` | MVP |
-| **BR-COLL-06** | Ngưỡng định lượng cho mức *"độ tin cậy rất cao"* và bộ trường so khớp trùng lặp cần được Project Owner xác nhận *(tham chiếu OQ-07)*. | `[Open Question]` | MVP |
+| **BR-COLL-04** | **Quy tắc gộp trùng lặp (`OQ-07`):** 3 mức — **High** (tự động gộp), **Medium** (cảnh báo & chờ người dùng xác nhận), **Low** (giữ riêng). Bảo toàn toàn bộ `SourceRecord`, lưu lịch sử gộp, hỗ trợ **Undo Merge**, và **không bao giờ ghi đè dữ liệu đã xác minh bằng dữ liệu crawler chưa xác minh**. | `[Confirmed]` | MVP |
+| **BR-COLL-05** | Khi so khớp trùng lặp phải xem xét đa trường (địa chỉ, đặc điểm, giá, nguồn/liên hệ, URL, tiêu đề, mô tả); **giá không được là tiêu chí duy nhất**. | `[Confirmed]` | MVP |
+| **BR-COLL-06** | Ngưỡng định lượng và công thức cụ thể cho mức `High / Medium / Low` phải được định nghĩa và kiểm chứng trước khi triển khai (`TQ-01`), không tự bịa số. | `[Open Question]` | MVP |
 
 ---
 
@@ -47,10 +48,10 @@
 | Mã quy tắc | Mô tả quy tắc nghiệp vụ | Trạng thái | Phạm vi |
 |---|---|---|---|
 | **BR-CRM-01** | Nguồn khách hàng hỗ trợ: **nhập thủ công**, **Excel/CSV**, và ghi nhận **từ các nền tảng**. | `[Confirmed]` | MVP |
-| **BR-CRM-02** | **Customer Pipeline chuẩn** gồm các giai đoạn: `New` → `Contacted` → `Qualified` → `Property Suggested` → `Viewing Scheduled` → `Negotiation` → `Won` / `Lost`. *(Cần xác nhận áp dụng đủ 7 bước ngay trong MVP hay rút gọn — tham chiếu OQ-01)*. | `[Confirmed / OQ-01]` | MVP |
+| **BR-CRM-02** | **Customer Pipeline 7 bước (`OQ-01`):** `New` → `Contacted` → `Qualified` → `Property Suggested` → `Viewing Scheduled` → `Negotiation` → `Won` / `Lost` (cập nhật thủ công). Bao gồm `ViewingAppointment` cơ bản, `Task` & `Reminder` cơ bản trong MVP. | `[Confirmed]` | MVP |
 | **BR-CRM-03** | Quan hệ giữa Khách hàng và BĐS là **nhiều–nhiều (N–N)**: một khách hàng có thể quan tâm nhiều BĐS, và một BĐS có thể được giới thiệu cho nhiều khách hàng. | `[Confirmed]` | MVP |
 | **BR-CRM-04** | Mỗi lần giới thiệu BĐS cho khách hàng phải được ghi nhận trong **Recommendation History**, kèm theo lịch sử **xem nhà** và **phản hồi của khách hàng**. | `[Confirmed]` | MVP |
-| **BR-CRM-05** | **Property Matching** tự động đối chiếu nhu cầu đã lưu của khách hàng với danh sách BĐS khả dụng trong hệ thống để đề xuất các BĐS phù hợp. | `[Confirmed]` | MVP |
+| **BR-CRM-05** | **Property Matching (`OQ-MATCH-01`, `OQ-MATCH-02`):** Sử dụng **lọc theo điều kiện (condition-based filtering — NO SCORING)** theo `CustomerRequirement` (tôn trọng `SALE`/`RENT`). **Over-Budget Tolerance:** Trong ngân sách = *Normal Match*; Vượt tối đa `<= 10%` và `> 10%–20%` = *Near Match*; Vượt `> 20%` = loại khỏi Near Match mặc định. Hiển thị rõ giá thực tế, chênh lệch và điều kiện khớp. | `[Confirmed]` | MVP |
 | **BR-CRM-06** | Mọi tương tác liên hệ với khách hàng phải được lưu theo trình tự thời gian trong **Interaction History**. | `[Confirmed]` | MVP |
 | **BR-CRM-07** | Người dùng có thể lưu danh sách **Shortlist** (yêu thích/danh sách chọn lọc) và so sánh song song các BĐS. | `[Confirmed]` | MVP |
 
@@ -62,7 +63,7 @@
 |---|---|---|---|
 | **BR-OPS-01** | Hệ thống vận hành theo mô hình **Single-user** (1 tài khoản quản lý duy nhất), không yêu cầu phân quyền RBAC phức tạp. | `[Confirmed]` | MVP |
 | **BR-OPS-02** | Dù là Single-user và Local-first, hệ thống **bắt buộc** có cơ chế xác thực (Authentication) và bảo vệ dữ liệu. | `[Confirmed]` | MVP |
-| **BR-OPS-03** | Hệ thống phải hỗ trợ sao lưu dữ liệu (Backup) theo cả 2 hình thức: **tự động** và **thủ công**, đồng thời hỗ trợ **khôi phục dữ liệu (Restore)**. | `[Confirmed]` | MVP |
+| **BR-OPS-03** | **Backup MVP (`OQ-10`):** Hỗ trợ sao lưu **tự động hàng ngày** và **thủ công ngay**, chọn thư mục cục bộ, cấu hình retention & tự động dọn bản cũ, khôi phục (Restore) có kiểm tra toàn vẹn. Google Drive nằm ngoài MVP. | `[Confirmed]` | MVP |
 | **BR-OPS-04** | Trước khi thực hiện thao tác khôi phục (Restore) đè lên dữ liệu hiện tại, hệ thống nên tạo một bản sao lưu an toàn tạm thời (Pre-restore snapshot) để tránh mất dữ liệu không thể đảo ngược. | `[Proposed]` | MVP |
 | **BR-OPS-05** | **Dashboard** và **Notification** trong MVP chỉ triển khai ở mức hỗ trợ vận hành cần thiết (Action Center cơ bản, cảnh báo hệ thống, nhắc việc theo thời hạn). | `[Confirmed]` | MVP |
 

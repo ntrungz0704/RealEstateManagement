@@ -1,8 +1,8 @@
 # PROPERTY, SEARCH, SHORTLIST & BACKUP SPECIFICATION
 
-> **Phiên bản:** v1.0  
+> **Phiên bản:** v2.0  
 > **Ngày cập nhật:** 2026-12-17  
-> **Trạng thái:** Proposed (Đồng bộ với [PRD.md](file:///e:/RealEstateManagement/02_Product_Requirements/PRD.md) v1.0, [DATA_DICTIONARY.md](file:///e:/RealEstateManagement/05_Data_Architecture/DATA_DICTIONARY.md) v1.0)
+> **Trạng thái:** Confirmed (Đồng bộ với `OQ-02`, `OQ-05`, `OQ-06`, `OQ-09`, `OQ-10`)
 
 ---
 
@@ -21,8 +21,8 @@
 - **Expected Outcome:** Kho BĐS sạch, đầy đủ trường cố định, ghi chú và trường tùy chỉnh, có lịch sử thay đổi minh bạch.
 
 ### Inputs
-- **Required Fields:** `Title` (String, min 3), `TransactionType` (Enum: `SALE`/`RENT`), `PropertyType` (String), `Status` (Enum `PropertyStatus`).
-- **Optional Fields:** `PriceVnd` (Decimal >= 0), `AreaSqm` (Decimal > 0), `PropertyLocation` (`Province`, `District`, `Ward`, `Street`, `FullAddress`), `Notes` (Text), `PropertyFeature[]` (Custom Fields), `SourceId` (UUID).
+- **Required Fields:** `Title` (String, min 3), `TransactionType` (Enum: `SALE`/`RENT`), `PropertyTypeCode` (mở rộng qua `PropertyTypeConfig`, 12 loại mặc định theo `OQ-05`), `AvailabilityStatus` (6 trạng thái: `Mới thu thập`, `Đang bán`, `Đang cho thuê`, `Tạm ngưng`, `Đã giao dịch`, `Không khả dụng`), `VerificationStatus` (4 trạng thái độc lập: `Chưa xác minh`, `Đang xác minh`, `Đã xác minh`, `Cần xác minh lại`).
+- **Optional Fields:** `PriceVnd` (Decimal >= 0, validate theo ngữ cảnh `SALE`/`RENT`), `AreaSqm` (Decimal > 0), `PropertyLocation`, `Notes` (Text), `PropertyFeature[]` (Custom Fields), `PropertyMedia[]` (nhiều ảnh BĐS & file PDF/tài liệu cơ bản có phân loại — lưu file tại thư mục cục bộ tách biệt, lưu metadata/đường dẫn trong SQLite theo `OQ-02`), `SourceId` (UUID).
 - **Data Types & Validation Rules:** Theo `DATA_DICTIONARY.md` mục 1.1–1.3. Giá phải là số không âm; diện tích > 0; Custom Field kiểm tra theo `ValueType`.
 
 ### Processing
@@ -89,7 +89,7 @@
 - **Confirmation / Cancel / Edit / Delete:** Chỉnh sửa trực tiếp trên tab *Xác minh* của `PROP-002`; không xóa bản ghi xác minh (chỉ chuyển trạng thái).
 
 ### Business Rules
-- Tuân thủ `BR-PROP-02`, `BR-PROP-03`. Danh sách nhóm xác minh mặc định (Giá, Pháp lý, Hiện trạng, Nguồn) chờ chốt cuối tại `OQ-09`.
+- Tuân thủ `BR-PROP-02`, `BR-PROP-03`, `BR-PROP-06`. **6 nhóm xác minh chuẩn (`OQ-09`):** (1) Địa chỉ/vị trí, (2) Giá bán/thuê, (3) Diện tích/đặc điểm, (4) Pháp lý, (5) Ảnh/hiện trạng, (6) Chủ/nguồn. `VerificationStatus` độc lập hoàn toàn với `AvailabilityStatus`.
 
 ### Acceptance Criteria
 - **Given** người dùng mở tab *Xác minh* của `PROP-002`, **When** đánh dấu nhóm *Pháp lý* là `VERIFIED` và lưu, **Then** thời điểm `VerifiedAt` được ghi nhận, `PropertyHistory` lưu vết thay đổi và trạng thái tổng thể cập nhật tương ứng.
@@ -115,7 +115,7 @@
 - **Validation Rules:** `MinPriceVnd <= MaxPriceVnd`; `MinAreaSqm <= MaxAreaSqm`.
 
 ### Processing
-- **Business Logic:** Nếu có `QueryText` dạng ngôn ngữ tự nhiên → bóc tách các thực thể (quận/huyện, khoảng giá VND, diện tích, loại hình, trạng thái xác minh) thành bộ lọc có cấu trúc *(cơ chế cục bộ hay AI chờ chốt `OQ-06`)*; kết hợp với các bộ lọc thủ công đang bật để truy vấn `Property` (loại trừ bản ghi có `DeletedAt != null`).
+- **Business Logic (`OQ-06`):** Luồng 4 bước: (1) Người dùng nhập câu tiếng Việt tự nhiên → (2) **Local Vietnamese rule-based parser** (không AI API, không Local LLM) chuyển thành bộ lọc có cấu trúc (loại giao dịch, loại hình, vị trí, giá, diện tích, phòng ngủ...) → (3) Người dùng xem lại & xác nhận bộ lọc → (4) Hệ thống thực thi tìm kiếm trên `Property` (loại trừ `DeletedAt != null`, tôn trọng `SALE`/`RENT`). Kiến trúc tách adapter để mở rộng AI sau này.
 - **Decision Rules:** Nếu không bóc tách được tiêu chí cấu trúc từ `QueryText` → fallback sang tìm kiếm toàn văn (full-text) trên `Title`, `FullAddress`, `Code`, `Notes`.
 
 ### Outputs
@@ -185,12 +185,12 @@
 - **Expected Outcome:** Dữ liệu được sao lưu có kiểm chứng toàn vẹn (checksum) và khôi phục an toàn.
 
 ### Inputs
-- **Required Fields:** `BackupType` (`AUTO`/`MANUAL`), `FilePath` (khi Restore).
-- **Optional Fields:** Lịch chạy tự động (tần suất, thư mục lưu — `OQ-10`).
+- **Required Fields:** `BackupType` (`AUTO_DAILY`/`MANUAL`), `BackupDirectory` (thư mục cục bộ do người dùng chọn), `RetentionPolicy` (số ngày/số bản giữ lại), `FilePath` (khi Restore).
+- **Optional Fields:** Tùy chọn mã hóa file backup (AES-256-GCM). *(Google Drive nằm ngoài MVP theo `OQ-10`)*.
 
 ### Processing
-- **Business Logic:** Đóng gói toàn bộ cơ sở dữ liệu + cấu hình cục bộ, tính `Checksum`, lưu file và ghi `BackupRecord`.
-- **Decision Rules (Restore):** Trước khi khôi phục đè lên dữ liệu hiện tại, kiểm tra `Checksum` của file nguồn; nếu hợp lệ thì tự động tạo 1 bản `PRE_RESTORE` snapshot (`BR-OPS-04`) rồi mới thực hiện khôi phục.
+- **Business Logic:** Hỗ trợ **Backup tự động hàng ngày** và **Backup thủ công ngay**; đóng gói cơ sở dữ liệu SQLite + metadata/cấu hình, tính `Checksum`, lưu vào thư mục người dùng chọn, ghi `BackupRecord` và **tự động dọn dẹp các bản sao lưu quá hạn theo Retention Policy**.
+- **Decision Rules (Restore):** Kiểm tra toàn vẹn (`Checksum`) trước khi khôi phục; tạo 1 bản `PRE_RESTORE` snapshot (`BR-OPS-04`) rồi mới khôi phục.
 
 ### Outputs
 - **Results:** File sao lưu cục bộ + bản ghi `BackupRecord` (`COMPLETED`/`FAILED`).

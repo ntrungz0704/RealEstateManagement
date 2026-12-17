@@ -1,176 +1,104 @@
 # FINAL PROJECT AUDIT & HANDOVER REPORT
 ## Real Estate CRM & Property Source Management
 
-> **Phiên bản:** v1.1  
-> **Ngày thực hiện Audit:** 2026-12-17  
-> **Phạm vi kiểm tra:** Toàn bộ 11 giai đoạn tài liệu (`00_Project_Context` → `10_Technical_Architecture`) và trạng thái Git/GitHub của dự án.
+> **Phiên bản:** v2.0 (Documentation Finalization & Discovery Consolidation)  
+> **Ngày cập nhật:** 2026-12-17  
+> **Trạng thái:** Documentation Finalized — Pending Project Owner Sign-off (Chưa viết mã nguồn ứng dụng)
 
 ---
 
-## 1. Executive Summary
-
-Dự án **Real Estate CRM & Property Source Management** đã hoàn thành trọn vẹn 11 giai đoạn xây dựng tài liệu thiết kế sản phẩm và kiến trúc kỹ thuật (chưa triển khai mã nguồn). Hệ thống được định vị là **Internal Web Application** chạy **Local-first**, **Free-first**, **Single-user**, **Vietnamese-first**, **Desktop-first** theo kiến trúc **Modular Monolith**.
-
-Kết quả kiểm toán cho thấy bộ tài liệu có cấu trúc chặt chẽ, nhất quán cao giữa mục tiêu nghiệp vụ, phạm vi MVP (Phương án B — MVP thực dụng), Sitemap, User Flows, Data Architecture, UX/UI Design System và Technical Architecture. Toàn bộ tài liệu đã được đẩy lên nhánh review trên GitHub. Tuy nhiên, dự án đang ở trạng thái **`READY WITH LIMITATIONS`** vì còn các câu hỏi mở về ranh giới nghiệp vụ (`OQ-01`–`OQ-10`, `OQ-MATCH-01/02`), chưa phê duyệt chính thức Tech Stack, và file `README.md` đang trống.
-
----
-
-## 2. Project Inventory (Phase 1)
-
-- **Tổng số thư mục:** `12` (11 thư mục giai đoạn chính + `07_UX_Design/WIREFRAME/`).
-- **Tổng số file trước báo cáo này:** `37` file Markdown (sau khi tạo báo cáo này là `38` file).
-- **Tài liệu trùng lặp:** `0`.
-- **Tài liệu chứa secrets / credentials / dữ liệu thật / file DB:** `0` (100% là tài liệu thiết kế Markdown).
-- **Tài liệu chưa hoàn thiện:** `1` — [README.md](file:///e:/RealEstateManagement/README.md) hiện đang trống (`0 bytes`).
-
-| Phase | Expected Files | Existing Files | Status | Notes |
-|---|---|---|---|---|
-| **Root** | `README.md` | `README.md` (0 bytes) | **Incomplete** | Chưa viết nội dung giới thiệu & mục lục dự án. |
-| **00_Project_Context** | `PROJECT_OVERVIEW.md`, `PROJECT_RULES.md` | 2 / 2 | **Complete** | Đã xác nhận bối cảnh, 7 nguyên tắc & quy tắc làm việc. |
-| **01_Product_Discovery** | `DISCOVERY_DECISIONS.md`, `OPEN_QUESTIONS.md` | 2 / 2 | **Complete** | Tổng hợp 12 nhóm quyết định; còn 10 `Open Questions`. |
-| **02_Product_Requirements** | `PRD.md`, `BUSINESS_RULES.md`, `MVP_SCOPE.md` | 3 / 3 | **Complete** | Đầy đủ mục A–H; tách bạch rõ MVP & Future Scope. |
-| **03_Information_Architecture** | `SITEMAP.md`, `NAVIGATION.md`, `MODULE_STRUCTURE.md` | 3 / 3 | **Complete** | 27 màn hình MVP; Sidebar 7 mục; không có RBAC. |
-| **04_User_Flows** | `BUSINESS_WORKFLOWS.md`, `USER_FLOWS.md` | 2 / 2 | **Complete** | 14 User Flows, 10 Edge Cases, 3 sơ đồ Mermaid. |
-| **05_Data_Architecture** | `DOMAIN_MODEL.md`, `ERD.md`, `DATA_DICTIONARY.md` | 3 / 3 | **Complete** | 5 miền dữ liệu, 2 sơ đồ ERD Mermaid, chưa chọn DB cụ thể. |
-| **06_Functional_Specification** | `PROPERTY_SPEC.md`, `SOURCE_SPEC.md`, `CUSTOMER_CRM_SPEC.md`, `MATCHING_SPEC.md` | 4 / 4 | **Complete (Partial for Auth/Dash/Noti)** | Đủ 4 file theo yêu cầu; riêng `Auth`, `Dashboard`, `Notification` mới có đặc tả ở `PRD.md` & `UX_SPECIFICATION.md`. |
-| **07_UX_Design** | `UX_SPECIFICATION.md`, `SCREEN_INVENTORY.md`, `WIREFRAME/` | 2 + 5 wireframes | **Complete** | Đủ 12 UX Patterns & 5 bộ wireframe low-fidelity. |
-| **08_UI_Design_System** | `DESIGN_DIRECTION.md`, `DESIGN_TOKENS.md`, `COMPONENT_SPEC.md` | 3 / 3 | **Complete** | 19 components, WCAG 2.1 AA, chưa viết code frontend. |
-| **09_MVP_Planning** | `PRODUCT_BACKLOG.md`, `ACCEPTANCE_CRITERIA.md`, `IMPLEMENTATION_ROADMAP.md` | 3 / 3 | **Complete** | 19 PBI MVP, 4 Waves, Test Strategy 7 lớp, Risk Register. |
-| **10_Technical_Architecture** | `TECH_STACK.md`, `SYSTEM_ARCHITECTURE.md`, `SECURITY.md`, `DEPLOYMENT.md` | 4 / 4 | **Complete (Proposed)** | Chờ Project Owner phê duyệt Tech Stack. |
+## A. Executive Summary
+- **Nội dung đã cập nhật:** Toàn bộ 12 quyết định đã được Project Owner chốt (`OQ-01`–`OQ-10`, `OQ-MATCH-01`, `OQ-MATCH-02`) và **Approved Tech Stack** đã được hợp nhất xuyên suốt từ `00_Project_Context` đến `10_Technical_Architecture`, đồng thời hoàn thiện `README.md` và loại bỏ toàn bộ logic chấm điểm cũ (NO SCORING IN MVP) khỏi tài liệu Matching, Wireframe, Backlog và Acceptance Criteria.
+- **Mức độ sẵn sàng hiện tại:** Bộ tài liệu đã đạt **`READY`** ở phần lớn giai đoạn (Discovery, PRD, UX, Technical Architecture) và **`READY WITH LIMITATIONS`** ở Data/Functional/Implementation do còn 2 câu hỏi kỹ thuật có chủ đích không tự bịa (`TQ-01`: công thức/ngưỡng Duplicate Detection; `TQ-02`: đánh giá ToS từng website adapter đầu tiên).
+- **Remaining Blockers:** Project Owner ký duyệt cuối cùng bộ tài liệu trên nhánh `review/real-estate-product-documentation` trước khi khởi động Wave 1.
 
 ---
 
-## 3. Completed Phases
+## B. Confirmed Decisions Consolidated
 
-Toàn bộ 11 giai đoạn (`00` đến `10`) đã được thực hiện tuần tự đúng quy trình, không viết code sớm, không trộn Future Scope vào MVP Navigation, và gắn nhãn rõ `[Confirmed]`, `[Proposed]`, `[Open Question]`.
+- **`OQ-01` (CRM MVP):** Pipeline 7 bước (thủ công), `ViewingAppointment` cơ bản, `Task` & `Reminder` cơ bản, `Interaction History`, nguồn khách thủ công (dropdown/tag). Loại Facebook/Zalo, Calendar nâng cao, Automation nâng cao.
+- **`OQ-02` (Property Media & Documents):** Nhiều ảnh BĐS, xem ảnh trong hồ sơ BĐS, upload PDF & tài liệu cơ bản có phân loại; lưu file thực tế trong thư mục cục bộ tách biệt, lưu metadata/tham chiếu trong SQLite (không lưu binary trong SQLite).
+- **`OQ-03` (Marketing Positioning):** Giữ 2 trụ cột dài hạn (*Property Source Management* & *Marketing Operations*); ưu tiên hoàn thiện *Property Source Management + CRM Core* trước.
+- **`OQ-04` (i18n):** MVP 100% tiếng Việt, chuẩn bị kiến trúc i18n/translation keys, không có nút chuyển ngôn ngữ; tiếng Anh ở giai đoạn sau.
+- **`OQ-05` (Transaction & Property Types):** Hỗ trợ cả `SALE` và `RENT`; 12 loại hình mặc định mở rộng qua cấu hình (không hardcode); tôn trọng ngữ cảnh `SALE`/`RENT` trong giá, Search và Matching.
+- **`OQ-06` (Natural Language Search):** Local Vietnamese rule-based parser (không AI API/Local LLM), luồng 4 bước (nhập → phân tích bộ lọc → người dùng xác nhận → tìm kiếm); mở rộng AI sau này.
+- **`OQ-07` (Duplicate Detection):** High (auto-merge) / Medium (warn & confirm) / Low (keep separate); bảo toàn mọi `SourceRecord`, lưu lịch sử gộp, hỗ trợ **Undo Merge**, không ghi đè dữ liệu đã xác minh; xem xét đa trường (giá không phải tiêu chí duy nhất); không tự bịa ngưỡng/công thức.
+- **`OQ-08` (Website Crawler):** Kiến trúc local-first nâng cao (đa website qua adapter, URL thủ công, trang danh sách nơi được phép, quét định kỳ, queue, concurrency/resource limits, pause/resume/cancel, cấu hình từng website); tuân thủ nghiêm ToS, không vượt CAPTCHA/anti-bot, không tự kết luận đã bán.
+- **`OQ-09` (Availability & Verification):** 2 chiều độc lập — **6 trạng thái Availability** (`Mới thu thập`, `Đang bán`, `Đang cho thuê`, `Tạm ngưng`, `Đã giao dịch`, `Không khả dụng`) & **4 trạng thái Verification** (`Chưa xác minh`, `Đang xác minh`, `Đã xác minh`, `Cần xác minh lại`) + **6 nhóm xác minh**.
+- **`OQ-10` (Backup & Auth):** Backup tự động hàng ngày, Backup thủ công ngay, chọn thư mục cục bộ, retention & tự động dọn bản cũ, Restore kiểm tra toàn vẹn (không Google Drive ở MVP). Auth: 1 tài khoản username/password cục bộ, băm mật khẩu an toàn, phân biệt rõ với full-disk encryption.
+- **`OQ-MATCH-01` & `OQ-MATCH-02`:** **NO SCORING IN MVP** (bỏ hoàn toàn điểm %, trọng số 35/30/20/15, ngưỡng 70/40). Dùng lọc theo điều kiện + Over-Budget Tolerance (`<= 10%` và `> 10%–20%` = Near Match; `> 20%` loại mặc định), hiển thị rõ giá & chênh lệch.
+- **Approved Tech Stack:** React + TypeScript + Vite + Tailwind CSS + Radix UI/shadcn + TanStack Table | Node.js + TypeScript + Fastify (Modular Monolith) | SQLite (WAL + FTS5) + **Drizzle ORM** | ExcelJS + PapaParse | Cheerio + Playwright (khi cần & được phép) | Local Vietnamese rule-based parser.
 
 ---
 
-## 4. Cross-Document Consistency Audit (Phase 2)
+## C. Changed Files (Đợt cập nhật Finalization)
 
-| Cặp tài liệu đối chiếu | Kết quả | Ghi nhận chi tiết |
+| File Path | What Changed | Why It Changed |
 |---|---|---|
-| **Discovery ↔ PRD** | **Minor Nuance** | `PROJECT_OVERVIEW.md` ghi Marketing là tầm nhìn dài hạn; `DISCOVERY_DECISIONS.md` đặt Property Source & Marketing là 2 trụ cột kinh doanh nhưng vẫn xếp Marketing vào Future Scope (`OQ-03`). |
-| **PRD ↔ MVP Scope** | **Consistent** | 12 module MVP khớp 100%; Future Scope (Marketing, Transaction, Documents) tách riêng rõ ràng. |
-| **PRD ↔ Sitemap** | **Consistent** | Toàn bộ 16 `FR-*` MVP ánh xạ đủ tới 27 màn hình trong `SITEMAP.md`. |
-| **Sitemap ↔ User Flow** | **Consistent** | 14 User Flows (`UF-01`–`UF-14`) dùng đúng mã màn hình của `SITEMAP.md`. |
-| **User Flow ↔ Domain Model** | **Minor Gap** | `VIEWING_APPOINTMENT` và `PROPERTY_MEDIA` có trong `DOMAIN_MODEL.md` / `ERD.md` nhưng chưa có màn hình riêng trong `SITEMAP.md` do đang chờ chốt `OQ-01` & `OQ-02`. |
-| **Domain Model ↔ ERD ↔ Data Dictionary** | **Consistent** | Tách bạch rõ `Property` và `SourceRecord` (`1:N`), quan hệ `N–N` Khách ↔ BĐS, Soft Delete & Append-Only khớp nhau. |
-| **Functional Spec ↔ Business Rules** | **Consistent** | Mọi `FEAT-*` tham chiếu đúng mã `BR-*` và tuân thủ `BR-PROP-04` (crawler không tự đổi trạng thái) & `BR-COLL-04`. |
-| **Functional Spec ↔ UX Spec ↔ Design System** | **Consistent** | Match Explanation, Filter Chips, Drawer, Modal, Confirmation Dialogs đồng bộ xuyên suốt. |
-| **MVP Planning ↔ Technical Architecture** | **Consistent** | 4 Wave MVP khớp với Modular Monolith + SQLite Local-first. |
+| `README.md` | Viết mới đầy đủ nội dung từ file trống (0 bytes). | Hoàn thiện trang mục lục & tổng quan dự án (Yêu cầu Mục 8). |
+| `00_Project_Context/PROJECT_OVERVIEW.md` | Cập nhật v1.1: đồng bộ tầm nhìn 2 trụ cột & trạng thái câu hỏi mở. | Phản ánh `OQ-03` và hoàn tất Discovery. |
+| `01_Product_Discovery/DISCOVERY_DECISIONS.md` | Cập nhật v2.0: hợp nhất toàn bộ `OQ-01`–`OQ-10`, `OQ-MATCH-01/02`, Tech Stack. | Tạo nguồn chân lý duy nhất (Single Source of Truth). |
+| `01_Product_Discovery/OPEN_QUESTIONS.md` | Cập nhật v2.0: đánh dấu `RESOLVED` toàn bộ 12 câu hỏi; tách 2 câu hỏi kỹ thuật `TQ-01`, `TQ-02`. | Quản lý trạng thái câu hỏi mở minh bạch (Mục 7). |
+| `02_Product_Requirements/MVP_SCOPE.md` | Cập nhật v2.0: bổ sung Media/PDF cục bộ, Pipeline 7 bước, Viewing/Task, Crawler nâng cao, Condition-based Matching. | Đồng bộ phạm vi MVP đã chốt. |
+| `02_Product_Requirements/BUSINESS_RULES.md` | Cập nhật v2.0: cập nhật `BR-PROP-06/07`, `BR-COLL-04/05/06`, `BR-CRM-02/05`, `BR-OPS-03`. | Phản ánh chính xác quy tắc nghiệp vụ mới. |
+| `02_Product_Requirements/PRD.md` | Cập nhật v2.0: cập nhật MVP Scope, `FR-SRCH-02` (4 bước rule-based), `FR-MATCH-01` (NO SCORING). | Loại bỏ mâu thuẫn & quy tắc lỗi thời. |
+| `05_Data_Architecture/DOMAIN_MODEL.md` | Cập nhật v2.0: thêm `PropertyTypeConfig`, `Task`, chốt `PropertyMedia` (local file + SQLite metadata), `ViewingAppointment`, 2 chiều trạng thái độc lập. | Đồng bộ `OQ-01`, `OQ-02`, `OQ-05`, `OQ-09`. |
+| `06_Functional_Specification/MATCHING_SPEC.md` | Viết lại v2.0: xóa hoàn toàn điểm %, trọng số 35/30/20/15, ngưỡng 70/40; chuyển sang lọc điều kiện + Over-Budget Tolerance 10–20%. | Thực thi nghiêm `OQ-MATCH-01` & `OQ-MATCH-02`. |
+| `06_Functional_Specification/PROPERTY_SPEC.md` | Cập nhật v2.0: 6 Availability + 4 Verification + 6 nhóm, 12 loại hình, Media/PDF cục bộ, NL Search 4 bước, Daily Backup + retention. | Đồng bộ `OQ-02`, `OQ-05`, `OQ-06`, `OQ-09`, `OQ-10`. |
+| `06_Functional_Specification/SOURCE_SPEC.md` | Cập nhật v2.0: Crawler nâng cao + tuân thủ ToS; Duplicate High/Medium/Low + Undo Merge (không bịa ngưỡng). | Đồng bộ `OQ-07`, `OQ-08`. |
+| `06_Functional_Specification/CUSTOMER_CRM_SPEC.md` | Cập nhật v2.0: chốt Pipeline 7 bước thủ công, `ViewingAppointment`, `Task` & `Reminder`. | Đồng bộ `OQ-01`. |
+| `07_UX_Design/WIREFRAME/WF_CUSTOMER_LIST_AND_DETAIL.md` | Xóa điểm `[96/100]` / `+35/35đ`, thay bằng `Normal Match` & `Near Match (+5%)`. | Đồng bộ `OQ-MATCH-01/02` trên wireframe. |
+| `09_MVP_Planning/PRODUCT_BACKLOG.md` | Cập nhật v2.0: đồng bộ mô tả `PBI-004`–`PBI-015` với các quyết định đã chốt. | Giữ Backlog khớp 100% với MVP Scope. |
+| `09_MVP_Planning/ACCEPTANCE_CRITERIA.md` | Cập nhật `AC-015` và Unit Tests theo hướng NO SCORING + Over-Budget Tolerance. | Loại bỏ AC dựa trên điểm số cũ. |
+| `10_Technical_Architecture/TECH_STACK.md` | Cập nhật v2.0: chốt Approved Tech Stack (bao gồm Drizzle ORM, ExcelJS/PapaParse, Cheerio/Playwright, Local file storage). | Phản ánh phê duyệt Tech Stack chính thức. |
+| `10_Technical_Architecture/SYSTEM_ARCHITECTURE.md` | Cập nhật v2.0: tách thư mục file media/PDF khỏi SQLite; cập nhật Daily Backup + Retention. | Đồng bộ `OQ-02`, `OQ-10`. |
+| `10_Technical_Architecture/SECURITY.md` | Cập nhật v2.0: phân biệt rõ password hashing với full-disk encryption; 1 tài khoản cục bộ. | Đồng bộ `OQ-10`. |
 
 ---
 
-## 5. Requirement Traceability (Phase 3)
+## D. Cross-Document Consistency Audit
 
-| Req ID | Requirement Name | Module | Screen(s) | User Flow | Data Entity | AC Ref | Scope | Status |
-|---|---|---|---|---|---|---|---|---|
-| `FR-AUTH-01` | Single-user Auth | Auth | `AUTH-001/002`, `SET-003` | — | `UserAccount` | `AC-001` | MVP | **Partially Covered** *(thiếu spec riêng ở Phase 6)* |
-| `FR-PROP-01` | Property CRUD & Custom Fields | Property | `PROP-001/002/003`, `SET-002` | `UF-01`, `UF-04` | `Property`, `PropertyLocation`, `PropertyFeature` | `AC-004` | MVP | **Covered** |
-| `FR-PROP-02` | Property Verification | Property | `PROP-002` | `UF-06` | `PropertyVerification` | `AC-005` | MVP | **Covered** |
-| `FR-PROP-03` | Status & Change History | Property | `PROP-002` | `UF-01`, `UF-06` | `PropertyHistory` | `AC-006` | MVP | **Covered** |
-| `FR-COLL-01` | Excel/CSV Import | Data Collection | `COLL-001/002` | `UF-02`, `UF-04` | `CrawlJob`, `CrawlResult`, `SourceRecord` | `AC-009` | MVP | **Covered** |
-| `FR-COLL-02` | Website Crawler | Data Collection | `COLL-001/003` | `UF-03`, `UF-04` | `CrawlJob`, `CrawlResult`, `SourceRecord` | `AC-011` | MVP | **Covered** |
-| `FR-COLL-03` | Periodic Change Alert | Data Collection | `COLL-001`, `NOTI-001` | `UF-03` | `SourceChangeLog`, `Notification` | `AC-011` | MVP | **Covered** |
-| `FR-COLL-04` | Duplicate Detection & Merge | Data Collection | `COLL-004/005` | `UF-05` | `SourceRecord`, `PropertyHistory` | `AC-010` | MVP | **Covered** |
-| `FR-SRC-01` | Source Profile Management | Source | `SRC-001/002/003` | `UF-07` | `PropertySource` | `AC-003` | MVP | **Covered** |
-| `FR-SRCH-01` | Advanced Search & Filter | Search | `PROP-001` | `UF-08` | `Property`, `PropertyLocation` | `AC-007` | MVP | **Covered** |
-| `FR-SRCH-02` | Natural Language Search | Search | `PROP-001` | `UF-08` | `Property` | `AC-008` | MVP | **Covered** *(chờ chốt `OQ-06`)* |
-| `FR-SHRT-01` | Shortlist & Comparison | Shortlist | `SHRT-001/002/003` | `UF-09` | `Favorite`, `Shortlist`, `ShortlistItem` | `AC-012` | MVP | **Covered** |
-| `FR-CRM-01` | Customer Profile & Requirements | Customer CRM | `CRM-001/002/003/004` | `UF-10`, `UF-11` | `Customer`, `CustomerRequirement` | `AC-013/014` | MVP | **Covered** *(chờ chốt `OQ-01`)* |
-| `FR-MATCH-01` | Property Matching | Matching | `CRM-002` | `UF-12` | `CustomerRequirement`, `Property` | `AC-015` | MVP | **Covered** *(chờ chốt `OQ-MATCH-01`)* |
-| `FR-REC-01` | Property Recommendation | Recommendation | `REC-001`, `CRM-002`, `PROP-002` | `UF-13`, `UF-14` | `PropertyRecommendation`, `CustomerProperty` | `AC-016` | MVP | **Covered** |
-| `FR-INT-01` | Interaction History | Interaction | `INT-001`, `CRM-002` | `UF-14` | `CustomerInteraction`, `Reminder` | `AC-017` | MVP | **Covered** |
-| `FR-DASH-01` | Basic Dashboard & Action Center | Dashboard | `DASH-001` | — | Aggregate Views | `AC-018` | MVP | **Partially Covered** *(thiếu spec riêng ở Phase 6)* |
-| `FR-NOTI-01` | Notification Center | Notification | `NOTI-001` | — | `Notification`, `Reminder` | `AC-018` | MVP | **Partially Covered** *(thiếu spec riêng ở Phase 6)* |
-| `FR-BKP-01` | Backup & Restore | Backup | `SET-001` | — | `BackupRecord` | `AC-019` | MVP | **Covered** |
-| `FR-MKT-01` | Marketing Operations | Marketing | `MKT-*` (Future) | — | Future Entities | — | Future | **Not Applicable (Future)** |
-| `FR-TXN-01` | Transaction Management | Transaction | `TXN-*` (Future) | — | Future Entities | — | Future | **Not Applicable (Future)** |
-| `FR-DOC-01` | Document Management | Documents | `DOC-*` (Future) | — | Future Entities | — | Future | **Not Applicable (Future)** |
-
----
-
-## 6. MVP Scope Summary
-
-- **In-Scope (MVP thực dụng — Phương án B):** Property Management, Data Collection (Manual/Excel-CSV/Crawler khả thi + Duplicate Detection), Source Management, Property Search (Advanced + Natural Language), Customer CRM, Property Matching (kèm Match Explanation), Property Recommendation (N–N), Interaction History, Shortlist & Comparison, Backup & Recovery, Single-user Auth, cùng Dashboard & Notification ở mức hỗ trợ vận hành cần thiết.
-- **Out of MVP (Future Scope):** Marketing Operations, Transaction Management, Document Management tập trung, tích hợp sâu Facebook/Zalo/Google Maps/Google Drive.
-
----
-
-## 7. Technical Architecture Summary `[Proposed]`
-
-- **Kiến trúc:** Modular Monolith chạy cục bộ trên `127.0.0.1` (không cần VPS/Cloud).
-- **Stack đề xuất:** React + TypeScript + Vite + Tailwind + Radix/shadcn + TanStack Table (Frontend) | Node.js + TypeScript + Fastify (Backend) | SQLite WAL + FTS5 (Database) | ExcelJS/PapaParse + Cheerio + Playwright (Data Collection) | Rule-based cục bộ (Natural Language Search MVP).
-- **Bảo mật:** Argon2id/bcrypt, HttpOnly SameSite=Strict Cookie, Zod validation, Parameterized Queries, cấm render HTML thô từ crawler, tùy chọn mã hóa Backup AES-256-GCM.
-
----
-
-## 8. Free-First & Technical Audit (Phase 4)
-
-| Thành phần / Tích hợp | Phân loại | Chạy Local không cần VPS? | Cần API Key / Tài khoản ngoài? | Ghi chú & Giải pháp thay thế |
-|---|---|---|---|---|
-| **React, Vite, Tailwind, Fastify, Node.js** | **Free & Open Source** (MIT) | Có | Không | Hoàn toàn miễn phí phần mềm & vận hành. |
-| **SQLite (WAL + FTS5)** | **Free & Open Source** (Public Domain) | Có | Không | Không cần cài server DB, backup 1 file. |
-| **ExcelJS / PapaParse / Cheerio / Playwright** | **Free & Open Source** (MIT / Apache-2.0) | Có | Không | Playwright tốn RAM cục bộ; Crawler phải tuân thủ điều khoản & giới hạn truy cập từng website. |
-| **Rule-based NL Search cục bộ** | **Free & Open Source** | Có | Không | 0 đồng vận hành, bảo mật dữ liệu tuyệt đối. |
-| **Ollama (Local AI — tùy chọn)** | **Free & Open Source** (MIT) | Có | Không | Miễn phí phần mềm nhưng tốn tài nguyên phần cứng (RAM 8–16GB+). |
-| **OpenStreetMap + Leaflet (Future)** | **Free & Open Source** (BSD-2 / ODbL) | Có (cần mạng tải tile) | Không | Cần tuân thủ chính sách sử dụng tile công khai. |
-| **Free-tier AI APIs (tùy chọn)** | **Free Tier / Requires External Account** | Cần mạng | Có | Có giới hạn request/phút và điều khoản dữ liệu; cần kiểm chứng tại thời điểm dùng. |
-| **Google Maps / Google Drive (Future)** | **Free Tier / Potentially Paid / Requires External Account** | Cần mạng | Có | Google Maps thường yêu cầu gắn thẻ thanh toán và có thể phát sinh phí. |
-| **Facebook / Zalo (Future)** | **Unverified / Requires External Account** | Cần mạng | Có | Phụ thuộc API chính thức, quyền truy cập và chính sách nền tảng. |
-
----
-
-## 9. Risks & Issues
-
-| Mức độ | Mã | Vấn đề / Rủi ro |
+| Kiểm tra | Kết quả | Bằng chứng / Ghi chú |
 |---|---|---|
-| **High** | `ISS-02` | Còn 10 câu hỏi mở (`OQ-01`–`OQ-10`) và 2 câu hỏi Matching (`OQ-MATCH-01/02`) ảnh hưởng trực tiếp tới schema và phạm vi màn hình MVP (đặc biệt `OQ-01`, `OQ-02`, `OQ-06`, `OQ-07`, `OQ-08`). |
-| **High** | `ISS-03` | Tech Stack đề xuất trong `TECH_STACK.md` chưa được Project Owner phê duyệt chính thức. |
-| **Medium** | `ISS-04` | File `README.md` ở thư mục gốc đang trống (`0 bytes`). |
-| **Medium** | `ISS-05` | `Auth`, `Dashboard`, `Notification` mới có đặc tả ở `PRD.md` và `UX_SPECIFICATION.md`, chưa có mục đặc tả chi tiết tương đương trong `06_Functional_Specification/`. |
-| **Low** | `ISS-06` | Câu chữ định vị Marketing Operations giữa `PROJECT_OVERVIEW.md` và `DISCOVERY_DECISIONS.md` cần đồng bộ nhẹ (`OQ-03`). |
+| 1. Product Vision vs MVP Scope | **PASS** | `PROJECT_OVERVIEW.md`, `DISCOVERY_DECISIONS.md`, `MVP_SCOPE.md`, `README.md` thống nhất 2 trụ cột dài hạn & Core MVP. |
+| 2. CRM entities vs workflows & screens | **PASS** | `ViewingAppointment`, `Task`, `Reminder`, Pipeline 7 bước đã đồng bộ trong `DOMAIN_MODEL.md`, `CUSTOMER_CRM_SPEC.md`, `PRODUCT_BACKLOG.md`. |
+| 3. Property Media vs storage architecture | **PASS** | File lưu thư mục cục bộ tách biệt, metadata trong SQLite (`DOMAIN_MODEL.md`, `PROPERTY_SPEC.md`, `SYSTEM_ARCHITECTURE.md`). |
+| 4. SALE/RENT logic across Property, Search & Matching | **PASS** | `PROPERTY_SPEC.md`, `MATCHING_SPEC.md`, `PRD.md` đều tôn trọng `TransactionType`. |
+| 5. Availability vs Verification independence | **PASS** | 6 Availability + 4 Verification + 6 nhóm độc lập trong `BUSINESS_RULES.md`, `DOMAIN_MODEL.md`, `PROPERTY_SPEC.md`. |
+| 6. Duplicate Detection vs SourceRecord preservation | **PASS** | High/Medium/Low, Undo Merge, bảo toàn `SourceRecord`, không ghi đè dữ liệu đã xác minh (`SOURCE_SPEC.md`, `BUSINESS_RULES.md`). |
+| 7. Crawler vs Data Integrity & Compliance | **PASS** | Queue, adapters, pause/resume/cancel, tuân thủ ToS, không vượt CAPTCHA, không tự kết luận đã bán (`SOURCE_SPEC.md`). |
+| 8. NL Search vs Local Rule-based architecture | **PASS** | Luồng 4 bước, không AI/LLM, sẵn sàng mở rộng (`PRD.md`, `PROPERTY_SPEC.md`, `TECH_STACK.md`). |
+| 9. Matching vs NO-SCORING decision | **PASS** | Đã xóa sạch điểm %, trọng số 35/30/20/15, ngưỡng 70/40 tại `MATCHING_SPEC.md`, `WF_CUSTOMER_LIST_AND_DETAIL.md`, `PRODUCT_BACKLOG.md`, `ACCEPTANCE_CRITERIA.md`. |
+| 10. Backup/Restore vs Local storage | **PASS** | Daily auto backup, manual, selectable dir, retention cleanup, checksum, no Google Drive (`PROPERTY_SPEC.md`, `SYSTEM_ARCHITECTURE.md`). |
+| 11. Authentication vs Security | **PASS** | 1 tài khoản cục bộ, Argon2id/bcrypt, phân biệt rõ với full-disk encryption (`SECURITY.md`). |
+| 12. Approved Tech Stack consistency | **PASS** | `TECH_STACK.md`, `SYSTEM_ARCHITECTURE.md`, `README.md` thống nhất 100% (bao gồm Drizzle ORM). |
+| 13. Backlog & AC vs Final MVP Scope | **PASS** | `PRODUCT_BACKLOG.md` & `ACCEPTANCE_CRITERIA.md` khớp hoàn toàn với MVP Scope v2.0. |
 
 ---
 
-## 10. Open Questions cần Project Owner xác nhận
-
-Tham chiếu chi tiết tại [OPEN_QUESTIONS.md](file:///e:/RealEstateManagement/01_Product_Discovery/OPEN_QUESTIONS.md) và [MATCHING_SPEC.md](file:///e:/RealEstateManagement/06_Functional_Specification/MATCHING_SPEC.md):
-1. `OQ-01`: Áp dụng đủ Customer Pipeline 7 bước và Lịch hẹn xem nhà (`ViewingAppointment`) ngay trong MVP hay rút gọn?
-2. `OQ-02`: Có cần đính kèm ảnh/file cơ bản cho BĐS (`PropertyMedia`) trong MVP không?
-3. `OQ-05` & `OQ-09`: Loại hình giao dịch (Bán/Cho thuê), danh sách trạng thái BĐS và danh sách nhóm xác minh chuẩn.
-4. `OQ-06`: Chốt cơ chế Natural Language Search trong MVP (khuyến nghị: Rule-based cục bộ).
-5. `OQ-07` & `OQ-08`: Ngưỡng tự động gộp trùng lặp và danh sách website mục tiêu cho Crawler.
-6. `OQ-MATCH-01` & `OQ-MATCH-02`: Trọng số Matching (`Giá 35%`, `Khu vực 30%`, `Loại hình 20%`, `Diện tích 15%`).
-7. Phê duyệt Tech Stack đề xuất tại [TECH_STACK.md](file:///e:/RealEstateManagement/10_Technical_Architecture/TECH_STACK.md).
+## E. Remaining Risks & Unresolved Technical Questions
+1. **`TQ-01` (Duplicate Detection exact thresholds/formula):** Chưa tự bịa công thức/ngưỡng định lượng cho `High / Medium / Low` (tuân thủ `OQ-07`) — cần định nghĩa và kiểm thử trên tập dữ liệu mẫu trước khi code `PBI-010`.
+2. **`TQ-02` (Per-website Crawler feasibility & ToS):** Cần kiểm chứng riêng điều khoản sử dụng và cấu trúc kỹ thuật cho từng website mục tiêu trước khi xây adapter trong Wave 2 (`OQ-08`).
+3. **Đặc tả chi tiết cấp Phase 6 cho `Auth`, `Dashboard`, `Notification`:** Đã có đủ yêu cầu trong `PRD.md`, `UX_SPECIFICATION.md`, `SECURITY.md`, nhưng chưa tách file riêng trong `06_Functional_Specification/`.
 
 ---
 
-## 11. MVP Readiness Audit (Phase 5)
+## F. Git Handover
+- **Repository:** `ntrungz0704/RealEstateManagement` (https://github.com/ntrungz0704/RealEstateManagement)
+- **Review Branch:** `review/real-estate-product-documentation` (https://github.com/ntrungz0704/RealEstateManagement/tree/review/real-estate-product-documentation)
+- **Main Branch:** Giữ nguyên, không push trực tiếp, không merge, không tạo PR.
+- **Commit SHA & Push Status:** Xem kết quả thực tế sau khi lệnh `git commit` và `git push` hoàn tất trong báo cáo phản hồi cuối cùng.
 
-| Hạng mục | Đánh giá | Lý do |
+---
+
+## G. Readiness Assessment (Đánh giá riêng 7 lĩnh vực)
+
+| Lĩnh vực | Trạng thái | Bằng chứng & Lý do |
 |---|---|---|
-| Business Requirements & PRD | **READY WITH LIMITATIONS** | Rõ ràng, nhưng còn `OQ-01`, `OQ-02`, `OQ-05`. |
-| Functional Requirements & Business Rules | **READY WITH LIMITATIONS** | Đầy đủ cho lõi nghiệp vụ; cần chốt `OQ-06`, `OQ-07`, `OQ-09`, `OQ-MATCH-01`. |
-| Domain Model, ERD & Data Dictionary | **READY WITH LIMITATIONS** | Đầy đủ và nhất quán; phụ thuộc quyết định `ViewingAppointment` & `PropertyMedia`. |
-| User Flows & Screen Inventory | **READY** | 14 luồng và 27 màn hình khớp nhau 100%. |
-| UX Specification & Design System | **READY** | Đầy đủ 12 UX Patterns, 5 bộ wireframe low-fi, 19 components & tokens. |
-| Product Backlog & Acceptance Criteria | **READY** | 19 PBI MVP, 4 Waves, Test Strategy 7 lớp. |
-| Technical Architecture, Security & Backup | **READY WITH LIMITATIONS** | Đầy đủ thiết kế, chờ Project Owner phê duyệt Tech Stack & `OQ-10`. |
-
----
-
-## 12. Recommended Next Steps (Theo thứ tự ưu tiên)
-
-1. **Cấu hình Git & GitHub Remote** để push nhánh `review/real-estate-product-documentation` phục vụ review.
-2. **Project Owner phản hồi & chốt các Open Questions** (`OQ-01`–`OQ-10`, `OQ-MATCH-01/02`) và phê duyệt `TECH_STACK.md`.
-3. **Bổ sung nội dung `README.md`** làm trang mục lục điều hướng toàn bộ kho tài liệu.
-4. **Khởi động Implementation Wave 1** (`PBI-001` đến `PBI-006`: Auth, App Shell, Source, Property CRUD, Verification, Change History) sau khi đã phê duyệt.
-
----
-
-## 13. Final Verdict
-
-- **Kết luận:** Bộ tài liệu thiết kế sản phẩm và kiến trúc kỹ thuật đã đạt trạng thái **`READY WITH LIMITATIONS`** để chuyển sang giai đoạn **Review & Sign-off bởi Project Owner**, sau đó bước vào **Implementation — Wave 1**.
-- **Trạng thái GitHub Handover:** **COMPLETED** — Đã khởi tạo Git, tạo nhánh `review/real-estate-product-documentation` và push toàn bộ 38 file tài liệu lên `https://github.com/ntrungz0704/RealEstateManagement` (giữ nguyên `main`, không merge).
+| 1. **Product Discovery readiness** | **READY** | Toàn bộ `OQ-01`–`OQ-10` và `OQ-MATCH-01/02` đã `RESOLVED` và hợp nhất vào `DISCOVERY_DECISIONS.md` v2.0. |
+| 2. **PRD readiness** | **READY** | `PRD.md`, `MVP_SCOPE.md`, `BUSINESS_RULES.md` v2.0 nhất quán 100%, không còn mâu thuẫn phạm vi. |
+| 3. **UX readiness** | **READY** | Đầy đủ 12 UX Patterns, 27 màn hình, 5 bộ wireframe low-fi (đã bỏ điểm % Matching) & Design System 19 components. |
+| 4. **Data Architecture readiness** | **READY WITH LIMITATIONS** | `DOMAIN_MODEL.md` v2.0 đã đủ thực thể (`PropertyTypeConfig`, `PropertyMedia`, `Task`, `ViewingAppointment`), cần cập nhật chi tiết từng cột mới vào sơ đồ `ERD.md` & `DATA_DICTIONARY.md` khi thiết kế schema Drizzle ở đầu Wave 1. |
+| 5. **Functional Specification readiness** | **READY WITH LIMITATIONS** | Đầy đủ cho Property, Source, CRM, Matching (NO SCORING); còn `TQ-01` (ngưỡng Duplicate) & `TQ-02` (danh sách adapter Crawler) cần chốt trước Wave 2. |
+| 6. **Technical Architecture readiness** | **READY** | Approved Tech Stack (React/Fastify/SQLite WAL+FTS5/Drizzle ORM/ExcelJS/PapaParse/Cheerio/Playwright) đã đồng bộ xuyên suốt. |
+| 7. **Implementation readiness** | **READY WITH LIMITATIONS** | Wave 1 (`PBI-001`–`PBI-006`) sẵn sàng khởi động ngay sau khi Project Owner ký duyệt bộ tài liệu; Wave 2 cần chốt thêm `TQ-01` & `TQ-02`. |

@@ -1,8 +1,8 @@
 # SYSTEM ARCHITECTURE — Kiến trúc hệ thống & Thiết kế kỹ thuật
 
-> **Phiên bản:** v1.0  
+> **Phiên bản:** v2.0  
 > **Ngày cập nhật:** 2026-12-17  
-> **Trạng thái:** Proposed (Chờ Project Owner phê duyệt; đồng bộ với [TECH_STACK.md](file:///e:/RealEstateManagement/10_Technical_Architecture/TECH_STACK.md) v1.0)
+> **Trạng thái:** Approved Architecture (Đồng bộ với Approved Tech Stack: Fastify + SQLite WAL/FTS5 + Drizzle ORM + Local File Storage)
 
 ---
 
@@ -79,11 +79,10 @@ app/
 - Hỗ trợ lọc, sắp xếp và phân trang chuẩn hóa qua query params (`?page=1&pageSize=20&sort=updatedAt:desc`).
 
 ### 3.3. File Storage & Backup Strategy
-- **File Storage:** Lưu trong thư mục cục bộ cấu hình được (`./data/`), tách riêng `db/`, `backups/`, `temp_imports/`, `logs/`.
-- **Backup Strategy:**
-  - Dùng cơ chế sao lưu an toàn của SQLite (online backup API / `VACUUM INTO`) để tránh copy file đang ghi dở.
-  - Đóng gói file DB + metadata phiên bản + tính **SHA-256 Checksum**, lưu bản ghi vào `BackupRecord`.
-  - Hỗ trợ lịch tự động nội bộ (cron trong tiến trình local) và nút sao lưu thủ công; luôn tạo `PRE_RESTORE` snapshot trước khi khôi phục.
+- **File Storage (`OQ-02`):** Lưu ảnh BĐS và tài liệu PDF/cơ bản trong **thư mục dữ liệu cục bộ tách biệt** (`./data/media/`, `./data/documents/`), chỉ lưu metadata và đường dẫn tham chiếu trong SQLite (không lưu file nhị phân trực tiếp trong SQLite). Tách riêng `db/`, `backups/`, `temp_imports/`, `logs/`.
+- **Backup Strategy (`OQ-10`):**
+  - Hỗ trợ **Backup tự động hàng ngày** và **Backup thủ công ngay**, lưu vào thư mục cục bộ do người dùng chọn, có **chính sách lưu giữ (Retention Policy)** và **tự động dọn dẹp bản sao lưu quá hạn**.
+  - Dùng cơ chế sao lưu an toàn của SQLite (online backup API / `VACUUM INTO`), tính **SHA-256 Checksum**, lưu bản ghi vào `BackupRecord`; kiểm tra toàn vẹn & tạo `PRE_RESTORE` snapshot trước khi khôi phục. *(Google Drive nằm ngoài MVP)*.
 
 ### 3.4. Logging, Error Handling & Configuration
 - **Logging:** Structured JSON logs (xoay vòng file log theo ngày, giới hạn dung lượng) — **không bao giờ** ghi mật khẩu, session token hay dữ liệu nhạy cảm vào log.

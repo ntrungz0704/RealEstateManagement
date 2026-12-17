@@ -1,60 +1,42 @@
-# MVP SCOPE — Phạm vi triển khai MVP (Phương án B: MVP thực dụng)
+# MVP SCOPE — Phạm vi triển khai MVP (Finalized — Phương án B: MVP thực dụng)
 
-> **Phiên bản:** v1.0  
+> **Phiên bản:** v2.0  
 > **Ngày cập nhật:** 2026-12-17  
-> **Trạng thái:** Confirmed (Một số chi tiết ranh giới đang chờ xác nhận tại [OPEN_QUESTIONS.md](file:///e:/RealEstateManagement/01_Product_Discovery/OPEN_QUESTIONS.md))
+> **Trạng thái:** Confirmed (Đã chốt toàn bộ ranh giới theo `OQ-01`–`OQ-10` và `OQ-MATCH-01/02`)
 
 ---
 
-## 1. Chiến lược phát triển `[Confirmed]`
-
-- **Phương án được chọn:** **B — MVP thực dụng**.
-- **Mục tiêu MVP:** Giải quyết triệt để bài toán cốt lõi hằng ngày của người quản lý BĐS: thu thập & quản lý nguồn hàng BĐS, tìm kiếm nhanh, quản lý khách hàng & ghép nối BĐS phù hợp, lưu lịch sử tư vấn và bảo vệ an toàn dữ liệu trên máy cá nhân.
-- **Nguyên tắc kiểm soát phạm vi:** Mọi tính năng ngoài danh sách MVP được phân loại rõ vào **Future Scope** và không triển khai trong giai đoạn 1.
+## 1. Chiến lược phát triển `[Confirmed — OQ-03]`
+- **Product Vision:** Hai trụ cột dài hạn là **Property Source Management** và **Marketing Operations**.
+- **Ưu tiên hiện tại (Core MVP — Phương án B):** Hoàn thiện **Property Source Management + CRM Core** trước. **Marketing Operations** và **Transaction Management** phát triển ở giai đoạn kế tiếp.
 
 ---
 
 ## 2. Danh sách Module trong MVP (In-Scope) `[Confirmed]`
 
-| STT | Module | Phạm vi chức năng trong MVP | Ghi chú / Điểm cần làm rõ |
-|---|---|---|---|
-| 1 | **Property Management** | Quản lý hồ sơ BĐS (trường cố định, Notes, Custom Fields), quản lý trạng thái, xác minh tổng thể & theo nhóm thông tin, lịch sử thay đổi quan trọng, phát hiện trùng lặp (Duplicate Detection). | Cần chốt ảnh/tài liệu đính kèm cơ bản (OQ-02) và tiêu chí tự động gộp (OQ-07). |
-| 2 | **Data Collection** | Nhập thủ công, nhập từ Excel/CSV, Website Crawler (nhập URL thủ công và quét tự động theo bộ lọc nếu khả thi; quét định kỳ phát hiện thay đổi & tạo cảnh báo). | Phụ thuộc khả năng kỹ thuật & chính sách từng nguồn (OQ-08). |
-| 3 | **Source Management** | Quản lý Source Profile, đánh giá độ tin cậy của nguồn, lưu lịch sử thu thập dữ liệu. | — |
-| 4 | **Property Search** | Tìm kiếm nâng cao, bộ lọc đa tiêu chí, tìm kiếm ngôn ngữ tự nhiên (Natural Language Search). | Cần chốt cơ chế Natural Language Search cục bộ hay AI API (OQ-06). |
-| 5 | **Customer CRM** | Quản lý hồ sơ khách hàng, nhu cầu khách hàng, nguồn khách (nhập thủ công, Excel/CSV, ghi nhận nguồn nền tảng). | Cần chốt phạm vi Pipeline 7 bước, Lịch hẹn & Task trong MVP (OQ-01). |
-| 6 | **Property Matching** | Tự động tìm và gợi ý BĐS phù hợp với nhu cầu của khách hàng. | — |
-| 7 | **Property Recommendation** | Quản lý danh sách BĐS đã giới thiệu cho khách hàng, lưu lịch sử phản hồi (hỗ trợ quan hệ N–N giữa khách và BĐS). | — |
-| 8 | **Interaction History** | Lưu lịch sử liên hệ, trao đổi và tương tác với khách hàng. | — |
-| 9 | **Shortlist** | Đánh dấu yêu thích, tạo danh sách BĐS quan tâm và so sánh các BĐS. | — |
-| 10 | **Dashboard** *(Mức cơ bản)* | Tổng quan nguồn hàng, khách hàng và công việc cần xử lý (Action Center ở mức hỗ trợ vận hành cần thiết; chưa gồm Marketing). | Chỉ triển khai ở mức hỗ trợ vận hành cần thiết. |
-| 11 | **Notification** *(Mức cơ bản)* | Thông báo hệ thống (cảnh báo crawler/trùng lặp) và nhắc việc cơ bản theo thời hạn. | Chỉ triển khai ở mức hỗ trợ vận hành cần thiết. |
-| 12 | **Backup & Security** *(Cốt lõi)* | Sao lưu (tự động & thủ công), khôi phục dữ liệu, xác thực tài khoản quản lý đơn lẻ và bảo vệ dữ liệu local-first. | Cần chốt tần suất & nơi lưu backup tự động (OQ-10). |
+| STT | Module | Phạm vi chức năng đã chốt trong MVP |
+|---|---|---|
+| 1 | **Property Management & Media** | Hồ sơ BĐS (`SALE`/`RENT`, 12 loại hình mở rộng qua cấu hình, trường cố định, Notes, Custom Fields), 2 chiều trạng thái độc lập (**6 Availability** + **4 Verification** & **6 nhóm xác minh**), lịch sử thay đổi, **ảnh BĐS & upload PDF/tài liệu cơ bản có phân loại** (lưu file cục bộ + metadata SQLite). |
+| 2 | **Data Collection & Crawler** | Nhập thủ công, Import Excel/CSV, **Website Crawler local-first nâng cao** (đa website qua adapter, URL thủ công, trang danh sách nơi được phép, quét định kỳ, queue, concurrency/resource limits, pause/resume/cancel, cảnh báo thay đổi — tuân thủ ToS), **Duplicate Detection** (High auto-merge / Medium confirm / Low separate + **Undo Merge**, không ghi đè dữ liệu đã xác minh). |
+| 3 | **Source Management** | Quản lý Source Profile, độ tin cậy, cấu hình trạng thái từng website crawler, lịch sử thu thập & theo dõi lỗi. |
+| 4 | **Property Search** | Tìm kiếm nâng cao, bộ lọc đa tiêu chí (tôn trọng `SALE`/`RENT`), **Natural Language Search** bằng **Local Vietnamese rule-based parser** theo luồng 4 bước (nhập → phân tích bộ lọc → xác nhận → tìm kiếm). |
+| 5 | **Customer CRM** | Hồ sơ khách hàng, nhu cầu (`CustomerRequirement`), nguồn khách thủ công (dropdown/tag) & Excel/CSV, **Customer Pipeline 7 bước** (cập nhật thủ công), **ViewingAppointment cơ bản**, **Task & Reminder cơ bản**. |
+| 6 | **Property Matching** | **Lọc theo điều kiện (Condition-based filtering — NO SCORING)** theo `CustomerRequirement` + **Over-Budget Tolerance** (`<= 10%` và `> 10%–20%` = Near Match, `> 20%` loại mặc định), hiển thị rõ giá & chênh lệch, giải thích điều kiện khớp minh bạch. |
+| 7 | **Property Recommendation** | Quản lý BĐS đã giới thiệu (quan hệ N–N), lịch sử xem nhà & phản hồi. |
+| 8 | **Interaction History** | Lưu lịch sử liên hệ và tương tác theo dòng thời gian. |
+| 9 | **Shortlist** | Yêu thích, danh sách Shortlist & so sánh song song BĐS. |
+| 10 | **Dashboard** *(Cơ bản)* | Tổng quan nguồn hàng, khách hàng và Action Center (nhắc việc/task đến hạn, trùng lặp chờ duyệt, cảnh báo crawler). |
+| 11 | **Notification** *(Cơ bản)* | Notification Center hiển thị cảnh báo hệ thống & nhắc việc theo thời hạn. |
+| 12 | **Backup & Security** | **Backup tự động hàng ngày**, Backup thủ công ngay, chọn thư mục cục bộ, retention & tự động dọn bản cũ, Restore có kiểm tra toàn vẹn; **1 tài khoản username/password cục bộ** (băm mật khẩu an toàn). |
 
 ---
 
-## 3. Danh sách Tính năng Ngoài phạm vi MVP (Future Scope) `[Confirmed]`
-
-Các module và tính năng sau **không nằm trong MVP giai đoạn 1**, sẽ được triển khai ở các giai đoạn mở rộng:
-
-### Giai đoạn mở rộng — Marketing Operations
-- AI hỗ trợ tạo nội dung (1 BĐS hoặc nhiều BĐS) và AI Content QA.
-- Tự động lưu bài viết, quản lý trạng thái (`Draft`, `Ready`, `Published`, `Archived`).
-- Template nội dung tùy chỉnh.
-- Property Media nâng cao & Media Library tập trung.
-- Ghi nhận URL bài đăng, nền tảng, ngày đăng, số liệu tương tác thủ công.
-- Marketing Analytics so sánh hiệu quả.
-- Dashboard tổng hợp chỉ số Marketing.
-
-### Giai đoạn mở rộng — Transaction Management
-- Quản lý giao dịch mua, bán, thuê (thương lượng, đặt cọc, hợp đồng, thanh toán, bàn giao).
-- Quản lý chi phí, doanh thu và lợi nhuận.
-- Tính hoa hồng (số tiền cố định hoặc %) và theo dõi hoa hồng dự kiến / đã thanh toán / còn phải thanh toán.
-
-### Giai đoạn mở rộng — Documents & Tích hợp nâng cao
-- Hệ thống quản lý tài liệu tập trung đầy đủ (phân loại, tìm kiếm, xem trước, ghi chú, quản lý phiên bản, tham chiếu chéo nhiều hồ sơ) *(chờ xác nhận mức độ tối thiểu trong MVP tại OQ-02)*.
-- Tích hợp sâu với nền tảng bên ngoài (Google Maps, Google Drive, Facebook, Zalo, AI API nâng cao) tùy theo nhu cầu thực tế và chính sách nền tảng.
-- Đa ngôn ngữ hoàn chỉnh (nếu MVP chỉ triển khai tiếng Việt — chờ xác nhận tại OQ-04).
+## 3. Ngoài phạm vi MVP (Future Scope) `[Confirmed]`
+- **Marketing Operations:** AI tạo nội dung, Templates, AI Content QA, Media Library nâng cao, vòng đời bài viết, ghi nhận tương tác thủ công, Marketing Analytics.
+- **Transaction Management:** Giao dịch mua/bán/thuê, chi phí/doanh thu/lợi nhuận & hoa hồng.
+- **Documents nâng cao:** Versioning, Sharing, tham chiếu đa hồ sơ.
+- **CRM nâng cao:** Tích hợp Facebook/Zalo, Calendar nâng cao, Automation nâng cao.
+- **Khác:** Chuyển đổi ngôn ngữ tiếng Anh (MVP chỉ chuẩn bị kiến trúc i18n, UI 100% tiếng Việt), Google Drive Backup, AI API / Local LLM, Google Maps / OpenStreetMap.
 
 ---
 
@@ -62,4 +44,5 @@ Các module và tính năng sau **không nằm trong MVP giai đoạn 1**, sẽ 
 
 | Phiên bản | Ngày | Nội dung thay đổi |
 |---|---|---|
-| v1.0 | 2026-12-17 | Chốt cấu trúc phạm vi MVP thực dụng (Phương án B) và phân tách Future Scope. |
+| v2.0 | 2026-12-17 | Chốt hoàn chỉnh phạm vi MVP và Future Scope theo toàn bộ quyết định `OQ-01`–`OQ-10` và `OQ-MATCH-01/02`. |
+| v1.0 | 2026-12-17 | Bản chốt phạm vi MVP ban đầu. |

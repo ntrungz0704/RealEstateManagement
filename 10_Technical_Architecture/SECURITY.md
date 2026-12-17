@@ -1,8 +1,8 @@
 # SECURITY — Kiến trúc bảo mật cho ứng dụng Local-first
 
-> **Phiên bản:** v1.0  
+> **Phiên bản:** v2.0  
 > **Ngày cập nhật:** 2026-12-17  
-> **Trạng thái:** Proposed (Chờ Project Owner phê duyệt; đồng bộ với [PRD.md](file:///e:/RealEstateManagement/02_Product_Requirements/PRD.md) v1.0 và [SYSTEM_ARCHITECTURE.md](file:///e:/RealEstateManagement/10_Technical_Architecture/SYSTEM_ARCHITECTURE.md) v1.0)
+> **Trạng thái:** Confirmed (Đồng bộ với `OQ-10`: 1 tài khoản username/password cục bộ, phân biệt rõ password hashing với full-disk encryption)
 
 ---
 
@@ -11,7 +11,7 @@
 | STT | Hạng mục | Rủi ro chính | Biện pháp kỹ thuật áp dụng |
 |---|---|---|---|
 | **1** | **Local Data Protection** | Người khác trong cùng mạng LAN truy cập nhầm vào server cục bộ hoặc đọc file dữ liệu. | Backend **chỉ lắng nghe trên `127.0.0.1` (localhost)**, tuyệt đối không bind `0.0.0.0` mặc định. Thiết lập quyền đọc/ghi thư mục `data/` giới hạn cho user hệ điều hành hiện tại. |
-| **2** | **Authentication** | Tài khoản Single-user bị truy cập trái phép khi rời máy tính. | Băm mật khẩu bằng **Argon2id** (hoặc `bcrypt` cost >= 12), không lưu plaintext. Phiên đăng nhập dùng **HttpOnly, SameSite=Strict Cookie** có thời hạn (session timeout khi không hoạt động) và giới hạn số lần đăng nhập sai (rate limiting). |
+| **2** | **Authentication (`OQ-10`)** | Tài khoản Single-user bị truy cập trái phép khi rời máy tính. | 1 tài khoản **username/password cục bộ** (không Google login, không multi-user). Băm mật khẩu bằng **Argon2id** (hoặc `bcrypt` cost >= 12), không bao giờ lưu plaintext. Phiên đăng nhập dùng **HttpOnly, SameSite=Strict Cookie** có session timeout và rate limiting. *(Lưu ý: Băm mật khẩu bảo vệ xác thực đăng nhập, **không** thay thế cho mã hóa toàn bộ ổ cứng / full-disk encryption của hệ điều hành như BitLocker/FileVault)*. |
 | **3** | **Input Validation** | Dữ liệu lỗi, sai kiểu hoặc vượt giới hạn làm hỏng nghiệp vụ. | Validate 100% dữ liệu đầu vào tại tầng Backend bằng schema validator chặt chẽ (ví dụ `Zod`), không tin tưởng validation từ phía trình duyệt. |
 | **4** | **File Upload Security** | File Excel/CSV giả mạo, quá dung lượng hoặc chứa CSV Formula Injection (`=CMD...`). | Kiểm tra phần mở rộng (`.xlsx`, `.csv`), giới hạn kích thước file tải lên, đọc file qua parser an toàn (không thực thi macro), và làm sạch tiền tố công thức (`=`, `+`, `-`, `@`) khi xuất dữ liệu ra CSV/Excel. |
 | **5** | **SQL Injection** | Kẻ tấn công hoặc chuỗi tìm kiếm đặc biệt chèn mã SQL trái phép. | Sử dụng 100% **Parameterized Queries** thông qua ORM/Query Builder; tuyệt đối không nối chuỗi SQL thủ công, kể cả trong Natural Language Search và Custom Fields. |

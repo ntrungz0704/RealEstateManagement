@@ -1,8 +1,8 @@
 # CUSTOMER CRM, RECOMMENDATION & INTERACTION SPECIFICATION
 
-> **Phiên bản:** v1.0  
+> **Phiên bản:** v2.0  
 > **Ngày cập nhật:** 2026-12-17  
-> **Trạng thái:** Proposed (Đồng bộ với [PRD.md](file:///e:/RealEstateManagement/02_Product_Requirements/PRD.md) v1.0, [DATA_DICTIONARY.md](file:///e:/RealEstateManagement/05_Data_Architecture/DATA_DICTIONARY.md) v1.0)
+> **Trạng thái:** Confirmed (Đồng bộ với `OQ-01`: Pipeline 7 bước thủ công, `ViewingAppointment` cơ bản, `Task` & `Reminder` cơ bản trong MVP; loại trừ Facebook/Zalo, Calendar nâng cao, Automation nâng cao)
 
 ---
 
@@ -38,7 +38,7 @@
 - **Delete:** Áp dụng Soft Delete (`DeletedAt`) để bảo toàn lịch sử tương tác và giới thiệu BĐS.
 
 ### Business Rules
-- Tuân thủ `BR-CRM-01`, `BR-CRM-02` *(chi tiết áp dụng đủ 7 bước Pipeline trong MVP chờ chốt `OQ-01`)*.
+- Tuân thủ `BR-CRM-01`, `BR-CRM-02` (`OQ-01`): Áp dụng đủ **Customer Pipeline 7 bước** (cập nhật thủ công), **nguồn khách thủ công (dropdown/tag)**, **ViewingAppointment cơ bản**, và **Task & Reminder cơ bản** ngay trong MVP. Loại trừ tích hợp Facebook/Zalo, Calendar nâng cao và Automation nâng cao.
 
 ### Acceptance Criteria
 - **Given** người dùng ở `CRM-001`, **When** tạo mới khách hàng với tên và SĐT hợp lệ, **Then** hồ sơ được lưu với trạng thái mặc định `NEW` và mở được trên `CRM-002`.

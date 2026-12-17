@@ -1,8 +1,8 @@
 # DOMAIN MODEL — Mô hình miền dữ liệu, Toàn vẹn & Vòng đời dữ liệu
 
-> **Phiên bản:** v1.0  
+> **Phiên bản:** v2.0  
 > **Ngày cập nhật:** 2026-12-17  
-> **Trạng thái:** Proposed (Chưa chọn công nghệ database cụ thể; đồng bộ với [PRD.md](file:///e:/RealEstateManagement/02_Product_Requirements/PRD.md) v1.0, [BUSINESS_RULES.md](file:///e:/RealEstateManagement/02_Product_Requirements/BUSINESS_RULES.md) v1.0 và [USER_FLOWS.md](file:///e:/RealEstateManagement/04_User_Flows/USER_FLOWS.md) v1.0)
+> **Trạng thái:** Confirmed (Đồng bộ với `OQ-01`–`OQ-10`, `OQ-MATCH-01/02` và Approved Tech Stack SQLite + Drizzle ORM)
 
 ---
 
@@ -12,13 +12,14 @@
 
 | Thực thể | Phạm vi | Trách nhiệm chính |
 |---|---|---|
-| **Property** | `MVP` | Thực thể trung tâm đại diện cho một BĐS duy nhất sau khi đã chuẩn hóa và xử lý trùng lặp. Lưu trường cố định (giá VND, diện tích, loại hình, tiêu đề, ghi chú), trạng thái hiện tại, trạng thái xác minh tổng thể, `CreatedAt`, `UpdatedAt`, `DeletedAt` (Soft Delete). |
+| **Property** | `MVP` | Thực thể trung tâm đại diện cho một BĐS duy nhất sau khi chuẩn hóa và xử lý trùng lặp. Lưu trường cố định (`TransactionType`: `SALE`/`RENT`, `PropertyTypeCode`, giá VND theo ngữ cảnh bán/thuê, diện tích, tiêu đề, ghi chú), **2 chiều trạng thái độc lập** (`AvailabilityStatus` 6 trạng thái & `VerificationStatus` 4 trạng thái), `CreatedAt`, `UpdatedAt`, `DeletedAt`. |
+| **PropertyTypeConfig** | `MVP` | Danh mục loại hình BĐS mở rộng qua dữ liệu/cấu hình (`OQ-05`), khởi tạo sẵn 12 loại mặc định (Nhà ở, Đất, Thương mại, Công nghiệp, Khác) — không hardcode trên frontend. |
 | **PropertyLocation** | `MVP` | Lưu thông tin địa lý chuẩn hóa của BĐS (tỉnh/thành, quận/huyện, phường/xã, đường, địa chỉ hiển thị, tọa độ nếu có). Quan hệ `1:1` với `Property`. |
 | **PropertyFeature** | `MVP` | Lưu các thuộc tính mở rộng / **Custom Fields** (cặp key–value có định nghĩa kiểu dữ liệu) giúp linh hoạt mở rộng trường thông tin mà không cần sửa schema lõi. Quan hệ `1:N` với `Property`. |
-| **PropertyMedia** | `MVP (Cơ bản — OQ-02) / Future (Media Library)` | Lưu đường dẫn ảnh/video gắn với BĐS (ảnh đại diện, thứ tự hiển thị). Trong MVP chỉ phục vụ đính kèm cơ bản nếu Project Owner xác nhận `OQ-02`. |
-| **PropertyVerification** | `MVP` | Lưu kết quả **xác minh theo từng nhóm thông tin** (ví dụ: Giá, Pháp lý, Hiện trạng, Thông tin nguồn), trạng thái xác minh từng nhóm, ghi chú và thời điểm xác minh. Quan hệ `1:N` với `Property`. |
-| **PropertyHistory** | `MVP` | Lưu vết **lịch sử thay đổi quan trọng** của BĐS (giá cũ → giá mới, trạng thái cũ → mới, thay đổi xác minh, sự kiện gộp trùng). Dữ liệu chỉ ghi thêm (append-only). |
-| **PropertyStatus** | `MVP` | Danh mục/Enum chuẩn hóa các trạng thái vòng đời BĐS (ví dụ: `DRAFT`, `AVAILABLE`, `ON_HOLD`, `SOLD_RENTED`, `UNAVAILABLE` — chi tiết chờ chốt tại `OQ-09`). |
+| **PropertyMedia** | `MVP` (`OQ-02`) | Lưu metadata & đường dẫn tham chiếu cho **nhiều ảnh BĐS và tài liệu PDF/cơ bản có phân loại** (category: ảnh đại diện, nội thất, pháp lý, tài liệu khác). File nhị phân thực tế lưu trong thư mục cục bộ tách biệt, **không** lưu binary trong SQLite. |
+| **PropertyVerification** | `MVP` (`OQ-09`) | Lưu kết quả **xác minh theo 6 nhóm thông tin** (*Địa chỉ/vị trí, Giá bán/thuê, Diện tích/đặc điểm, Pháp lý, Ảnh/hiện trạng, Chủ/nguồn*), trạng thái từng nhóm, ghi chú và thời điểm xác minh. Quan hệ `1:N` với `Property`. |
+| **PropertyHistory** | `MVP` | Lưu vết **lịch sử thay đổi quan trọng** của BĐS (giá, Availability, Verification, sự kiện gộp trùng & **Undo Merge**). Dữ liệu chỉ ghi thêm (append-only). |
+| **PropertyStatus** | `MVP` (`OQ-09`) | Hai Enum độc lập: **AvailabilityStatus** (`Mới thu thập`, `Đang bán`, `Đang cho thuê`, `Tạm ngưng`, `Đã giao dịch`, `Không khả dụng`) và **VerificationStatus** (`Chưa xác minh`, `Đang xác minh`, `Đã xác minh`, `Cần xác minh lại`). |
 
 ### 2. Source Domain (Miền Nguồn hàng & Thu thập)
 
@@ -39,7 +40,8 @@
 | **CustomerInteraction** | `MVP` | Lưu lịch sử liên hệ và tương tác (`Interaction History`: kênh liên hệ, thời điểm, nội dung tóm tắt, kết quả). Quan hệ `1:N` với `Customer`. |
 | **CustomerProperty** | `MVP` | Bảng liên kết **N–N** thể hiện mối quan tâm giữa Khách hàng và BĐS (mức độ quan tâm, trạng thái hiện tại, ghi chú riêng). |
 | **PropertyRecommendation** | `MVP` | Lưu lịch sử **giới thiệu BĐS cho khách hàng** (ngày giới thiệu, trạng thái phản hồi, lý do từ chối/quan tâm, liên kết tới `Customer` và `Property`). Hỗ trợ quan hệ N–N (1 BĐS giới thiệu cho nhiều khách; 1 khách nhận nhiều BĐS). |
-| **ViewingAppointment** | `MVP (Chờ xác nhận OQ-01)` | Lưu lịch hẹn xem nhà gắn với `Customer` và `Property` (thời gian hẹn, địa điểm, trạng thái hoàn thành/hủy, ghi chú sau khi xem). |
+| **ViewingAppointment** | `MVP` (`OQ-01`) | Lưu lịch hẹn xem nhà cơ bản gắn với `Customer` và `Property` (thời gian hẹn, địa điểm, trạng thái hoàn thành/hủy, ghi chú sau khi xem). |
+| **Task** | `MVP` (`OQ-01`) | Lưu công việc cần làm cơ bản (tiêu đề, hạn xử lý, trạng thái hoàn thành, tham chiếu tùy chọn tới `Customer` hoặc `Property`). |
 
 ### 4. Shortlist Domain (Miền Danh sách chọn lọc)
 
