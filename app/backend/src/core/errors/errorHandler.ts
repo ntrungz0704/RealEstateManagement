@@ -1,9 +1,10 @@
 import type { FastifyError, FastifyReply, FastifyRequest } from "fastify";
 import { ZodError } from "zod";
 import { AuthError } from "../../modules/auth/auth.service.js";
+import { SourceError } from "../../modules/source/source.service.js";
 
 export function registerErrorHandler(
-  error: FastifyError | ZodError | AuthError,
+  error: FastifyError | ZodError | AuthError | SourceError,
   _request: FastifyRequest,
   reply: FastifyReply,
 ): void {
@@ -18,7 +19,7 @@ export function registerErrorHandler(
     return;
   }
 
-  if (error instanceof AuthError) {
+  if (error instanceof AuthError || error instanceof SourceError) {
     void reply.status(error.statusCode).send({
       error: {
         code: error.code,

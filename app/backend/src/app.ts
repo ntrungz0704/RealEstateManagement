@@ -1,7 +1,10 @@
 import cors from "@fastify/cors";
 import Fastify, { type FastifyInstance } from "fastify";
 import { loadEnv, type AppEnv } from "./core/config/env.js";
-import { applyAuthMigrations } from "./core/db/migrate.js";
+import {
+  applyAuthMigrations,
+  applySourceMigrations,
+} from "./core/db/migrate.js";
 import {
   checkSqliteHealth,
   createSqliteConnection,
@@ -10,6 +13,8 @@ import {
 import { registerErrorHandler } from "./core/errors/errorHandler.js";
 import { registerAuthRoutes } from "./modules/auth/auth.routes.js";
 import { registerSearchRoutes } from "./modules/search/search.routes.js";
+import { registerSourceRoutes } from "./modules/source/source.routes.js";
+import { SourceService } from "./modules/source/source.service.js";
 import {
   AuthService,
   type AuthCryptoDeps,
@@ -50,6 +55,7 @@ export async function buildApp(
     env.SQLITE_BUSY_TIMEOUT_MS,
   );
   await applyAuthMigrations(dbConn.client);
+  await applySourceMigrations(dbConn.client);
 
   const authService = new AuthService(
     dbConn.db,
@@ -63,8 +69,11 @@ export async function buildApp(
     options.authCryptoDeps,
   );
 
+  const sourceService = new SourceService(dbConn.db);
+
   registerAuthRoutes(app, authService);
   registerSearchRoutes(app, authService);
+  registerSourceRoutes(app, authService, sourceService);
 
   app.addHook("onClose", async () => {
     dbConn.close();

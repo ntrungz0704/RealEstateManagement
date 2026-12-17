@@ -55,3 +55,27 @@ export async function applyAuthMigrations(client: Client): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_auth_sessions_expires_at ON auth_sessions(expires_at)
   `);
 }
+
+/**
+ * Applies PBI-003 Source Profile table idempotently.
+ * Safe to run on clean, Wave 0, and PBI-001/002 databases.
+ */
+export async function applySourceMigrations(client: Client): Promise<void> {
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS property_sources (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      source_type TEXT NOT NULL DEFAULT 'MANUAL',
+      trust_score INTEGER NOT NULL DEFAULT 3,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT
+    )
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_property_sources_deleted_at ON property_sources(deleted_at)
+  `);
+}

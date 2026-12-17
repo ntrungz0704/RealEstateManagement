@@ -20,5 +20,18 @@ export const authSessions = sqliteTable("auth_sessions", {
   createdAt: text("created_at").notNull(),
 });
 
+export const propertySources = sqliteTable("property_sources", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  sourceType: text("source_type").notNull().default("MANUAL"),
+  trustScore: integer("trust_score").notNull().default(3),
+  isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  notes: text("notes").notNull().default(""),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  deletedAt: text("deleted_at"),
+});
+
 export type UserAccountRow = typeof userAccounts.$inferSelect;
 export type AuthSessionRow = typeof authSessions.$inferSelect;
+export type PropertySourceRow = typeof propertySources.$inferSelect;

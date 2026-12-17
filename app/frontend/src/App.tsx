@@ -8,6 +8,7 @@ import {
 } from "./modules/auth/auth.api";
 import { AuthPage } from "./modules/auth/AuthPage";
 import { AccountSettingsPage } from "./modules/settings/AccountSettingsPage";
+import { SourceListPage } from "./modules/source/SourceListPage";
 import { PlaceholderPage } from "./modules/workspace/PlaceholderPage";
 import { vi } from "./shared/i18n/vi";
 
@@ -139,9 +140,7 @@ export function AppRoutes() {
         />
         <Route
           path="/sources"
-          element={
-            <PlaceholderPage title={vi.navItems.sources} screenId="SRC-001" />
-          }
+          element={<SourceListPage onSessionExpired={handleSessionExpired} />}
         />
         <Route
           path="/customers"
