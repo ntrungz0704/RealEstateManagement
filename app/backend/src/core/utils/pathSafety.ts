@@ -1,8 +1,15 @@
 import path from "node:path";
 
 /**
- * Normalizes a relative path to forward slashes (cross-platform Windows/POSIX)
- * and rejects path traversal attempts.
+ * Wave 0 Path Safety Utility (Lexical Protection Only).
+ *
+ * - IMPLEMENTED: Lexical path normalization (Windows `\` -> `/`) and lexical
+ *   path traversal rejection (`..`, drive letters, absolute paths).
+ * - LIMITATION: Does NOT protect against symlink-based path escapes because
+ *   it does not resolve filesystem symlinks (`fs.realpathSync` / `lstat`).
+ * - RECOMMENDATION FOR PBI-004 (Media Upload): Before reading/writing uploaded
+ *   files on disk, resolve both `baseDir` and the target parent directory with
+ *   `fs.realpathSync`, verify containment again, and reject symlink entries.
  */
 export function normalizeRelativePath(inputPath: string): string {
   const replaced = inputPath.replace(/\\/g, "/").trim();

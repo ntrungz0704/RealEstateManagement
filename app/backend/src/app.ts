@@ -44,7 +44,7 @@ export async function buildApp(
   });
 
   app.get("/api/v1/health", async () => {
-    const dbHealth = await checkSqliteHealth(dbConn.client);
+    const dbHealth = await checkSqliteHealth(dbConn.client, dbConn.isInMemory);
     return {
       data: {
         status: dbHealth.ok ? "ok" : "degraded",
