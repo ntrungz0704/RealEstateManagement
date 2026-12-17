@@ -363,4 +363,113 @@ describe("PBI-005 Frontend Property Verification Tab & PROP-002 Integration", ()
     expect(await screen.findByText("Tổng quan xác minh hồ sơ")).toBeTruthy();
     expect(screen.getByText("Pháp lý")).toBeTruthy();
   });
+
+  it("sends note-only payload without status/reverify on VERIFIED group, and supports explicit Xác minh lại", async () => {
+    const verifiedInitial = makeVerificationDetail({
+      summary: {
+        totalGroups: 6,
+        verifiedCount: 1,
+        inProgressCount: 0,
+        needsReverificationCount: 0,
+        unverifiedCount: 5,
+        pendingGroups: [
+          "ADDRESS_LOCATION",
+          "PRICE",
+          "AREA_FEATURES",
+          "IMAGES_CONDITION",
+          "OWNER_SOURCE",
+        ],
+      },
+      groups: propertyApi.VERIFICATION_GROUPS.map((group, idx) =>
+        group === "LEGAL_STATUS"
+          ? {
+              id: `v-${idx + 1}`,
+              propertyId: "prop-1",
+              verificationGroup: group,
+              status: "VERIFIED",
+              note: "Sổ hồng bản gốc",
+              verifiedAt: "2026-12-18T10:00:00.000Z",
+            }
+          : {
+              id: `v-${idx + 1}`,
+              propertyId: "prop-1",
+              verificationGroup: group,
+              status: "UNVERIFIED",
+              note: "",
+              verifiedAt: null,
+            },
+      ),
+    });
+
+    const noteUpdated = makeVerificationDetail({
+      ...verifiedInitial,
+      groups: verifiedInitial.groups.map((g) =>
+        g.verificationGroup === "LEGAL_STATUS"
+          ? { ...g, note: "Sổ hồng bản gốc + trích lục" }
+          : g,
+      ),
+    });
+
+    const reverified = makeVerificationDetail({
+      ...noteUpdated,
+      groups: noteUpdated.groups.map((g) =>
+        g.verificationGroup === "LEGAL_STATUS"
+          ? { ...g, verifiedAt: "2026-12-18T14:00:00.000Z" }
+          : g,
+      ),
+    });
+
+    vi.mocked(propertyApi.getPropertyVerification)
+      .mockResolvedValueOnce(verifiedInitial)
+      .mockResolvedValueOnce(noteUpdated)
+      .mockResolvedValueOnce(reverified);
+
+    vi.mocked(propertyApi.updatePropertyVerificationGroup)
+      .mockResolvedValueOnce(noteUpdated)
+      .mockResolvedValueOnce(reverified);
+
+    renderWithQuery(
+      <PropertyVerificationTab
+        propertyId="prop-1"
+        onSessionExpired={vi.fn()}
+      />,
+    );
+
+    const noteInput = (await screen.findByLabelText(
+      "Ghi chú Pháp lý",
+    )) as HTMLTextAreaElement;
+    fireEvent.change(noteInput, {
+      target: { value: "Sổ hồng bản gốc + trích lục" },
+    });
+
+    const legalCard = screen.getByTestId("verification-group-LEGAL_STATUS");
+    const saveBtn = Array.from(legalCard.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Lưu nhóm"),
+    )!;
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => {
+      expect(propertyApi.updatePropertyVerificationGroup).toHaveBeenCalledWith(
+        "prop-1",
+        "LEGAL_STATUS",
+        { note: "Sổ hồng bản gốc + trích lục" },
+      );
+    });
+
+    const reverifyBtn = Array.from(legalCard.querySelectorAll("button")).find(
+      (b) => b.textContent?.includes("Xác minh lại"),
+    )!;
+    fireEvent.click(reverifyBtn);
+
+    await waitFor(() => {
+      expect(propertyApi.updatePropertyVerificationGroup).toHaveBeenCalledWith(
+        "prop-1",
+        "LEGAL_STATUS",
+        { reverify: true },
+      );
+    });
+    expect(
+      await screen.findByText('Đã xác minh lại nhóm "Pháp lý".'),
+    ).toBeTruthy();
+  });
 });

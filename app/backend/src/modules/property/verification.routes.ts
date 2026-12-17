@@ -19,6 +19,7 @@ const updateGroupBodySchema = z
   .object({
     status: z.enum(VERIFICATION_STATUSES).optional(),
     note: z.string().max(5000, "Ghi chú tối đa 5000 ký tự.").optional(),
+    reverify: z.boolean().optional(),
     changeReason: z
       .string()
       .trim()
@@ -26,9 +27,15 @@ const updateGroupBodySchema = z
       .optional(),
   })
   .strict()
-  .refine((data) => data.status !== undefined || data.note !== undefined, {
-    message: "Cần cung cấp trạng thái hoặc ghi chú để cập nhật.",
-  });
+  .refine(
+    (data) =>
+      data.status !== undefined ||
+      data.note !== undefined ||
+      data.reverify === true,
+    {
+      message: "Cần cung cấp trạng thái, ghi chú hoặc thao tác xác minh lại.",
+    },
+  );
 
 const updateOverallBodySchema = z
   .object({

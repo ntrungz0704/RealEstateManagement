@@ -54,6 +54,7 @@ export interface PropertyVerificationDetailDto {
 export interface UpdateVerificationGroupInput {
   status?: VerificationStatus;
   note?: string;
+  reverify?: boolean;
   changeReason?: string;
 }
 
@@ -273,28 +274,63 @@ export class VerificationService {
       const nextNote = input.note !== undefined ? input.note : prevNote;
       const nowIso = this.clock().toISOString();
 
-      // Set server-side UTC VerifiedAt when transitioning to or re-verifying as VERIFIED.
-      // Preserve previous VerifiedAt when transitioning away from VERIFIED ("Thời điểm xác minh gần nhất").
+      if (input.reverify === true) {
+        if (
+          prevStatus !== "VERIFIED" ||
+          (input.status !== undefined && input.status !== "VERIFIED")
+        ) {
+          throw new VerificationError(
+            "INVALID_REVERIFY_STATE",
+            400,
+            "Chỉ có thể xác minh lại khi nhóm đang ở trạng thái Đã xác minh.",
+          );
+        }
+      }
+
+      // Only update VerifiedAt on:
+      // 1. Transitioning into VERIFIED from a non-VERIFIED status, OR
+      // 2. Explicit re-verification (`reverify: true`) on an already VERIFIED group.
+      // Note-only edits on a VERIFIED group preserve existing VerifiedAt.
+      const isTransitionToVerified =
+        prevStatus !== "VERIFIED" && nextStatus === "VERIFIED";
+      const isExplicitReverify = input.reverify === true;
       const nextVerifiedAt =
-        nextStatus === "VERIFIED" ? nowIso : targetRow.verifiedAt;
+        isTransitionToVerified || isExplicitReverify
+          ? nowIso
+          : targetRow.verifiedAt;
 
-      await this.db
-        .update(propertyVerifications)
-        .set({
-          status: nextStatus,
-          note: nextNote,
-          verifiedAt: nextVerifiedAt,
-        })
-        .where(eq(propertyVerifications.id, targetRow.id));
+      if (
+        nextStatus !== prevStatus ||
+        nextNote !== prevNote ||
+        isExplicitReverify
+      ) {
+        await this.db
+          .update(propertyVerifications)
+          .set({
+            status: nextStatus,
+            note: nextNote,
+            verifiedAt: nextVerifiedAt,
+          })
+          .where(eq(propertyVerifications.id, targetRow.id));
 
-      if (nextStatus !== prevStatus || nextNote !== prevNote) {
         await this.historyWriter(this.db, {
           id: crypto.randomUUID(),
           propertyId,
           fieldName: `VerificationGroup:${group}`,
-          oldValue: JSON.stringify({ status: prevStatus, note: prevNote }),
-          newValue: JSON.stringify({ status: nextStatus, note: nextNote }),
-          changeReason: input.changeReason ?? null,
+          oldValue: JSON.stringify({
+            status: prevStatus,
+            note: prevNote,
+            ...(isExplicitReverify ? { verifiedAt: targetRow.verifiedAt } : {}),
+          }),
+          newValue: JSON.stringify({
+            status: nextStatus,
+            note: nextNote,
+            ...(isExplicitReverify
+              ? { verifiedAt: nextVerifiedAt, reverify: true }
+              : {}),
+          }),
+          changeReason:
+            input.changeReason ?? (isExplicitReverify ? "Xác minh lại" : null),
           changedAt: nowIso,
         });
       }

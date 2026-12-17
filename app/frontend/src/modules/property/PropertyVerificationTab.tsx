@@ -135,14 +135,17 @@ export function PropertyVerificationTab({
       group,
       status,
       note,
+      reverify,
     }: {
       group: VerificationGroup;
-      status: VerificationStatus;
-      note: string;
+      status?: VerificationStatus;
+      note?: string;
+      reverify?: boolean;
     }) =>
       updatePropertyVerificationGroup(propertyId, group, {
-        status,
-        note,
+        ...(status !== undefined ? { status } : {}),
+        ...(note !== undefined ? { note } : {}),
+        ...(reverify ? { reverify: true } : {}),
       }),
     onSuccess: async (updatedDetail, variables) => {
       setGroupErrors((prev) => {
@@ -152,7 +155,9 @@ export function PropertyVerificationTab({
       });
       setGroupSuccess((prev) => ({
         ...prev,
-        [variables.group]: `Đã lưu xác minh nhóm "${VERIFICATION_GROUP_LABELS[variables.group]}".`,
+        [variables.group]: variables.reverify
+          ? `Đã xác minh lại nhóm "${VERIFICATION_GROUP_LABELS[variables.group]}".`
+          : `Đã lưu xác minh nhóm "${VERIFICATION_GROUP_LABELS[variables.group]}".`,
       }));
       setDrafts((prev) => {
         if (!updatedDetail?.groups) return prev;
@@ -498,7 +503,34 @@ export function PropertyVerificationTab({
                 </div>
               )}
 
-              <div className="flex justify-end">
+              <div className="flex flex-wrap justify-end gap-2">
+                {item.status === "VERIFIED" && draft.status === "VERIFIED" && (
+                  <button
+                    type="button"
+                    disabled={isSavingThisGroup}
+                    onClick={() => {
+                      if (
+                        submittingGroupRef.current !== null ||
+                        groupMutation.isPending
+                      ) {
+                        return;
+                      }
+                      submittingGroupRef.current = group;
+                      groupMutation.mutate({
+                        group,
+                        reverify: true,
+                        ...(draft.note !== item.note
+                          ? { note: draft.note }
+                          : {}),
+                      });
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-emerald-600 bg-white px-3.5 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {isSavingThisGroup && groupMutation.variables?.reverify
+                      ? "Đang xác minh lại..."
+                      : "Xác minh lại"}
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={isSavingThisGroup || !isDirty}
@@ -512,13 +544,17 @@ export function PropertyVerificationTab({
                     submittingGroupRef.current = group;
                     groupMutation.mutate({
                       group,
-                      status: draft.status,
-                      note: draft.note,
+                      ...(draft.status !== item.status
+                        ? { status: draft.status }
+                        : {}),
+                      ...(draft.note !== item.note ? { note: draft.note } : {}),
                     });
                   }}
                   className="inline-flex items-center gap-2 rounded-md bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {isSavingThisGroup ? "Đang lưu..." : "Lưu nhóm"}
+                  {isSavingThisGroup && !groupMutation.variables?.reverify
+                    ? "Đang lưu..."
+                    : "Lưu nhóm"}
                 </button>
               </div>
             </div>

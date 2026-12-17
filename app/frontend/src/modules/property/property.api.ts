@@ -331,6 +331,7 @@ export async function updatePropertyVerificationGroup(
   payload: {
     status?: VerificationStatus;
     note?: string;
+    reverify?: boolean;
     changeReason?: string;
   },
 ): Promise<PropertyVerificationDetail> {

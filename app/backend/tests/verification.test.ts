@@ -288,15 +288,34 @@ describe("PBI-005 Property Verification (6 groups, 4 statuses, VerifiedAt, Prope
     // Overall Property.VerificationStatus is NOT silently overwritten
     expect(d1.verificationStatus).toBe("UNVERIFIED");
 
-    // 2. Re-verify already VERIFIED group at a later timestamp -> VerifiedAt updates
-    currentTime = new Date("2026-12-18T12:30:00.000Z");
-    const res2 = await app.inject({
+    // 2. Note-only update on already VERIFIED group preserves VerifiedAt
+    currentTime = new Date("2026-12-18T11:15:00.000Z");
+    const resNoteOnly = await app.inject({
       method: "PATCH",
       url: `/api/v1/properties/${propertyId}/verification/LEGAL_STATUS`,
       headers: { cookie },
       payload: {
         status: "VERIFIED",
         note: "Đã xác minh bổ sung quy hoạch",
+      },
+    });
+    expect(resNoteOnly.statusCode).toBe(200);
+    const legalNoteOnly = resNoteOnly
+      .json()
+      .data.groups.find(
+        (g: { verificationGroup: string }) =>
+          g.verificationGroup === "LEGAL_STATUS",
+      );
+    expect(legalNoteOnly.verifiedAt).toBe("2026-12-18T10:00:00.000Z");
+
+    // 2b. Explicit re-verify on VERIFIED group at a later timestamp -> VerifiedAt updates
+    currentTime = new Date("2026-12-18T12:30:00.000Z");
+    const res2 = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/properties/${propertyId}/verification/LEGAL_STATUS`,
+      headers: { cookie },
+      payload: {
+        reverify: true,
       },
     });
     expect(res2.statusCode).toBe(200);
@@ -369,7 +388,7 @@ describe("PBI-005 Property Verification (6 groups, 4 statuses, VerifiedAt, Prope
       .select()
       .from(propertyHistory)
       .where(eq(propertyHistory.propertyId, propertyId));
-    expect(historyRows).toHaveLength(4);
+    expect(historyRows).toHaveLength(5);
     expect(historyRows[0]?.fieldName).toBe("VerificationGroup:LEGAL_STATUS");
     expect(JSON.parse(historyRows[0]!.oldValue!)).toEqual({
       status: "UNVERIFIED",
@@ -382,9 +401,81 @@ describe("PBI-005 Property Verification (6 groups, 4 statuses, VerifiedAt, Prope
     expect(historyRows[0]?.changeReason).toBe("Kiểm tra pháp lý đợt 1");
     expect(historyRows[0]?.changedAt).toBe("2026-12-18T10:00:00.000Z");
 
-    expect(historyRows[3]?.fieldName).toBe("VerificationStatus");
-    expect(historyRows[3]?.oldValue).toBe("UNVERIFIED");
-    expect(historyRows[3]?.newValue).toBe("IN_PROGRESS");
+    expect(historyRows[4]?.fieldName).toBe("VerificationStatus");
+    expect(historyRows[4]?.oldValue).toBe("UNVERIFIED");
+    expect(historyRows[4]?.newValue).toBe("IN_PROGRESS");
+  });
+
+  it("handles IN_PROGRESS -> VERIFIED, note-only on UNVERIFIED, no-op without duplicate history, and rejects invalid reverify", async () => {
+    let currentTime = new Date("2026-12-18T09:00:00.000Z");
+    const { app, db, cookie } = await setupApp(() => currentTime);
+    const propertyId = await createSampleProperty(app, cookie);
+
+    // 1. Note-only on UNVERIFIED does not set VerifiedAt
+    const noteUnverified = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/properties/${propertyId}/verification/PRICE`,
+      headers: { cookie },
+      payload: { note: "Chờ chủ nhà xác nhận giá" },
+    });
+    expect(noteUnverified.statusCode).toBe(200);
+    const price1 = noteUnverified
+      .json()
+      .data.groups.find(
+        (g: { verificationGroup: string }) => g.verificationGroup === "PRICE",
+      );
+    expect(price1.verifiedAt).toBeNull();
+
+    // 2. Reject reverify: true on non-VERIFIED group
+    const badReverify = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/properties/${propertyId}/verification/PRICE`,
+      headers: { cookie },
+      payload: { reverify: true },
+    });
+    expect(badReverify.statusCode).toBe(400);
+
+    // 3. IN_PROGRESS -> VERIFIED sets VerifiedAt
+    await app.inject({
+      method: "PATCH",
+      url: `/api/v1/properties/${propertyId}/verification/PRICE`,
+      headers: { cookie },
+      payload: { status: "IN_PROGRESS" },
+    });
+    currentTime = new Date("2026-12-18T09:30:00.000Z");
+    const toVerified = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/properties/${propertyId}/verification/PRICE`,
+      headers: { cookie },
+      payload: { status: "VERIFIED" },
+    });
+    expect(toVerified.statusCode).toBe(200);
+    const price2 = toVerified
+      .json()
+      .data.groups.find(
+        (g: { verificationGroup: string }) => g.verificationGroup === "PRICE",
+      );
+    expect(price2.verifiedAt).toBe("2026-12-18T09:30:00.000Z");
+
+    const historyBeforeNoop = await db
+      .select()
+      .from(propertyHistory)
+      .where(eq(propertyHistory.propertyId, propertyId));
+
+    // 4. No-op update does not create duplicate PropertyHistory record
+    const noopRes = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/properties/${propertyId}/verification/PRICE`,
+      headers: { cookie },
+      payload: { status: "VERIFIED", note: "Chờ chủ nhà xác nhận giá" },
+    });
+    expect(noopRes.statusCode).toBe(200);
+
+    const historyAfterNoop = await db
+      .select()
+      .from(propertyHistory)
+      .where(eq(propertyHistory.propertyId, propertyId));
+    expect(historyAfterNoop).toHaveLength(historyBeforeNoop.length);
   });
 
   it("enforces DB UNIQUE(property_id, verification_group) and rolls back atomically when history write fails", async () => {
