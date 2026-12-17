@@ -1,4 +1,10 @@
-import { integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import {
+  integer,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 
 export const userAccounts = sqliteTable("user_accounts", {
   id: text("id").primaryKey(),
@@ -134,8 +140,42 @@ export const mediaDeletionTasks = sqliteTable("media_deletion_tasks", {
   updatedAt: text("updated_at").notNull(),
 });
 
+export const propertyVerifications = sqliteTable(
+  "property_verifications",
+  {
+    id: text("id").primaryKey(),
+    propertyId: text("property_id")
+      .notNull()
+      .references(() => properties.id),
+    verificationGroup: text("verification_group").notNull(),
+    status: text("status").notNull().default("UNVERIFIED"),
+    note: text("note").notNull().default(""),
+    verifiedAt: text("verified_at"),
+  },
+  (table) => [
+    uniqueIndex("idx_property_verifications_unique_group").on(
+      table.propertyId,
+      table.verificationGroup,
+    ),
+  ],
+);
+
+export const propertyHistory = sqliteTable("property_history", {
+  id: text("id").primaryKey(),
+  propertyId: text("property_id")
+    .notNull()
+    .references(() => properties.id),
+  fieldName: text("field_name").notNull(),
+  oldValue: text("old_value"),
+  newValue: text("new_value"),
+  changeReason: text("change_reason"),
+  changedAt: text("changed_at").notNull(),
+});
+
 export type PropertyTypeConfigRow = typeof propertyTypeConfigs.$inferSelect;
 export type PropertyRow = typeof properties.$inferSelect;
 export type PropertyLocationRow = typeof propertyLocations.$inferSelect;
 export type PropertyFeatureRow = typeof propertyFeatures.$inferSelect;
 export type PropertyMediaRow = typeof propertyMedia.$inferSelect;
+export type PropertyVerificationRow = typeof propertyVerifications.$inferSelect;
+export type PropertyHistoryRow = typeof propertyHistory.$inferSelect;

@@ -1,3 +1,13 @@
+export class PropertyApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+  ) {
+    super(message);
+    this.name = "PropertyApiError";
+  }
+}
+
 async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     credentials: "include",
@@ -12,8 +22,9 @@ async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
     error?: { message?: string };
   };
   if (!response.ok || body.ok === false) {
-    throw new Error(
+    throw new PropertyApiError(
       body.error?.message ?? `Yêu cầu thất bại (${response.status}).`,
+      response.status,
     );
   }
   return body;
@@ -31,6 +42,51 @@ export type AvailabilityStatus =
 
 export type VerificationStatus =
   "UNVERIFIED" | "IN_PROGRESS" | "VERIFIED" | "NEEDS_REVERIFICATION";
+
+export const VERIFICATION_GROUPS = [
+  "ADDRESS_LOCATION",
+  "PRICE",
+  "AREA_FEATURES",
+  "LEGAL_STATUS",
+  "IMAGES_CONDITION",
+  "OWNER_SOURCE",
+] as const;
+
+export type VerificationGroup = (typeof VERIFICATION_GROUPS)[number];
+
+export const VERIFICATION_GROUP_LABELS: Record<VerificationGroup, string> = {
+  ADDRESS_LOCATION: "Địa chỉ / vị trí",
+  PRICE: "Giá bán / thuê",
+  AREA_FEATURES: "Diện tích / đặc điểm",
+  LEGAL_STATUS: "Pháp lý",
+  IMAGES_CONDITION: "Ảnh / hiện trạng",
+  OWNER_SOURCE: "Chủ sở hữu / nguồn",
+};
+
+export interface PropertyVerificationItem {
+  id: string;
+  propertyId: string;
+  verificationGroup: VerificationGroup;
+  status: VerificationStatus;
+  note: string;
+  verifiedAt: string | null;
+}
+
+export interface PropertyVerificationSummary {
+  totalGroups: number;
+  verifiedCount: number;
+  inProgressCount: number;
+  needsReverificationCount: number;
+  unverifiedCount: number;
+  pendingGroups: VerificationGroup[];
+}
+
+export interface PropertyVerificationDetail {
+  propertyId: string;
+  verificationStatus: VerificationStatus;
+  summary: PropertyVerificationSummary;
+  groups: PropertyVerificationItem[];
+}
 
 export const TRANSACTION_TYPE_LABELS: Record<TransactionType, string> = {
   SALE: "Bán",
@@ -258,4 +314,46 @@ export async function deletePropertyMedia(
     `/api/v1/properties/${propertyId}/media/${mediaId}`,
     { method: "DELETE" },
   );
+}
+
+export async function getPropertyVerification(
+  propertyId: string,
+): Promise<PropertyVerificationDetail> {
+  const res = await apiFetch<{ ok: boolean; data: PropertyVerificationDetail }>(
+    `/api/v1/properties/${propertyId}/verification`,
+  );
+  return res.data;
+}
+
+export async function updatePropertyVerificationGroup(
+  propertyId: string,
+  group: VerificationGroup,
+  payload: {
+    status?: VerificationStatus;
+    note?: string;
+    changeReason?: string;
+  },
+): Promise<PropertyVerificationDetail> {
+  const res = await apiFetch<{ ok: boolean; data: PropertyVerificationDetail }>(
+    `/api/v1/properties/${propertyId}/verification/${group}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+  );
+  return res.data;
+}
+
+export async function updateOverallPropertyVerification(
+  propertyId: string,
+  payload: { verificationStatus: VerificationStatus; changeReason?: string },
+): Promise<PropertyVerificationDetail> {
+  const res = await apiFetch<{ ok: boolean; data: PropertyVerificationDetail }>(
+    `/api/v1/properties/${propertyId}/verification`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+  );
+  return res.data;
 }

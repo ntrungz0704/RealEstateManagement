@@ -1,10 +1,20 @@
 import type { FastifyError, FastifyReply, FastifyRequest } from "fastify";
 import { ZodError } from "zod";
 import { AuthError } from "../../modules/auth/auth.service.js";
+import { MediaSecurityError } from "../../modules/property/mediaStorage.js";
+import { PropertyError } from "../../modules/property/property.service.js";
+import { VerificationError } from "../../modules/property/verification.service.js";
 import { SourceError } from "../../modules/source/source.service.js";
 
 export function registerErrorHandler(
-  error: FastifyError | ZodError | AuthError | SourceError,
+  error:
+    | FastifyError
+    | ZodError
+    | AuthError
+    | SourceError
+    | PropertyError
+    | MediaSecurityError
+    | VerificationError,
   _request: FastifyRequest,
   reply: FastifyReply,
 ): void {
@@ -19,7 +29,13 @@ export function registerErrorHandler(
     return;
   }
 
-  if (error instanceof AuthError || error instanceof SourceError) {
+  if (
+    error instanceof AuthError ||
+    error instanceof SourceError ||
+    error instanceof PropertyError ||
+    error instanceof MediaSecurityError ||
+    error instanceof VerificationError
+  ) {
     void reply.status(error.statusCode).send({
       error: {
         code: error.code,

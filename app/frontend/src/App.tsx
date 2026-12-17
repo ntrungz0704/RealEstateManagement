@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./layouts/AppShell";
 import {
@@ -16,6 +17,16 @@ import { PlaceholderPage } from "./modules/workspace/PlaceholderPage";
 import { vi } from "./shared/i18n/vi";
 
 export function AppRoutes() {
+  const [queryClient] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            retry: false,
+          },
+        },
+      }),
+  );
   const [loading, setLoading] = useState(true);
   const [isInitialized, setIsInitialized] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -95,89 +106,98 @@ export function AppRoutes() {
   }
 
   return (
-    <Routes>
-      <Route
-        element={
-          <AppShell
-            user={user}
-            onLogout={handleLogout}
-            onSessionExpired={handleSessionExpired}
-          />
-        }
-      >
+    <QueryClientProvider client={queryClient}>
+      <Routes>
         <Route
-          path="/"
           element={
-            <PlaceholderPage
-              title={vi.navItems.dashboard}
-              screenId="DASH-001"
-            />
-          }
-        />
-        <Route
-          path="/properties"
-          element={<PropertyListPage onSessionExpired={handleSessionExpired} />}
-        />
-        <Route
-          path="/properties/:id"
-          element={
-            <PropertyDetailPage onSessionExpired={handleSessionExpired} />
-          }
-        />
-        <Route
-          path="/shortlist"
-          element={
-            <PlaceholderPage
-              title={vi.navItems.shortlist}
-              screenId="SHRT-001"
-            />
-          }
-        />
-        <Route
-          path="/collection"
-          element={
-            <PlaceholderPage
-              title={vi.navItems.collection}
-              screenId="COLL-001"
-            />
-          }
-        />
-        <Route
-          path="/sources"
-          element={<SourceListPage onSessionExpired={handleSessionExpired} />}
-        />
-        <Route
-          path="/sources/:id"
-          element={<SourceDetailPage onSessionExpired={handleSessionExpired} />}
-        />
-        <Route
-          path="/customers"
-          element={
-            <PlaceholderPage title={vi.navItems.customers} screenId="CRM-001" />
-          }
-        />
-        <Route
-          path="/settings"
-          element={
-            <PlaceholderPage
-              title={vi.navItems.settings}
-              screenId="SET-001"
-              showAccountLink
-            />
-          }
-        />
-        <Route
-          path="/settings/account"
-          element={
-            <AccountSettingsPage
+            <AppShell
               user={user}
+              onLogout={handleLogout}
               onSessionExpired={handleSessionExpired}
             />
           }
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Route>
-    </Routes>
+        >
+          <Route
+            path="/"
+            element={
+              <PlaceholderPage
+                title={vi.navItems.dashboard}
+                screenId="DASH-001"
+              />
+            }
+          />
+          <Route
+            path="/properties"
+            element={
+              <PropertyListPage onSessionExpired={handleSessionExpired} />
+            }
+          />
+          <Route
+            path="/properties/:id"
+            element={
+              <PropertyDetailPage onSessionExpired={handleSessionExpired} />
+            }
+          />
+          <Route
+            path="/shortlist"
+            element={
+              <PlaceholderPage
+                title={vi.navItems.shortlist}
+                screenId="SHRT-001"
+              />
+            }
+          />
+          <Route
+            path="/collection"
+            element={
+              <PlaceholderPage
+                title={vi.navItems.collection}
+                screenId="COLL-001"
+              />
+            }
+          />
+          <Route
+            path="/sources"
+            element={<SourceListPage onSessionExpired={handleSessionExpired} />}
+          />
+          <Route
+            path="/sources/:id"
+            element={
+              <SourceDetailPage onSessionExpired={handleSessionExpired} />
+            }
+          />
+          <Route
+            path="/customers"
+            element={
+              <PlaceholderPage
+                title={vi.navItems.customers}
+                screenId="CRM-001"
+              />
+            }
+          />
+          <Route
+            path="/settings"
+            element={
+              <PlaceholderPage
+                title={vi.navItems.settings}
+                screenId="SET-001"
+                showAccountLink
+              />
+            }
+          />
+          <Route
+            path="/settings/account"
+            element={
+              <AccountSettingsPage
+                user={user}
+                onSessionExpired={handleSessionExpired}
+              />
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    </QueryClientProvider>
   );
 }
 

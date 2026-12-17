@@ -2,13 +2,16 @@ import crypto from "node:crypto";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import type * as schema from "../../core/db/schema.js";
+import { withDbTransaction } from "../../core/db/transaction.js";
 import {
   properties,
   propertyFeatures,
+  propertyHistory,
   propertyLocations,
   propertySequences,
   propertySources,
   propertyTypeConfigs,
+  propertyVerifications,
   type PropertyFeatureRow,
   type PropertyLocationRow,
   type PropertyRow,
@@ -18,6 +21,7 @@ import {
   getPropertyTypeDefinition,
   type CustomFieldDefinition,
 } from "./propertyTypeConfig.js";
+import { VERIFICATION_GROUPS } from "./verificationConstants.js";
 
 export const TRANSACTION_TYPES = ["SALE", "RENT"] as const;
 export type TransactionType = (typeof TRANSACTION_TYPES)[number];
@@ -232,34 +236,10 @@ function validateCustomFieldValue(
 }
 
 export class PropertyService {
-  private txQueue: Promise<void> = Promise.resolve();
-
   constructor(private readonly db: LibSQLDatabase<typeof schema>) {}
 
   private async withTransaction<T>(fn: () => Promise<T>): Promise<T> {
-    const prev = this.txQueue;
-    let release!: () => void;
-    this.txQueue = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await prev;
-    try {
-      await this.db.run(sql.raw("BEGIN IMMEDIATE"));
-      try {
-        const result = await fn();
-        await this.db.run(sql.raw("COMMIT"));
-        return result;
-      } catch (err) {
-        try {
-          await this.db.run(sql.raw("ROLLBACK"));
-        } catch {
-          // Ignore rollback error if transaction was already aborted
-        }
-        throw err;
-      }
-    } finally {
-      release();
-    }
+    return withDbTransaction(this.db, fn);
   }
 
   async listPropertyTypes() {
@@ -548,6 +528,17 @@ export class PropertyService {
         await this.db.insert(propertyFeatures).values(featRows);
       }
 
+      await this.db.insert(propertyVerifications).values(
+        VERIFICATION_GROUPS.map((group) => ({
+          id: crypto.randomUUID(),
+          propertyId: id,
+          verificationGroup: group,
+          status: "UNVERIFIED",
+          note: "",
+          verifiedAt: null,
+        })),
+      );
+
       return toPublicPropertyDto(newRow, locRow, featRows);
     });
   }
@@ -618,6 +609,18 @@ export class PropertyService {
         .update(properties)
         .set(updatedFields)
         .where(and(eq(properties.id, id), isNull(properties.deletedAt)));
+
+      if (updatedFields.verificationStatus !== txExisting.verificationStatus) {
+        await this.db.insert(propertyHistory).values({
+          id: crypto.randomUUID(),
+          propertyId: id,
+          fieldName: "VerificationStatus",
+          oldValue: txExisting.verificationStatus,
+          newValue: updatedFields.verificationStatus,
+          changeReason: null,
+          changedAt: nowIso,
+        });
+      }
 
       if (input.location !== undefined) {
         await this.db

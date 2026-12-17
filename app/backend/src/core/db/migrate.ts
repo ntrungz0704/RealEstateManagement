@@ -1,5 +1,7 @@
+import crypto from "node:crypto";
 import type { Client } from "@libsql/client";
 import { DEFAULT_PROPERTY_TYPES } from "../../modules/property/propertyTypeConfig.js";
+import { VERIFICATION_GROUPS } from "../../modules/property/verificationConstants.js";
 import { normalizeSourceName } from "../../modules/source/sourceNormalization.js";
 
 /**
@@ -313,5 +315,58 @@ export async function applyPropertyMigrations(client: Client): Promise<void> {
     await client.execute(
       `ALTER TABLE media_deletion_tasks ADD COLUMN relative_file_path TEXT NOT NULL DEFAULT ''`,
     );
+  }
+
+  // PBI-005: PropertyVerification & minimal PropertyHistory tables
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS property_verifications (
+      id TEXT PRIMARY KEY,
+      property_id TEXT NOT NULL REFERENCES properties(id),
+      verification_group TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'UNVERIFIED',
+      note TEXT NOT NULL DEFAULT '',
+      verified_at TEXT
+    )
+  `);
+
+  await client.execute(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_property_verifications_unique_group
+    ON property_verifications(property_id, verification_group)
+  `);
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_property_verifications_property_id
+    ON property_verifications(property_id)
+  `);
+
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS property_history (
+      id TEXT PRIMARY KEY,
+      property_id TEXT NOT NULL REFERENCES properties(id),
+      field_name TEXT NOT NULL,
+      old_value TEXT,
+      new_value TEXT,
+      change_reason TEXT,
+      changed_at TEXT NOT NULL
+    )
+  `);
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_property_history_property_id
+    ON property_history(property_id)
+  `);
+
+  // Idempotent backfill for existing properties lacking any of the 6 verification groups
+  const existingProps = await client.execute(`SELECT id FROM properties`);
+  for (const propRow of existingProps.rows) {
+    const propertyId = String(propRow.id);
+    for (const group of VERIFICATION_GROUPS) {
+      await client.execute({
+        sql: `
+          INSERT OR IGNORE INTO property_verifications (
+            id, property_id, verification_group, status, note, verified_at
+          ) VALUES (?, ?, ?, 'UNVERIFIED', '', NULL)
+        `,
+        args: [crypto.randomUUID(), propertyId, group],
+      });
+    }
   }
 }

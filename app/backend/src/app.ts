@@ -19,6 +19,8 @@ import { registerMediaRoutes } from "./modules/property/media.routes.js";
 import { MediaService } from "./modules/property/media.service.js";
 import { registerPropertyRoutes } from "./modules/property/property.routes.js";
 import { PropertyService } from "./modules/property/property.service.js";
+import { registerVerificationRoutes } from "./modules/property/verification.routes.js";
+import { VerificationService } from "./modules/property/verification.service.js";
 import { registerSourceRoutes } from "./modules/source/source.routes.js";
 import { SourceService } from "./modules/source/source.service.js";
 import {
@@ -86,6 +88,7 @@ export async function buildApp(
 
   const sourceService = new SourceService(dbConn.db);
   const propertyService = new PropertyService(dbConn.db);
+  const verificationService = new VerificationService(dbConn.db, options.clock);
   const mediaService = new MediaService(dbConn.db, {
     dataDir: env.DATA_DIR,
     maxImageMb: env.MAX_IMAGE_UPLOAD_MB,
@@ -105,6 +108,7 @@ export async function buildApp(
   registerSearchRoutes(app, authService);
   registerSourceRoutes(app, authService, sourceService);
   registerPropertyRoutes(app, authService, propertyService);
+  registerVerificationRoutes(app, authService, verificationService);
   registerMediaRoutes(app, authService, mediaService);
 
   app.addHook("onClose", async () => {
