@@ -3,6 +3,9 @@ import type { Client } from "@libsql/client";
 /**
  * Applies PBI-001 authentication tables and DB-level single-user invariant idempotently.
  * Safe to run on clean, existing Wave 0, and existing PBI-001 databases (containing 0 or 1 user).
+ *
+ * Migration Safety: If an older database already contains >1 row in user_accounts,
+ * this migration fails explicitly WITHOUT deleting or choosing any account automatically.
  */
 export async function applyAuthMigrations(client: Client): Promise<void> {
   await client.execute(`
@@ -17,6 +20,18 @@ export async function applyAuthMigrations(client: Client): Promise<void> {
       updated_at TEXT NOT NULL
     )
   `);
+
+  const countRes = await client.execute(
+    "SELECT COUNT(*) AS cnt FROM user_accounts",
+  );
+  const accountCount = Number(countRes.rows[0]?.cnt ?? 0);
+  if (accountCount > 1) {
+    throw new Error(
+      `Migration aborted: user_accounts contains ${accountCount} rows, violating the single-user invariant. ` +
+        `No data was deleted. Please back up the SQLite file, manually inspect user_accounts, ` +
+        `remove unintended duplicate rows so at most 1 account remains, and re-run startup.`,
+    );
+  }
 
   // R-01: Database-level single-user invariant (at most 1 row can exist in user_accounts)
   await client.execute(`

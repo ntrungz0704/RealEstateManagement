@@ -9,12 +9,16 @@ import {
 } from "./core/db/sqlite.js";
 import { registerErrorHandler } from "./core/errors/errorHandler.js";
 import { registerAuthRoutes } from "./modules/auth/auth.routes.js";
-import { AuthService } from "./modules/auth/auth.service.js";
+import {
+  AuthService,
+  type AuthCryptoDeps,
+} from "./modules/auth/auth.service.js";
 
 export interface BuildAppOptions {
   env?: AppEnv;
   logger?: boolean;
   clock?: () => Date;
+  authCryptoDeps?: Partial<AuthCryptoDeps>;
 }
 
 export interface BuiltApp {
@@ -55,6 +59,7 @@ export async function buildApp(
       loginLockoutMinutes: env.LOGIN_LOCKOUT_MINUTES,
     },
     options.clock,
+    options.authCryptoDeps,
   );
 
   registerAuthRoutes(app, authService);

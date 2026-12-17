@@ -150,7 +150,7 @@ describe("PBI-001 Authentication Hardening (R-01 through R-05)", () => {
     }
   });
 
-  it("R-03: verifies legacy N=16384 hashes and transparently rehashes to OWASP N=32768,r=8,p=2 on login", async () => {
+  it("R-03: verifies legacy N=16384 hashes and transparently rehashes to OWASP N=32768,r=8,p=3 on login", async () => {
     const legacyHash = await hashPassword("LegacyPass123!", {
       N: 16384,
       r: 8,
@@ -175,12 +175,12 @@ describe("PBI-001 Authentication Hardening (R-01 through R-05)", () => {
     });
     expect(loginRes.statusCode).toBe(200);
 
-    // Verify stored hash was upgraded to OWASP N=32768,r=8,p=2
+    // Verify stored hash was upgraded to OWASP N=32768,r=8,p=3
     const row = await built.dbConn.client.execute(
       "SELECT password_hash FROM user_accounts WHERE id = 'legacy-user-id'",
     );
     const upgradedHash = String(row.rows[0]?.password_hash ?? "");
-    expect(upgradedHash.startsWith("scrypt$32768$8$2$")).toBe(true);
+    expect(upgradedHash.startsWith("scrypt$32768$8$3$")).toBe(true);
     expect(needsRehash(upgradedHash)).toBe(false);
   });
 

@@ -51,13 +51,27 @@ function isUniqueConstraintError(err: unknown): boolean {
   );
 }
 
+export interface AuthCryptoDeps {
+  verifyPassword: (plaintext: string, storedHash: string) => Promise<boolean>;
+  getDummyPasswordHash: () => Promise<string>;
+}
+
 export class AuthService {
+  private readonly cryptoDeps: AuthCryptoDeps;
+
   constructor(
     private readonly db: LibSQLDatabase<typeof schema>,
     private readonly client: Client,
     private readonly config: AuthConfig,
     private readonly now: () => Date = () => new Date(),
-  ) {}
+    cryptoDeps?: Partial<AuthCryptoDeps>,
+  ) {
+    this.cryptoDeps = {
+      verifyPassword: cryptoDeps?.verifyPassword ?? verifyPassword,
+      getDummyPasswordHash:
+        cryptoDeps?.getDummyPasswordHash ?? getDummyPasswordHash,
+    };
+  }
 
   async isInitialized(): Promise<boolean> {
     const rows = await this.db
@@ -151,9 +165,10 @@ export class AuthService {
     const usernameMatches = account.username === username;
     const hashToCheck = usernameMatches
       ? account.passwordHash
-      : await getDummyPasswordHash();
+      : await this.cryptoDeps.getDummyPasswordHash();
     const passwordMatches =
-      (await verifyPassword(password, hashToCheck)) && usernameMatches;
+      (await this.cryptoDeps.verifyPassword(password, hashToCheck)) &&
+      usernameMatches;
 
     if (!passwordMatches) {
       // R-02: Atomic SQL increment & conditional lockout
@@ -281,7 +296,10 @@ export class AuthService {
       throw new AuthError("UNAUTHORIZED", 401, "Phiên đăng nhập không hợp lệ.");
     }
 
-    const valid = await verifyPassword(currentPassword, account.passwordHash);
+    const valid = await this.cryptoDeps.verifyPassword(
+      currentPassword,
+      account.passwordHash,
+    );
     if (!valid) {
       throw new AuthError(
         "INVALID_CREDENTIALS",
