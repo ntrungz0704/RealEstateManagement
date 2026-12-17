@@ -22,6 +22,8 @@
 | **OQ-10** | **Backup & Authentication** | `RESOLVED` | **Backup MVP:** Tự động hàng ngày, Backup thủ công ngay, chọn thư mục cục bộ, chính sách lưu giữ (retention) & tự động dọn bản cũ, Restore có kiểm tra toàn vẹn (không có Google Drive ở MVP). **Auth MVP:** 1 tài khoản username/password cục bộ, không Google login, không multi-user, băm mật khẩu an toàn (không plaintext). |
 | **OQ-MATCH-01** | **Chấm điểm Matching** | `RESOLVED` | **NO SCORING IN MVP.** Loại bỏ hoàn toàn điểm %, trọng số 35/30/20/15, ngưỡng 70/40. Dùng **lọc theo điều kiện (condition-based filtering)** dựa trên `CustomerRequirement` và giải thích điều kiện khớp minh bạch. |
 | **OQ-MATCH-02** | **Biên độ vượt ngân sách (Over-Budget Tolerance)** | `RESOLVED` | Áp dụng quy tắc lọc/biên độ (không phải chấm điểm): Trong ngân sách = **Normal Match**; Vượt tối đa `<= 10%` hoặc `> 10%` đến `<= 20%` = **Near Match**; Vượt `> 20%` = loại khỏi Near Match mặc định. Hiển thị rõ giá thực tế & chênh lệch ngân sách theo ngữ cảnh `SALE`/`RENT`. |
+| **OQ-PBI02-01** | **Client-side Routing (`PBI-002`)** | `RESOLVED` | **APPROVED — Option A:** Sử dụng `react-router-dom` cho định tuyến ứng dụng (hỗ trợ URL trực tiếp, Back/Forward, nested routes, route params). Không tự viết state/hash router, không thêm thư viện routing khác. |
+| **OQ-PBI02-02** | **Sidebar Items chưa có PBI (`PBI-002`)** | `RESOLVED` | **APPROVED — Option A:** Dùng **Placeholder Workspace pages**. Giữ đủ 7 mục Sidebar MVP, mỗi trang Placeholder có tiêu đề tiếng Việt, Breadcrumb và giải thích rõ module nghiệp vụ chưa triển khai; không bịa dữ liệu hay triển khai Dashboard/Property/CRM/Notification trong PBI-002. |
 
 ---
 
@@ -36,5 +38,6 @@
 
 | Phiên bản | Ngày | Nội dung thay đổi |
 |---|---|---|
+| v2.1 | 2026-12-17 | Ghi nhận quyết định `APPROVED — Option A` cho `OQ-PBI02-01` (`react-router-dom`) và `OQ-PBI02-02` (Placeholder Workspace pages); giữ nguyên `TQ-01` & `TQ-02` ở trạng thái mở. |
 | v2.0 | 2026-12-17 | Đánh dấu `RESOLVED` toàn bộ `OQ-01`–`OQ-10` và `OQ-MATCH-01/02` theo quyết định của Project Owner; ghi nhận 2 câu hỏi kỹ thuật còn mở (`TQ-01`, `TQ-02`). |
 | v1.0 | 2026-12-17 | Khởi tạo danh sách câu hỏi mở từ Product Discovery. |

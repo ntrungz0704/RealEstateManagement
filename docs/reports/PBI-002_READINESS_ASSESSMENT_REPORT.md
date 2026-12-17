@@ -89,34 +89,31 @@ Nguồn chính thức: [09_MVP_Planning/PRODUCT_BACKLOG.md](../../09_MVP_Plannin
 
 ---
 
-## 7. Open Questions cho Project Owner
+## 7. Quyết định đã được Project Owner phê duyệt (`APPROVED`)
 
-| ID | Vấn đề | Các phương án hợp lý | Ưu / Nhược điểm | Khuyến nghị kỹ thuật | Ảnh hưởng nếu chưa quyết định |
-|---|---|---|---|---|---|
-| **OQ-PBI02-01** | **Client-side Routing trên Frontend** | **A:** Cài `react-router-dom` (MIT).<br>**B:** Tự viết state/hash router nhẹ không thêm dependency. | **A:** Chuẩn công nghiệp, hỗ trợ Browser Back/Forward, URL bookmarking và `AC-007` giữ filter qua URL.<br>**B:** 0 dependency nhưng dễ lỗi khi xử lý nested routes & query params sau này. | **Phương án A** (`react-router-dom`). | Dev không biết có được phép thêm package `react-router-dom` hay không. |
-| **OQ-PBI02-02** | **Hành vi các mục Sidebar chưa có PBI** | **A:** Hiển thị trang Placeholder tiếng Việt rõ ràng (*"Chức năng đang ở lộ trình PBI tiếp theo"*).<br>**B:** Khóa/disable các mục chưa làm. | **A:** Kiểm thử được đầy đủ điều hướng, Breadcrumb và `AC-002` ngay.<br>**B:** Không test được điều hướng qua các route. | **Phương án A** (Placeholder workspace sạch). | Có thể gây hiểu nhầm giữa UX mong đợi và trạng thái hoàn thành từng PBI. |
+| ID | Chủ đề | Quyết định | Yêu cầu triển khai bắt buộc |
+|---|---|---|---|
+| **OQ-PBI02-01** | **Client-side Routing** | **APPROVED — Option A (`react-router-dom`)** | Dùng `react-router-dom` hỗ trợ URL trực tiếp, Back/Forward, nested routes & route params. Không tự viết state/hash router; không thêm thư viện routing khác. *(Chưa cài đặt trong task này).* |
+| **OQ-PBI02-02** | **Sidebar Items chưa có PBI** | **APPROVED — Option A (Placeholder Workspace)** | Giữ đủ 7 mục Sidebar MVP. Mỗi trang Placeholder có tiêu đề tiếng Việt, Breadcrumb và giải thích rõ module nghiệp vụ chưa triển khai. Không bịa dữ liệu, không triển khai Dashboard/Property/CRM/Notification trong `PBI-002`. |
 
 ---
 
-## 8. Implementation Plan (Chia nhỏ theo Dependency)
+## 8. Implementation Plan (Đã cập nhật theo React Router & Placeholder Workspace)
 1. **Task 2.1 — Backend Search Shell:** Thêm `GET /api/v1/search` (bảo vệ bởi `requireAuth`, Zod query validation) + API test. *Dependencies:* `PBI-001`.
-2. **Task 2.2 — Frontend i18n Keys & Router Setup:** Tạo `src/shared/i18n/vi.ts` (chuẩn bị key cho `OQ-04`) và cấu hình router cho 7 route chính + `/settings/account`. *Dependencies:* `OQ-PBI02-01`.
-3. **Task 2.3 — AppShell, Sidebar (7 mục MVP) & Topbar (Breadcrumb, Quick Actions, Notification trigger):** Dựng layout theo `DESIGN_TOKENS.md` & `NAVIGATION.md`, responsive Drawer trên `md`/`sm`. *Dependencies:* Task 2.2.
+2. **Task 2.2 — Frontend i18n Keys & `react-router-dom` Setup:** Cài `react-router-dom`, tạo `src/shared/i18n/vi.ts` (`OQ-04`) và cấu hình `BrowserRouter` / nested routes cho 7 mục MVP + `/settings/account` (`SET-003`). *Dependencies:* `OQ-PBI02-01` (APPROVED).
+3. **Task 2.3 — AppShell, Sidebar (7 mục MVP), Topbar & Placeholder Workspace Pages:** Dựng `AppShell`, `Sidebar`, `Topbar` (Breadcrumb, Quick Actions, Notification trigger) và các trang Placeholder tiếng Việt chuẩn cho các module chưa triển khai. *Dependencies:* Task 2.2, `OQ-PBI02-02` (APPROVED).
 4. **Task 2.4 — Global Search Modal (`Ctrl+K` / `Cmd+K`) & Kết nối `SET-003`:** Tích hợp phím tắt `Ctrl+K`/`Cmd+K`, gọi `/api/v1/search`, đưa màn hình đổi mật khẩu PBI-001 vào `/settings/account`, xử lý `401` session expired. *Dependencies:* Task 2.1, Task 2.3.
-5. **Task 2.5 — Testing & Regression:** Viết frontend tests cho `AC-002`, chạy toàn bộ regression suite. *Dependencies:* Task 2.4.
+5. **Task 2.5 — Testing & Regression:** Viết frontend tests cho `AC-002` (Sidebar 7 mục, `Ctrl+K`, Breadcrumb, Placeholder pages, Back/Forward), chạy toàn bộ regression suite. *Dependencies:* Task 2.4.
 
 ---
 
 ## 9. Final Readiness Decision
-- **Quyết định:** **`READY WITH LIMITATIONS`** — Có thể bắt đầu implementation `PBI-002` ngay sau khi Project Owner:
-  1. Xác nhận `OQ-PBI02-01` (cho phép cài `react-router-dom` hoặc dùng router nhẹ).
-  2. Xác nhận `OQ-PBI02-02` (dùng Placeholder workspace cho các route chưa có PBI).
-  3. Cấp **Implementation Authorization** cho `PBI-002`.
+- **Quyết định:** **`READY`** — Đã đủ toàn bộ quyết định và đặc tả để bắt đầu `PBI-002`.
+- **Xác nhận quan trọng:** **Implementation vẫn CHƯA được cấp quyền.** Chờ ChatGPT review độc lập và **Implementation Authorization** chính thức từ Project Owner.
 
 ---
 
 ## 10. Git Evidence
-- **Base Branch & SHA:** `fix/pbi-001-r04-lockout-ordering-remediation` (`1eedfb22de74420bedffaee7cb271c96c3ff5289`)
-- **Review Branch:** `review/pbi-002-readiness`
-- **Changed Files:** Chỉ thêm `docs/reports/PBI-002_READINESS_ASSESSMENT_REPORT.md` (**0** thay đổi source code, **0** thay đổi schema/dependencies).
-- **Commit SHA, URLs & Push Result:** Ghi nhận trực tiếp từ kết quả `git commit` và `git push` trong thông báo bàn giao cuối cùng.
+- **Base Branch & SHA:** `review/pbi-002-readiness` (`88de176d618f6102aa9baf9689d0c5ec2bdfbd84`)
+- **Review Branch:** `review/pbi-002-approved-decisions`
+- **Changed Files:** Chỉ sửa tài liệu (`01_Product_Discovery/OPEN_QUESTIONS.md` và `docs/reports/PBI-002_READINESS_ASSESSMENT_REPORT.md`); **0** thay đổi source code, **0** thay đổi `package.json`/schema.
