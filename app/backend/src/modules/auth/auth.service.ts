@@ -160,16 +160,24 @@ export class AuthService {
     }
 
     // R-04: Single-user app — always verify against the single stored account.passwordHash
-    // and discard the result if username does not match. Eliminates cold-start dummy hash
-    // generation (R-04-A) and legacy vs current work-factor discrepancy (R-04-B).
+    // and discard the result if username does not match.
     const usernameMatches = account.username === username;
     const verified = await this.cryptoDeps.verifyPassword(
       password,
       account.passwordHash,
     );
-    const passwordMatches = verified && usernameMatches;
 
-    if (!passwordMatches) {
+    // Unknown username: never mutate account state (failed_login_attempts, locked_until, updated_at)
+    // and never create a session, even if the password happened to match.
+    if (!usernameMatches) {
+      throw new AuthError(
+        "INVALID_CREDENTIALS",
+        401,
+        "Tên đăng nhập hoặc mật khẩu không chính xác.",
+      );
+    }
+
+    if (!verified) {
       // R-02: Atomic SQL increment & conditional lockout
       const lockoutTargetIso = new Date(
         currentTime.getTime() + this.config.loginLockoutMinutes * 60 * 1000,

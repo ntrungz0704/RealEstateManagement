@@ -418,4 +418,174 @@ describe("PBI-001 Final Security Remediation (R1, R2, R3 & Migration Safety)", (
       }
     });
   });
+
+  describe("R-04 Account-State Isolation (Unknown Username)", () => {
+    it("Test A & B: unknown username with wrong or correct password verifies storedHash, creates no session, and never mutates account state", async () => {
+      const verifySpy = vi.fn(verifyPassword);
+      built = await makeApp({ authCryptoDeps: { verifyPassword: verifySpy } });
+
+      await built.app.inject({
+        method: "POST",
+        url: "/api/v1/auth/setup",
+        payload: { username: "realowner", password: "ValidPassword123!" },
+      });
+
+      const beforeRow = await built.dbConn.client.execute(
+        "SELECT password_hash, failed_login_attempts, locked_until, updated_at FROM user_accounts WHERE username = 'realowner'",
+      );
+      const snapshot = {
+        passwordHash: String(beforeRow.rows[0]?.password_hash ?? ""),
+        failedLoginAttempts: Number(
+          beforeRow.rows[0]?.failed_login_attempts ?? -1,
+        ),
+        lockedUntil: beforeRow.rows[0]?.locked_until ?? null,
+        updatedAt: String(beforeRow.rows[0]?.updated_at ?? ""),
+      };
+
+      // Advance clock so any DB write would change updated_at
+      currentTime = new Date(currentTime.getTime() + 60 * 1000);
+      verifySpy.mockClear();
+
+      // Test A: Unknown username + incorrect password
+      const resWrongPw = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        payload: { username: "unknown-a", password: "WrongPassword!" },
+      });
+      expect(resWrongPw.statusCode).toBe(401);
+      expect(resWrongPw.headers["set-cookie"]).toBeUndefined();
+      expect(verifySpy).toHaveBeenCalledTimes(1);
+      expect(verifySpy).toHaveBeenCalledWith(
+        "WrongPassword!",
+        snapshot.passwordHash,
+      );
+
+      // Test B: Unknown username + actual account password
+      verifySpy.mockClear();
+      const resCorrectPw = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        payload: { username: "unknown-b", password: "ValidPassword123!" },
+      });
+      expect(resCorrectPw.statusCode).toBe(401);
+      expect(resCorrectPw.headers["set-cookie"]).toBeUndefined();
+      expect(verifySpy).toHaveBeenCalledTimes(1);
+      expect(verifySpy).toHaveBeenCalledWith(
+        "ValidPassword123!",
+        snapshot.passwordHash,
+      );
+
+      // Confirm all account-state fields remain completely unchanged
+      const afterRow = await built.dbConn.client.execute(
+        "SELECT failed_login_attempts, locked_until, updated_at FROM user_accounts WHERE username = 'realowner'",
+      );
+      expect(Number(afterRow.rows[0]?.failed_login_attempts)).toBe(
+        snapshot.failedLoginAttempts,
+      );
+      expect(afterRow.rows[0]?.locked_until ?? null).toBe(snapshot.lockedUntil);
+      expect(String(afterRow.rows[0]?.updated_at)).toBe(snapshot.updatedAt);
+
+      // Confirm only the 1 setup session exists
+      const sessionCount = await built.dbConn.client.execute(
+        "SELECT COUNT(*) AS cnt FROM auth_sessions",
+      );
+      expect(Number(sessionCount.rows[0]?.cnt)).toBe(1);
+    });
+
+    it("Test C & D: known username increments counter/locks, and unknown username does not alter an already locked account", async () => {
+      built = await makeApp();
+      await built.app.inject({
+        method: "POST",
+        url: "/api/v1/auth/setup",
+        payload: { username: "realowner", password: "ValidPassword123!" },
+      });
+
+      // 5 known-username failures -> triggers 15m lockout
+      for (let i = 0; i < 4; i++) {
+        const r = await built.app.inject({
+          method: "POST",
+          url: "/api/v1/auth/login",
+          payload: { username: "realowner", password: "Wrong!" },
+        });
+        expect(r.statusCode).toBe(401);
+      }
+      const lockRes = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        payload: { username: "realowner", password: "Wrong!" },
+      });
+      expect(lockRes.statusCode).toBe(429);
+
+      const lockedRow = await built.dbConn.client.execute(
+        "SELECT failed_login_attempts, locked_until, updated_at FROM user_accounts WHERE username = 'realowner'",
+      );
+      const lockedSnapshot = {
+        attempts: Number(lockedRow.rows[0]?.failed_login_attempts),
+        lockedUntil: String(lockedRow.rows[0]?.locked_until),
+        updatedAt: String(lockedRow.rows[0]?.updated_at),
+      };
+      expect(lockedSnapshot.attempts).toBe(5);
+
+      // Advance 5 minutes while locked and send unknown-username request
+      currentTime = new Date(currentTime.getTime() + 5 * 60 * 1000);
+      const unknownWhileLocked = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        payload: { username: "attacker", password: "Wrong!" },
+      });
+      expect(unknownWhileLocked.statusCode).toBe(429);
+
+      // Lockout state must not be extended or modified
+      const afterLockedRow = await built.dbConn.client.execute(
+        "SELECT failed_login_attempts, locked_until, updated_at FROM user_accounts WHERE username = 'realowner'",
+      );
+      expect(Number(afterLockedRow.rows[0]?.failed_login_attempts)).toBe(
+        lockedSnapshot.attempts,
+      );
+      expect(String(afterLockedRow.rows[0]?.locked_until)).toBe(
+        lockedSnapshot.lockedUntil,
+      );
+      expect(String(afterLockedRow.rows[0]?.updated_at)).toBe(
+        lockedSnapshot.updatedAt,
+      );
+    });
+
+    it("Test E: concurrent unknown-username requests never mutate account state", async () => {
+      built = await makeApp();
+      await built.app.inject({
+        method: "POST",
+        url: "/api/v1/auth/setup",
+        payload: { username: "realowner", password: "ValidPassword123!" },
+      });
+
+      const beforeRow = await built.dbConn.client.execute(
+        "SELECT failed_login_attempts, locked_until, updated_at FROM user_accounts WHERE username = 'realowner'",
+      );
+
+      currentTime = new Date(currentTime.getTime() + 30 * 1000);
+      const burst = await Promise.all(
+        ["u1", "u2", "u3", "u4", "u5", "u6"].map((u) =>
+          built!.app.inject({
+            method: "POST",
+            url: "/api/v1/auth/login",
+            payload: { username: u, password: "ValidPassword123!" },
+          }),
+        ),
+      );
+      expect(burst.every((r) => r.statusCode === 401)).toBe(true);
+
+      const afterRow = await built.dbConn.client.execute(
+        "SELECT failed_login_attempts, locked_until, updated_at FROM user_accounts WHERE username = 'realowner'",
+      );
+      expect(Number(afterRow.rows[0]?.failed_login_attempts)).toBe(
+        Number(beforeRow.rows[0]?.failed_login_attempts),
+      );
+      expect(afterRow.rows[0]?.locked_until ?? null).toBe(
+        beforeRow.rows[0]?.locked_until ?? null,
+      );
+      expect(String(afterRow.rows[0]?.updated_at)).toBe(
+        String(beforeRow.rows[0]?.updated_at),
+      );
+    });
+  });
 });
