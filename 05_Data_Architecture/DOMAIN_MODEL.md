@@ -1,8 +1,8 @@
 # DOMAIN MODEL — Mô hình miền dữ liệu, Toàn vẹn & Vòng đời dữ liệu
 
-> **Phiên bản:** v2.0  
+> **Phiên bản:** v2.1  
 > **Ngày cập nhật:** 2026-12-17  
-> **Trạng thái:** Confirmed (Đồng bộ với `OQ-01`–`OQ-10`, `OQ-MATCH-01/02` và Approved Tech Stack SQLite + Drizzle ORM)
+> **Trạng thái:** Confirmed (Đồng bộ 3 chiều với [ERD.md](./ERD.md) v2.0 và [DATA_DICTIONARY.md](./DATA_DICTIONARY.md) v2.0)
 
 ---
 
@@ -18,18 +18,21 @@
 | **PropertyFeature** | `MVP` | Lưu các thuộc tính mở rộng / **Custom Fields** (cặp key–value có định nghĩa kiểu dữ liệu) giúp linh hoạt mở rộng trường thông tin mà không cần sửa schema lõi. Quan hệ `1:N` với `Property`. |
 | **PropertyMedia** | `MVP` (`OQ-02`) | Lưu metadata & đường dẫn tham chiếu cho **nhiều ảnh BĐS và tài liệu PDF/cơ bản có phân loại** (category: ảnh đại diện, nội thất, pháp lý, tài liệu khác). File nhị phân thực tế lưu trong thư mục cục bộ tách biệt, **không** lưu binary trong SQLite. |
 | **PropertyVerification** | `MVP` (`OQ-09`) | Lưu kết quả **xác minh theo 6 nhóm thông tin** (*Địa chỉ/vị trí, Giá bán/thuê, Diện tích/đặc điểm, Pháp lý, Ảnh/hiện trạng, Chủ/nguồn*), trạng thái từng nhóm, ghi chú và thời điểm xác minh. Quan hệ `1:N` với `Property`. |
-| **PropertyHistory** | `MVP` | Lưu vết **lịch sử thay đổi quan trọng** của BĐS (giá, Availability, Verification, sự kiện gộp trùng & **Undo Merge**). Dữ liệu chỉ ghi thêm (append-only). |
-| **PropertyStatus** | `MVP` (`OQ-09`) | Hai Enum độc lập: **AvailabilityStatus** (`Mới thu thập`, `Đang bán`, `Đang cho thuê`, `Tạm ngưng`, `Đã giao dịch`, `Không khả dụng`) và **VerificationStatus** (`Chưa xác minh`, `Đang xác minh`, `Đã xác minh`, `Cần xác minh lại`). |
+| **PropertyHistory** | `MVP` | Lưu vết **lịch sử thay đổi quan trọng** của BĐS (giá, `AvailabilityStatus`, `VerificationStatus`, sự kiện gộp trùng & **Undo Merge**). Dữ liệu chỉ ghi thêm (append-only). |
+
+> **Hai Enum trạng thái độc lập của `Property` (không phải bảng/thực thể CSDL độc lập — `OQ-09`):**
+> - **`AvailabilityStatus` (6 giá trị):** `NEWLY_COLLECTED` (*Mới thu thập*), `FOR_SALE` (*Đang bán*), `FOR_RENT` (*Đang cho thuê*), `ON_HOLD` (*Tạm ngưng*), `TRANSACTED` (*Đã giao dịch*), `UNAVAILABLE` (*Không khả dụng*).
+> - **`VerificationStatus` (4 giá trị):** `UNVERIFIED` (*Chưa xác minh*), `IN_PROGRESS` (*Đang xác minh*), `VERIFIED` (*Đã xác minh*), `NEEDS_REVERIFICATION` (*Cần xác minh lại*).
 
 ### 2. Source Domain (Miền Nguồn hàng & Thu thập)
 
 | Thực thể | Phạm vi | Trách nhiệm chính |
 |---|---|---|
 | **PropertySource** | `MVP` | Đại diện cho **Source Profile** (cá nhân, môi giới, website công khai, file Excel/CSV, Public API). Lưu thông tin nguồn, mức độ tin cậy (`TrustScore` / `TrustLevel`), trạng thái hoạt động. |
-| **SourceRecord** | `MVP` | Đại diện cho **một bản ghi dữ liệu gốc** thu thập từ một nguồn cụ thể (1 dòng Excel, 1 URL crawl, hoặc 1 lần nhập tay). **Phân biệt rõ với `Property`:** lưu riêng `RawData` (dữ liệu gốc chưa sửa) và `NormalizedData` (dữ liệu đã chuẩn hóa), trạng thái duyệt trùng (`PENDING_REVIEW`, `MERGED`, `CREATED_NEW`, `REJECTED`). Một `Property` có thể liên kết `1:N` với nhiều `SourceRecord`. |
-| **CrawlJob** | `MVP` | Đại diện cho một phiên chạy thu thập dữ liệu (Import Excel/CSV, Crawl URL thủ công, Crawl theo bộ lọc, hoặc Quét định kỳ). Lưu thời gian bắt đầu/kết thúc, trạng thái, tổng số bản ghi xử lý/thành công/lỗi. |
+| **SourceRecord** | `MVP` | Đại diện cho **một bản ghi dữ liệu gốc** thu thập từ một nguồn cụ thể (1 dòng Excel, 1 URL crawl, hoặc 1 lần nhập tay). **Phân biệt rõ với `Property`:** lưu riêng `RawPayload` (dữ liệu gốc chưa sửa) và `NormalizedPayload` (dữ liệu đã chuẩn hóa), `DuplicateConfidence` (`HIGH`, `MEDIUM`, `LOW` — `TQ-01` còn mở, không bịa công thức) và `DuplicateStatus` (`NEW`, `PENDING_REVIEW`, `AUTO_MERGED`, `MANUAL_MERGED`, `UNMERGED`, `REJECTED`). Một `Property` có thể liên kết `1:N` với nhiều `SourceRecord`. |
+| **CrawlJob** | `MVP` | Đại diện cho một phiên chạy thu thập dữ liệu (`EXCEL_IMPORT`, `URL_CRAWL`, `LISTING_CRAWL`, `PERIODIC_CHECK`) với trạng thái hàng đợi (`QUEUED`, `RUNNING`, `PAUSED`, `CANCELLED`, `SUCCESS`, `PARTIAL`, `FAILED`), tổng số bản ghi xử lý/thành công/lỗi. |
 | **CrawlResult** | `MVP` | Chi tiết kết quả từng mục trong `CrawlJob` (URL/dòng số mấy, trạng thái thành công/lỗi, mã lỗi/lý do, liên kết tới `SourceRecord` tạo ra). |
-| **SourceChangeLog** | `MVP` | Ghi nhận biến động phát hiện bởi crawler định kỳ trên một `SourceRecord` (ví dụ: đổi giá trên web gốc, URL trả về 404). Chỉ dùng để sinh **cảnh báo (`Notification`)**, không tự động đổi `PropertyStatus`. |
+| **SourceChangeLog** | `MVP` | Ghi nhận biến động phát hiện bởi crawler định kỳ trên một `SourceRecord` (ví dụ: đổi giá trên web gốc, URL trả về 404). Chỉ dùng để sinh **cảnh báo (`Notification`)**, không tự động đổi `AvailabilityStatus` hay ghi đè dữ liệu đã xác minh. |
 
 ### 3. Customer Domain (Miền Khách hàng & CRM)
 
@@ -57,10 +60,10 @@
 |---|---|---|
 | **UserAccount** | `MVP` | Tài khoản quản lý duy nhất (Single-user): tên đăng nhập, mật khẩu đã băm (`PasswordHash`), lần đăng nhập cuối. |
 | **Notification** | `MVP` | Thông báo tập trung trong Notification Center (cảnh báo thay đổi từ `SourceChangeLog`, bản ghi nghi ngờ trùng từ `SourceRecord`, nhắc việc đến hạn từ `Reminder`). |
-| **Reminder** | `MVP` | Nhắc việc theo thời hạn (tiêu đề, hạn xử lý `DueAt`, trạng thái hoàn thành, tham chiếu tùy chọn tới `Customer` hoặc `Property`). |
+| **Reminder** | `MVP` (`OQ-01`) | Nhắc việc theo thời hạn (tiêu đề, hạn xử lý `DueAt`, trạng thái hoàn thành, tham chiếu tùy chọn tới `Task`, `Customer` hoặc `Property`). |
 | **SystemSetting** | `MVP` | Cấu hình cục bộ của hệ thống (ngôn ngữ mặc định, lịch backup tự động, thư mục backup, định nghĩa Custom Fields). |
-| **BackupRecord** | `MVP` | Lưu lịch sử các bản sao lưu tự động và thủ công (thời điểm, loại backup, đường dẫn file, dung lượng, trạng thái, checksum kiểm tra toàn vẹn). |
-| **Attachment** | `Future (Chờ xác nhận OQ-02)` | Tệp đính kèm chung (hồ sơ pháp lý, PDF, ảnh) có thể gắn vào BĐS hoặc Khách hàng. |
+| **BackupRecord** | `MVP` | Lưu lịch sử các bản sao lưu tự động và thủ công (thời điểm, loại backup, đường dẫn thư mục & manifest, dung lượng, trạng thái, SHA-256 checksum kiểm tra toàn vẹn). |
+| **Attachment** | `Future` | Hệ thống tệp đính kèm dùng chung cho nhiều thực thể ngoài `PropertyMedia` (ví dụ: đính kèm cho Khách hàng, Giao dịch ở giai đoạn mở rộng). *(Lưu ý: Ảnh & tài liệu PDF/cơ bản của BĐS thuộc MVP thông qua `PropertyMedia` theo `OQ-02` đã `RESOLVED`)*. |
 
 ### 6. Future Scope Entities (Không triển khai trong MVP) `[Confirmed — Future]`
 - **Marketing Domain `[Future]`:** `MarketingPost`, `MarketingTemplate`, `MarketingMetricLog`, `MediaAsset`.
@@ -72,21 +75,30 @@
 ## D. DATA INTEGRITY RULES (Quy tắc toàn vẹn dữ liệu)
 
 ### 1. Khóa chính (Primary Keys)
-- Tất cả thực thể sử dụng khóa chính định danh duy nhất `Id` (kiểu `UUID` hoặc định danh độc lập không phụ thuộc thứ tự để thuận tiện cho Backup/Restore và đồng bộ cục bộ).
+- Hầu hết thực thể sử dụng khóa chính định danh duy nhất `Id` (kiểu `UUID`). Ngoại lệ có chủ đích là 2 bảng cấu hình/danh mục dùng khóa tự nhiên kiểu `String`: `PropertyTypeConfig.Code` và `SystemSetting.Key`.
 
 ### 2. Khóa ngoại & Quan hệ tham chiếu (Foreign Keys)
-- `PropertyLocation.PropertyId` → `Property.Id` (`1:1`).
-- `PropertyFeature.PropertyId` → `Property.Id` (`N:1`).
-- `PropertyVerification.PropertyId` → `Property.Id` (`N:1`).
-- `PropertyHistory.PropertyId` → `Property.Id` (`N:1`).
-- `SourceRecord.SourceId` → `PropertySource.Id` (`N:1`).
-- `SourceRecord.PropertyId` → `Property.Id` (`N:1`, nullable khi đang chờ duyệt trùng hoặc bị từ chối).
-- `CrawlResult.CrawlJobId` → `CrawlJob.Id` (`N:1`).
-- `SourceChangeLog.SourceRecordId` → `SourceRecord.Id` (`N:1`).
-- `CustomerRequirement.CustomerId` → `Customer.Id` (`N:1`).
-- `CustomerInteraction.CustomerId` → `Customer.Id` (`N:1`).
-- `PropertyRecommendation.CustomerId` → `Customer.Id`, `PropertyRecommendation.PropertyId` → `Property.Id`.
-- `ShortlistItem.ShortlistId` → `Shortlist.Id`, `ShortlistItem.PropertyId` → `Property.Id`.
+- `Property.PropertyTypeCode` → `PropertyTypeConfig.Code` (`N:1`, required).
+- `PropertyLocation.PropertyId` → `Property.Id` (`1:1`, required, unique).
+- `PropertyFeature.PropertyId` → `Property.Id` (`N:1`, required).
+- `PropertyMedia.PropertyId` → `Property.Id` (`N:1`, required).
+- `PropertyVerification.PropertyId` → `Property.Id` (`N:1`, required).
+- `PropertyHistory.PropertyId` → `Property.Id` (`N:1`, required).
+- `SourceRecord.SourceId` → `PropertySource.Id` (`N:1`, required).
+- `SourceRecord.PropertyId` → `Property.Id` (`N:1`, nullable khi đang `PENDING_REVIEW` hoặc `REJECTED`).
+- `CrawlJob.SourceId` → `PropertySource.Id` (`N:1`, required).
+- `CrawlResult.CrawlJobId` → `CrawlJob.Id` (`N:1`, required); `CrawlResult.SourceRecordId` → `SourceRecord.Id` (`0..1:0..1`, nullable).
+- `SourceChangeLog.SourceRecordId` → `SourceRecord.Id` (`N:1`, required).
+- `CustomerRequirement.CustomerId` → `Customer.Id` (`N:1`, required).
+- `CustomerInteraction.CustomerId` → `Customer.Id` (`N:1`, required).
+- `CustomerProperty.CustomerId` → `Customer.Id` (`N:1`, required); `CustomerProperty.PropertyId` → `Property.Id` (`N:1`, required).
+- `PropertyRecommendation.CustomerId` → `Customer.Id` (`N:1`, required); `PropertyRecommendation.PropertyId` → `Property.Id` (`N:1`, required).
+- `ViewingAppointment.CustomerId` → `Customer.Id` (`N:1`, required); `ViewingAppointment.PropertyId` → `Property.Id` (`N:1`, required).
+- `Task.CustomerId` → `Customer.Id` (`N:1`, nullable); `Task.PropertyId` → `Property.Id` (`N:1`, nullable).
+- `Reminder.TaskId` → `Task.Id` (`N:1`, nullable); `Reminder.CustomerId` → `Customer.Id` (`N:1`, nullable); `Reminder.PropertyId` → `Property.Id` (`N:1`, nullable).
+- `Shortlist.CustomerId` → `Customer.Id` (`N:1`, nullable).
+- `ShortlistItem.ShortlistId` → `Shortlist.Id` (`N:1`, required); `ShortlistItem.PropertyId` → `Property.Id` (`N:1`, required).
+- `Favorite.PropertyId` → `Property.Id` (`0..1:1`, required, unique).
 
 ### 3. Ràng buộc duy nhất (Unique Constraints)
 - `PropertyLocation.PropertyId`: Unique (`1:1`).
@@ -108,10 +120,11 @@
 
 ## E. DATA LIFECYCLE (Vòng đời dữ liệu)
 
-1. **Vòng đời `SourceRecord`:**
-   `COLLECTED` (Thu thập thô) → `NORMALIZED` (Chuẩn hóa) → `PENDING_REVIEW` (Nghi ngờ trùng) / `AUTO_MERGED` (Gộp tự động) / `LINKED_NEW` (Tạo BĐS mới) / `REJECTED` (Bỏ qua).
-2. **Vòng đời `Property`:**
-   `CREATED` (Từ nhập tay hoặc `SourceRecord`) → `VERIFIED` (Xác minh từng nhóm & tổng thể) → `ACTIVE / AVAILABLE` (Sẵn sàng tìm kiếm & Matching) → `UPDATED` (Ghi `PropertyHistory` khi đổi giá/trạng thái) → `UNAVAILABLE / SOLD_RENTED` (Ngưng Matching mới, giữ lịch sử) → `ARCHIVED / SOFT_DELETED`.
+1. **Vòng đời `SourceRecord` (`DuplicateStatus`):**
+   Thu thập (`RawPayload`) → Chuẩn hóa (`NormalizedPayload`) → Đánh giá `DuplicateConfidence` (`HIGH`/`MEDIUM`/`LOW`) → `NEW` (tạo BĐS mới) / `PENDING_REVIEW` (chờ duyệt) / `AUTO_MERGED` / `MANUAL_MERGED` / `UNMERGED` (sau Undo Merge) / `REJECTED`.
+2. **Vòng đời `Property` (2 chiều độc lập):**
+   - *`AvailabilityStatus`:* `NEWLY_COLLECTED` → `FOR_SALE` / `FOR_RENT` ↔ `ON_HOLD` → `TRANSACTED` / `UNAVAILABLE` → Soft Delete (`DeletedAt`).
+   - *`VerificationStatus`:* `UNVERIFIED` → `IN_PROGRESS` → `VERIFIED` ↔ `NEEDS_REVERIFICATION`.
 3. **Vòng đời `Customer`:**
    `New` → `Contacted` → `Qualified` → `Property Suggested` → `Viewing Scheduled` → `Negotiation` → `Won` / `Lost` → `ARCHIVED / SOFT_DELETED`.
 4. **Vòng đời `BackupRecord`:**
@@ -123,4 +136,5 @@
 
 | Phiên bản | Ngày | Nội dung thay đổi |
 |---|---|---|
+| v2.1 | 2026-12-17 | Xóa `PropertyStatus` khỏi bảng thực thể (chuyển thành 2 Enum độc lập của `Property`); chuẩn hóa `RawPayload`/`NormalizedPayload`/`DuplicateConfidence`/`DuplicateStatus`; bổ sung đầy đủ khóa ngoại (`PropertyTypeConfig`, `PropertyMedia`, `ViewingAppointment`, `Task`, `Reminder`); làm rõ `Attachment` là Future Scope sau khi `OQ-02` đã `RESOLVED`. |
 | v1.0 | 2026-12-17 | Thiết kế Domain Model đầy đủ cho 5 miền dữ liệu MVP, quy tắc toàn vẹn và vòng đời dữ liệu. |

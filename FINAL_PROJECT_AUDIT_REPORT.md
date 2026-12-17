@@ -1,9 +1,9 @@
 # FINAL PROJECT AUDIT & HANDOVER REPORT
 ## Real Estate CRM & Property Source Management
 
-> **Phiên bản:** v2.1 (Post-Review Remediation)  
+> **Phiên bản:** v2.2 (Final Data Architecture 3-Way Consistency Remediation)  
 > **Ngày cập nhật:** 2026-12-17  
-> **Trạng thái:** Documentation Finalized & Remediated — Pending Project Owner Sign-off (Chưa viết mã nguồn ứng dụng)
+> **Trạng thái:** Documentation Finalized & 3-Way Data Sync Verified — Pending Project Owner Sign-off (Chưa viết mã nguồn ứng dụng)
 
 ---
 
@@ -77,7 +77,17 @@
 | 12. Approved Tech Stack consistency | **PASS** | `TECH_STACK.md`, `SYSTEM_ARCHITECTURE.md`, `README.md` thống nhất 100% (bao gồm Drizzle ORM). |
 | 13. Backlog & AC vs Final MVP Scope | **PASS** | `PRODUCT_BACKLOG.md` v2.0 & `ACCEPTANCE_CRITERIA.md` v2.1 (`AC-010` đủ 3 mức, `AC-015` NO SCORING, `AC-019` full bundle) khớp hoàn toàn với MVP Scope v2.0. |
 | 14. Internal Markdown Links | **PASS** | `0` link `file:///` còn lại; `0` link tương đối `.md` bị gãy trên toàn bộ 38 file. |
-| 15. Data Architecture 3-way Sync | **PASS** | `DOMAIN_MODEL.md`, `ERD.md`, `DATA_DICTIONARY.md` (v2.0) đồng bộ 100% tên thực thể, khóa ngoại và enum. |
+| 15. Data Architecture 3-way Sync | **PASS** | `DOMAIN_MODEL.md` (v2.1), `ERD.md` (v2.0), `DATA_DICTIONARY.md` (v2.0) đã được kiểm tra chéo 24/24 thực thể MVP (xem Ma trận đối chiếu 3 chiều bên dưới). |
+
+### Ma trận đối chiếu 3 chiều Data Architecture (`DOMAIN_MODEL.md` v2.1 ↔ `ERD.md` v2.0 ↔ `DATA_DICTIONARY.md` v2.0)
+
+| Nhóm / Tiêu chí kiểm tra | Kết quả | Bằng chứng kiểm tra thực tế |
+|---|---|---|
+| **Property Status Model** | **PASS** | `PropertyStatus` đã bị loại khỏi bảng thực thể CSDL; `AvailabilityStatus` (6 giá trị) & `VerificationStatus` (4 giá trị) là 2 enum độc lập của `Property` trên cả 3 tài liệu. |
+| **Relationship Completeness** | **PASS** | Đủ 21 khóa ngoại/quan hệ (`PropertyTypeConfig → Property`, `PropertyMedia → Property`, `ViewingAppointment → Customer/Property`, `Task → Customer/Property`, `Reminder → Task/Customer/Property`, v.v.) khớp cardinality & nullability trên cả 3 tài liệu. |
+| **SourceRecord Naming & Lifecycle** | **PASS** | Thống nhất 100% `RawPayload`, `NormalizedPayload`, `DuplicateConfidence` (`HIGH`/`MEDIUM`/`LOW`, giữ `TQ-01` mở), `DuplicateStatus` (`NEW`, `PENDING_REVIEW`, `AUTO_MERGED`, `MANUAL_MERGED`, `UNMERGED`, `REJECTED`). |
+| **Attachment vs PropertyMedia Scope** | **PASS** | `PropertyMedia` thuộc MVP (`OQ-02` `RESOLVED`); `Attachment` được phân tách rõ là Future Scope cho tệp đính kèm dùng chung ngoài `PropertyMedia` (đã xóa chữ *"Chờ xác nhận OQ-02"*). |
+| **Primary Keys & Types** | **PASS** | 22 thực thể dùng `UUID` PK; 2 bảng danh mục/cấu hình (`PropertyTypeConfig.Code`, `SystemSetting.Key`) dùng `String` PK — thống nhất trên cả 3 tài liệu. |
 
 ---
 
@@ -88,11 +98,14 @@
 
 ---
 
-## F. Git Handover
+## F. Git Handover & Branch Configuration Investigation
 - **Repository:** `ntrungz0704/RealEstateManagement` (https://github.com/ntrungz0704/RealEstateManagement)
 - **Review Branch:** `review/real-estate-product-documentation` (https://github.com/ntrungz0704/RealEstateManagement/tree/review/real-estate-product-documentation)
-- **Main Branch:** Giữ nguyên, không push trực tiếp, không merge, không tạo PR.
-- **Commit SHA & Push Status:** Xem kết quả thực tế sau khi lệnh `git commit` và `git push` hoàn tất trong báo cáo phản hồi cuối cùng.
+- **Branch Configuration thực tế (kiểm tra bằng `git branch -a` & `git remote show origin`):**
+  - Nhánh `main` **chưa tồn tại** (cả trên local lẫn trên `origin`), do repository ban đầu hoàn toàn trống và nhánh đầu tiên được push lên là `review/real-estate-product-documentation`.
+  - **Default branch (`HEAD branch`) hiện tại trên `origin`:** `review/real-estate-product-documentation`.
+  - *Tuân thủ quy tắc:* Không tự ý tạo hoặc đổi tên nhánh `main`; chờ Project Owner quyết định cách cấu hình nhánh mặc định sau khi review.
+- **Commit SHA & Push Status:** Xem kết quả thực tế sau khi commit và push hoàn tất trong báo cáo phản hồi cuối cùng.
 
 ---
 
