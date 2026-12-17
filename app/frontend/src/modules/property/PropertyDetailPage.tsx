@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -46,11 +46,28 @@ function isUnauthorized(err: unknown): boolean {
   return msg.includes("401") || msg.toLowerCase().includes("phiên");
 }
 
+function resolveSafeReturnTo(state: unknown): string {
+  if (
+    state &&
+    typeof state === "object" &&
+    "returnTo" in state &&
+    typeof (state as { returnTo?: unknown }).returnTo === "string"
+  ) {
+    const candidate = (state as { returnTo: string }).returnTo;
+    if (candidate === "/properties" || candidate.startsWith("/properties?")) {
+      return candidate;
+    }
+  }
+  return "/properties";
+}
+
 export function PropertyDetailPage({
   onSessionExpired,
 }: PropertyDetailPageProps) {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  const returnTo = resolveSafeReturnTo(location.state);
   const queryClient = useQueryClient();
 
   const [activeTab, setActiveTab] = useState<DetailTab>("info");
@@ -206,7 +223,7 @@ export function PropertyDetailPage({
       return;
     }
     await deleteProperty(property.id);
-    navigate("/properties");
+    navigate(returnTo);
   };
 
   if (propertyQuery.isLoading) {
@@ -226,7 +243,7 @@ export function PropertyDetailPage({
       <div className="space-y-4">
         <button
           type="button"
-          onClick={() => navigate("/properties")}
+          onClick={() => navigate(returnTo)}
           className="inline-flex items-center gap-2 text-sm text-slate-600 hover:text-slate-900"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -255,7 +272,7 @@ export function PropertyDetailPage({
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => navigate("/properties")}
+            onClick={() => navigate(returnTo)}
             className="rounded-md border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
             aria-label="Quay lại danh sách"
           >

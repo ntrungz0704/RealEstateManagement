@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Building2,
@@ -62,6 +62,7 @@ function parsePositiveFloat(val: string | null): number | undefined {
 
 export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -553,7 +554,13 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                     <td className="px-4 py-3 font-medium text-slate-900">
                       <button
                         type="button"
-                        onClick={() => navigate(`/properties/${prop.id}`)}
+                        onClick={() =>
+                          navigate(`/properties/${prop.id}`, {
+                            state: {
+                              returnTo: `${location.pathname}${location.search}`,
+                            },
+                          })
+                        }
                         className="text-left hover:underline"
                       >
                         {prop.title}
@@ -586,7 +593,13 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                       <div className="inline-flex items-center gap-1">
                         <button
                           type="button"
-                          onClick={() => navigate(`/properties/${prop.id}`)}
+                          onClick={() =>
+                            navigate(`/properties/${prop.id}`, {
+                              state: {
+                                returnTo: `${location.pathname}${location.search}`,
+                              },
+                            })
+                          }
                           title="Xem chi tiết"
                           className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                         >
