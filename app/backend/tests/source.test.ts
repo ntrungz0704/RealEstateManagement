@@ -680,6 +680,53 @@ describe("DEF-PBI003-03 Unicode Case-Insensitive Source Name Normalization", () 
       `SELECT COUNT(*) AS cnt FROM property_sources`,
     );
     expect(Number(countRes.rows[0].cnt)).toBe(2);
+    const schemaCheck = await client2.execute(
+      `PRAGMA table_info(property_sources)`,
+    );
+    expect(
+      schemaCheck.rows.some((r) => String(r.name) === "normalized_name"),
+    ).toBe(false);
     client2.close();
+  });
+
+  it("DEF-01: excludes normalizedName from all public Source Profile API responses", async () => {
+    const { app, cookie } = await setupAuthenticatedApp();
+
+    const createRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/sources",
+      headers: { cookie },
+      payload: { name: "Đất Xanh" },
+    });
+    expect(createRes.statusCode).toBe(201);
+    const created = createRes.json().data;
+    expect("normalizedName" in created).toBe(false);
+    expect("normalized_name" in created).toBe(false);
+
+    const listRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/sources",
+      headers: { cookie },
+    });
+    expect(listRes.statusCode).toBe(200);
+    expect(listRes.json().data.length).toBe(1);
+    expect("normalizedName" in listRes.json().data[0]).toBe(false);
+
+    const detailRes = await app.inject({
+      method: "GET",
+      url: `/api/v1/sources/${created.id}`,
+      headers: { cookie },
+    });
+    expect(detailRes.statusCode).toBe(200);
+    expect("normalizedName" in detailRes.json().data).toBe(false);
+
+    const patchRes = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/sources/${created.id}`,
+      headers: { cookie },
+      payload: { notes: "Updated" },
+    });
+    expect(patchRes.statusCode).toBe(200);
+    expect("normalizedName" in patchRes.json().data).toBe(false);
   });
 });

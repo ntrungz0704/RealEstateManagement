@@ -59,6 +59,22 @@ function isUniqueConstraintError(err: unknown): boolean {
   );
 }
 
+export type PublicSourceProfile = Omit<PropertySourceRow, "normalizedName">;
+
+function toPublicSourceProfile(row: PropertySourceRow): PublicSourceProfile {
+  return {
+    id: row.id,
+    name: row.name,
+    sourceType: row.sourceType,
+    trustScore: row.trustScore,
+    isActive: row.isActive,
+    notes: row.notes,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    deletedAt: row.deletedAt,
+  };
+}
+
 export class SourceService {
   constructor(private readonly db: LibSQLDatabase<typeof schema>) {}
 
@@ -90,15 +106,16 @@ export class SourceService {
     }
   }
 
-  async listSources(): Promise<PropertySourceRow[]> {
-    return this.db
+  async listSources(): Promise<PublicSourceProfile[]> {
+    const rows = await this.db
       .select()
       .from(propertySources)
       .where(isNull(propertySources.deletedAt))
       .orderBy(desc(propertySources.updatedAt));
+    return rows.map(toPublicSourceProfile);
   }
 
-  async getSourceById(id: string): Promise<PropertySourceRow> {
+  async getSourceById(id: string): Promise<PublicSourceProfile> {
     const rows = await this.db
       .select()
       .from(propertySources)
@@ -113,10 +130,10 @@ export class SourceService {
         "Không tìm thấy hồ sơ nguồn hàng.",
       );
     }
-    return source;
+    return toPublicSourceProfile(source);
   }
 
-  async createSource(input: CreateSourceInput): Promise<PropertySourceRow> {
+  async createSource(input: CreateSourceInput): Promise<PublicSourceProfile> {
     const trimmedName = input.name.trim();
     const normalizedName = normalizeSourceName(trimmedName);
     await this.assertUniqueActiveName(trimmedName);
@@ -149,13 +166,13 @@ export class SourceService {
       }
       throw err;
     }
-    return newRow;
+    return toPublicSourceProfile(newRow);
   }
 
   async updateSource(
     id: string,
     input: UpdateSourceInput,
-  ): Promise<PropertySourceRow> {
+  ): Promise<PublicSourceProfile> {
     const existing = await this.getSourceById(id);
     const nextName =
       input.name !== undefined ? input.name.trim() : existing.name;
@@ -192,10 +209,10 @@ export class SourceService {
       throw err;
     }
 
-    return {
+    return toPublicSourceProfile({
       ...existing,
       ...updated,
-    };
+    });
   }
 
   async softDeleteSource(

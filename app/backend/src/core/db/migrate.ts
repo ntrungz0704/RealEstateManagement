@@ -77,42 +77,20 @@ export async function applySourceMigrations(client: Client): Promise<void> {
     )
   `);
 
-  const tableInfo = await client.execute(`PRAGMA table_info(property_sources)`);
-  const hasNormalizedName = tableInfo.rows.some(
-    (row) => String(row.name) === "normalized_name",
-  );
-  if (!hasNormalizedName) {
-    await client.execute(
-      `ALTER TABLE property_sources ADD COLUMN normalized_name TEXT`,
-    );
-  }
-
-  // Backfill normalized_name for existing rows using canonical Unicode-aware normalization
-  const existingRows = await client.execute(
-    `SELECT id, name, normalized_name, deleted_at FROM property_sources`,
+  // DEF-02: Preflight collision detection on active records BEFORE any schema alteration or row updates
+  const preflightRows = await client.execute(
+    `SELECT id, name, deleted_at FROM property_sources`,
   );
   const activeByNormalized = new Map<
     string,
     Array<{ id: string; name: string }>
   >();
 
-  for (const row of existingRows.rows) {
-    const id = String(row.id);
-    const name = String(row.name);
-    const computed = normalizeSourceName(name);
-    const current =
-      row.normalized_name === null || row.normalized_name === undefined
-        ? null
-        : String(row.normalized_name);
-
-    if (current !== computed) {
-      await client.execute({
-        sql: `UPDATE property_sources SET normalized_name = ? WHERE id = ?`,
-        args: [computed, id],
-      });
-    }
-
+  for (const row of preflightRows.rows) {
     if (row.deleted_at === null || row.deleted_at === undefined) {
+      const id = String(row.id);
+      const name = String(row.name);
+      const computed = normalizeSourceName(name);
       const group = activeByNormalized.get(computed) ?? [];
       group.push({ id, name });
       activeByNormalized.set(computed, group);
@@ -130,6 +108,38 @@ export async function applySourceMigrations(client: Client): Promise<void> {
     throw new Error(
       `Cannot create unique index idx_property_sources_unique_active_name: active source name collisions detected after Unicode normalization: ${collisions.join("; ")}`,
     );
+  }
+
+  const tableInfo = await client.execute(`PRAGMA table_info(property_sources)`);
+  const hasNormalizedName = tableInfo.rows.some(
+    (row) => String(row.name) === "normalized_name",
+  );
+  if (!hasNormalizedName) {
+    await client.execute(
+      `ALTER TABLE property_sources ADD COLUMN normalized_name TEXT`,
+    );
+  }
+
+  // Backfill normalized_name for existing rows using canonical Unicode-aware normalization
+  const existingRows = await client.execute(
+    `SELECT id, name, normalized_name FROM property_sources`,
+  );
+
+  for (const row of existingRows.rows) {
+    const id = String(row.id);
+    const name = String(row.name);
+    const computed = normalizeSourceName(name);
+    const current =
+      row.normalized_name === null || row.normalized_name === undefined
+        ? null
+        : String(row.normalized_name);
+
+    if (current !== computed) {
+      await client.execute({
+        sql: `UPDATE property_sources SET normalized_name = ? WHERE id = ?`,
+        args: [computed, id],
+      });
+    }
   }
 
   await client.execute(`
