@@ -179,3 +179,55 @@ export type PropertyFeatureRow = typeof propertyFeatures.$inferSelect;
 export type PropertyMediaRow = typeof propertyMedia.$inferSelect;
 export type PropertyVerificationRow = typeof propertyVerifications.$inferSelect;
 export type PropertyHistoryRow = typeof propertyHistory.$inferSelect;
+
+export const crawlJobs = sqliteTable("crawl_jobs", {
+  id: text("id").primaryKey(),
+  sourceId: text("source_id")
+    .notNull()
+    .references(() => propertySources.id),
+  jobType: text("job_type").notNull(),
+  status: text("status").notNull(),
+  fileName: text("file_name"),
+  totalItems: integer("total_items").notNull().default(0),
+  successCount: integer("success_count").notNull().default(0),
+  autoMergedCount: integer("auto_merged_count").notNull().default(0),
+  pendingDuplicateCount: integer("pending_duplicate_count")
+    .notNull()
+    .default(0),
+  errorCount: integer("error_count").notNull().default(0),
+  errorMessage: text("error_message"),
+  startedAt: text("started_at").notNull(),
+  finishedAt: text("finished_at"),
+});
+
+export type CrawlJobRow = typeof crawlJobs.$inferSelect;
+
+export const sourceRecords = sqliteTable("source_records", {
+  id: text("id").primaryKey(),
+  sourceId: text("source_id")
+    .notNull()
+    .references(() => propertySources.id),
+  propertyId: text("property_id").references(() => properties.id),
+  externalUrl: text("external_url"),
+  rawPayload: text("raw_payload").notNull(),
+  normalizedPayload: text("normalized_payload").notNull(),
+  status: text("status").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export type SourceRecordRow = typeof sourceRecords.$inferSelect;
+
+export const crawlResults = sqliteTable("crawl_results", {
+  id: text("id").primaryKey(),
+  crawlJobId: text("crawl_job_id")
+    .notNull()
+    .references(() => crawlJobs.id),
+  sourceRecordId: text("source_record_id").references(() => sourceRecords.id),
+  rowNumber: integer("row_number").notNull(),
+  status: text("status").notNull(),
+  errorMessage: text("error_message"),
+  createdAt: text("created_at").notNull(),
+});
+
+export type CrawlResultRow = typeof crawlResults.$inferSelect;

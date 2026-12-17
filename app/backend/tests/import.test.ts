@@ -1,0 +1,343 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import ExcelJS from "exceljs";
+import { buildApp } from "../src/app.js";
+import {
+  normalizeAreaSqm,
+  normalizePriceVnd,
+} from "../src/modules/import/import.normalizer.js";
+import {
+  ImportParseError,
+  parseImportFile,
+} from "../src/modules/import/import.parser.js";
+import {
+  generateErrorReportCsv,
+  ImportService,
+  validateColumnMappings,
+} from "../src/modules/import/import.service.js";
+import { PropertyService } from "../src/modules/property/property.service.js";
+import {
+  crawlJobs,
+  crawlResults,
+  properties,
+  propertySources,
+  sourceRecords,
+} from "../src/core/db/schema.js";
+
+const cleanups: Array<() => Promise<void>> = [];
+
+afterEach(async () => {
+  while (cleanups.length > 0) {
+    const fn = cleanups.pop()!;
+    await fn();
+  }
+});
+
+async function setupAuthedApp() {
+  const dbPath = path.join(
+    os.tmpdir(),
+    `import-test-${crypto.randomUUID()}.db`,
+  );
+  const prevDbPath = process.env.DATABASE_PATH;
+  process.env.DATABASE_PATH = dbPath;
+  const ctx = await buildApp({ databasePath: dbPath });
+  cleanups.push(async () => {
+    process.env.DATABASE_PATH = prevDbPath;
+    await ctx.app.close();
+    for (const suffix of ["", "-wal", "-shm"]) {
+      const target = `${dbPath}${suffix}`;
+      try {
+        if (fs.existsSync(target)) {
+          fs.rmSync(target, { force: true });
+        }
+      } catch {
+        // Windows @libsql/client may hold file handle briefly
+      }
+    }
+  });
+
+  const setupRes = await ctx.app.inject({
+    method: "POST",
+    url: "/api/v1/auth/setup",
+    payload: {
+      username: "admin",
+      password: "StrongPassword123!",
+    },
+  });
+  const setCookie = setupRes.headers["set-cookie"];
+  const rawCookie = Array.isArray(setCookie)
+    ? setCookie[0]!
+    : (setCookie ?? "");
+  const cookie = rawCookie.split(";")[0] ?? "";
+  return { app: ctx.app, db: ctx.dbConn.db, cookie };
+}
+
+async function buildXlsxBuffer(
+  rows: Array<Array<string | number>>,
+): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Properties");
+  for (const row of rows) {
+    ws.addRow(row);
+  }
+  const ab = await wb.xlsx.writeBuffer();
+  return Buffer.from(ab);
+}
+
+describe("PBI-009 File Parsing & Normalization", () => {
+  it("parses valid .xlsx and .csv with Vietnamese UTF-8 and quoted commas", async () => {
+    const xlsxBuf = await buildXlsxBuffer([
+      ["Tiêu đề", "Giá", "Diện tích", "Ghi chú"],
+      ["Nhà phố Quận 7", "7.5 tỷ", "100 m2", "Đường nhựa 8m"],
+      ["", "", "", ""], // empty row skipped
+    ]);
+    const parsedXlsx = await parseImportFile("bds.xlsx", xlsxBuf);
+    expect(parsedXlsx.fileType).toBe("XLSX");
+    expect(parsedXlsx.headers).toEqual([
+      "Tiêu đề",
+      "Giá",
+      "Diện tích",
+      "Ghi chú",
+    ]);
+    expect(parsedXlsx.rows).toHaveLength(1);
+    expect(parsedXlsx.suggestedMappings["Tiêu đề"]).toBe("title");
+
+    const csvText =
+      '\uFEFFTiêu đề,Giá,Diện tích,Ghi chú\r\n"Nhà phố, Quận 7","7,5 tỷ","100m²","Gần chợ, trường học"\r\n';
+    const parsedCsv = await parseImportFile(
+      "bds.csv",
+      Buffer.from(csvText, "utf8"),
+    );
+    expect(parsedCsv.fileType).toBe("CSV");
+    expect(parsedCsv.rows).toHaveLength(1);
+    expect(parsedCsv.rows[0]!.raw["Tiêu đề"]).toBe("Nhà phố, Quận 7");
+  });
+
+  it("rejects empty, unsupported, corrupted, duplicate-header, and malformed files", async () => {
+    await expect(parseImportFile("empty.csv", Buffer.from(""))).rejects.toThrow(
+      ImportParseError,
+    );
+
+    await expect(
+      parseImportFile("bad.txt", Buffer.from("a,b\n1,2")),
+    ).rejects.toThrow(ImportParseError);
+
+    await expect(
+      parseImportFile("corrupt.xlsx", Buffer.from("not-an-xlsx-file")),
+    ).rejects.toThrow(ImportParseError);
+
+    await expect(
+      parseImportFile("dup.csv", Buffer.from("Tiêu đề,Tiêu đề\nA,B")),
+    ).rejects.toThrow(ImportParseError);
+
+    await expect(
+      parseImportFile("no-data.csv", Buffer.from("Tiêu đề,Giá\n")),
+    ).rejects.toThrow(ImportParseError);
+
+    await expect(
+      parseImportFile("malformed.csv", Buffer.from("Tiêu đề,Giá\nA,B,C")),
+    ).rejects.toThrow(ImportParseError);
+  });
+
+  it("normalizes Vietnamese prices and areas accurately and rejects invalid formats", () => {
+    expect(normalizePriceVnd("7.5 tỷ").value).toBe(7_500_000_000);
+    expect(normalizePriceVnd("7,5 tỷ").value).toBe(7_500_000_000);
+    expect(normalizePriceVnd("500 triệu").value).toBe(500_000_000);
+    expect(normalizePriceVnd("7500000000").value).toBe(7_500_000_000);
+    expect(normalizePriceVnd("500.000.000").value).toBe(500_000_000);
+    expect(normalizePriceVnd("").value).toBeNull();
+    expect(normalizePriceVnd("-100").error).toBeDefined();
+    expect(normalizePriceVnd("abc").error).toBeDefined();
+
+    expect(normalizeAreaSqm("100").value).toBe(100);
+    expect(normalizeAreaSqm("100 m2").value).toBe(100);
+    expect(normalizeAreaSqm("100m²").value).toBe(100);
+    expect(normalizeAreaSqm("85,5 mét vuông").value).toBe(85.5);
+    expect(normalizeAreaSqm("0").error).toBeDefined();
+    expect(normalizeAreaSqm("-10").error).toBeDefined();
+    expect(normalizeAreaSqm("100 ha").error).toBeDefined();
+  });
+
+  it("validates column mappings (missing title, duplicate target, invalid target, custom field)", () => {
+    expect(() => validateColumnMappings({ Giá: "priceVnd" })).toThrow(
+      /Tiêu đề/,
+    );
+
+    expect(() => validateColumnMappings({ A: "title", B: "title" })).toThrow(
+      /nhiều lần/,
+    );
+
+    expect(() =>
+      validateColumnMappings({ A: "title", B: "invalidField" as never }),
+    ).toThrow(/không hợp lệ/);
+
+    expect(() =>
+      validateColumnMappings({ A: "title", B: "custom:huong_nha" }),
+    ).not.toThrow();
+  });
+
+  it("escapes CSV error reports and prevents formula injection", () => {
+    const csv = generateErrorReportCsv([
+      {
+        rowNumber: 2,
+        sourceColumn: "Tiêu đề",
+        targetField: "title",
+        originalValue: "=CMD|'/C calc'!A0",
+        message: "Lỗi, cần kiểm tra",
+      },
+    ]);
+    expect(csv).toContain("'=CMD|'/C calc'!A0");
+    expect(csv).toContain('"Lỗi, cần kiểm tra"');
+  });
+});
+
+describe("PBI-009 Import API, Persistence & Duplicate Boundary", () => {
+  it("supports parse -> preview (no DB mutation) -> execute (PARTIAL with per-row isolation) -> error report", async () => {
+    const { app, db, cookie } = await setupAuthedApp();
+
+    const sourceId = crypto.randomUUID();
+    const now = new Date().toISOString();
+    await db.insert(propertySources).values({
+      id: sourceId,
+      name: "Nguồn Excel Test",
+      normalizedName: "nguon excel test",
+      sourceType: "BROKER",
+      reliabilityScore: 80,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const csvContent = [
+      "Tiêu đề,Giá,Diện tích,Loại giao dịch",
+      "Nhà phố Thảo Điền,12.5 tỷ,120 m2,SALE",
+      ",5 tỷ,80 m2,SALE", // invalid: missing title
+      "Căn hộ Q2,abc,60 m2,RENT", // invalid: bad price
+    ].join("\n");
+
+    const boundary = "----FormBoundaryPBI009";
+    const multipartBody =
+      `--${boundary}\r\n` +
+      `Content-Disposition: form-data; name="file"; filename="test.csv"\r\n` +
+      `Content-Type: text/csv\r\n\r\n` +
+      `${csvContent}\r\n` +
+      `--${boundary}--\r\n`;
+
+    const parseRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/import/parse",
+      headers: {
+        cookie,
+        "content-type": `multipart/form-data; boundary=${boundary}`,
+      },
+      payload: multipartBody,
+    });
+    expect(parseRes.statusCode).toBe(200);
+    const { uploadId, suggestedMappings } = parseRes.json().data;
+
+    // Preview must not mutate properties
+    const previewRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/import/preview",
+      headers: { cookie },
+      payload: { uploadId, mappings: suggestedMappings },
+    });
+    expect(previewRes.statusCode).toBe(200);
+    expect(previewRes.json().data.validCount).toBe(1);
+    expect(previewRes.json().data.invalidCount).toBe(2);
+    expect(await db.select().from(properties)).toHaveLength(0);
+
+    // Execute import
+    const execRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/import/execute",
+      headers: { cookie },
+      payload: { uploadId, sourceId, mappings: suggestedMappings },
+    });
+    expect(execRes.statusCode).toBe(200);
+    const summary = execRes.json().data;
+    expect(summary.status).toBe("PARTIAL");
+    expect(summary.totalItems).toBe(3);
+    expect(summary.successCount).toBe(1);
+    expect(summary.errorCount).toBe(2);
+
+    // Duplicate execution prevented
+    const dupExec = await app.inject({
+      method: "POST",
+      url: "/api/v1/import/execute",
+      headers: { cookie },
+      payload: { uploadId, sourceId, mappings: suggestedMappings },
+    });
+    expect(dupExec.statusCode).toBe(404);
+
+    // Verify DB persistence
+    const jobs = await db.select().from(crawlJobs);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]!.status).toBe("PARTIAL");
+    expect(await db.select().from(sourceRecords)).toHaveLength(1);
+    expect(await db.select().from(crawlResults)).toHaveLength(3);
+    expect(await db.select().from(properties)).toHaveLength(1);
+
+    // Error report download
+    const reportRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/import/error-report",
+      headers: { cookie },
+      payload: { errors: summary.errors },
+    });
+    expect(reportRes.statusCode).toBe(200);
+    expect(reportRes.headers["content-type"]).toContain("text/csv");
+  });
+
+  it("handles NEW, AUTO_MERGED, and PENDING_REVIEW via DuplicateDecisionProvider boundary", async () => {
+    const { app, db, cookie } = await setupAuthedApp();
+    const sourceId = crypto.randomUUID();
+    const now = new Date().toISOString();
+    await db.insert(propertySources).values({
+      id: sourceId,
+      name: "Nguồn Dup Boundary",
+      normalizedName: "nguon dup boundary",
+      sourceType: "BROKER",
+      reliabilityScore: 80,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const propertyService = new PropertyService(db);
+    const existingProp = await propertyService.createProperty({
+      title: "Existing Prop",
+      transactionType: "SALE",
+      propertyTypeCode: "TOWNHOUSE",
+    });
+
+    let callIdx = 0;
+    const mockProvider = {
+      async evaluate() {
+        callIdx++;
+        if (callIdx === 1) return { decision: "NEW" as const };
+        if (callIdx === 2)
+          return {
+            decision: "AUTO_MERGED" as const,
+            matchedPropertyId: existingProp.id,
+          };
+        return { decision: "PENDING_REVIEW" as const };
+      },
+    };
+
+    const importService = new ImportService(db, propertyService, mockProvider);
+    const parsed = await parseImportFile(
+      "dup-boundary.csv",
+      Buffer.from("Tiêu đề\nBĐS 1\nBĐS 2\nBĐS 3", "utf8"),
+    );
+
+    const summary = await importService.executeImport(parsed, sourceId, {
+      "Tiêu đề": "title",
+    });
+    expect(summary.status).toBe("SUCCESS");
+    expect(summary.successCount).toBe(1);
+    expect(summary.autoMergedCount).toBe(1);
+    expect(summary.pendingDuplicateCount).toBe(1);
+  });
+});

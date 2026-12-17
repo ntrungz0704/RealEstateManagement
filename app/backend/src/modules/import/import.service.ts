@@ -1,0 +1,414 @@
+import crypto from "node:crypto";
+import { and, eq, isNull } from "drizzle-orm";
+import type { LibSQLDatabase } from "drizzle-orm/libsql";
+import * as schema from "../../core/db/schema.js";
+import {
+  crawlJobs,
+  crawlResults,
+  propertySources,
+  sourceRecords,
+} from "../../core/db/schema.js";
+import { DEFAULT_PROPERTY_TYPES } from "../property/propertyTypeConfig.js";
+import type { PropertyService } from "../property/property.service.js";
+import { mapAndNormalizeRow } from "./import.normalizer.js";
+import {
+  defaultDuplicateDecisionProvider,
+  ImportHttpError,
+  type DuplicateDecisionProvider,
+  type ImportExecutionSummary,
+  type ImportPreviewResult,
+  type ImportTargetField,
+  type ParsedFileResult,
+  type PreviewRowResult,
+  type RowValidationError,
+} from "./import.types.js";
+
+const ALLOWED_TARGET_FIELDS = new Set<string>([
+  "title",
+  "transactionType",
+  "propertyTypeCode",
+  "priceVnd",
+  "areaSqm",
+  "addressLine",
+  "ward",
+  "district",
+  "province",
+  "availabilityStatus",
+  "verificationStatus",
+  "notes",
+  "externalUrl",
+]);
+
+export function validateColumnMappings(
+  mappings: Record<string, ImportTargetField | "">,
+): void {
+  const usedTargets = new Set<string>();
+  let hasTitle = false;
+
+  for (const [, target] of Object.entries(mappings)) {
+    if (!target) continue;
+    const isCustom = target.startsWith("custom:") && target.length > 7;
+    if (!ALLOWED_TARGET_FIELDS.has(target) && !isCustom) {
+      throw new ImportHttpError(
+        400,
+        "IMPORT_INVALID_MAPPING",
+        `Trường đích không hợp lệ: "${target}".`,
+      );
+    }
+    if (usedTargets.has(target)) {
+      throw new ImportHttpError(
+        400,
+        "IMPORT_DUPLICATE_MAPPING",
+        `Trường đích "${target}" bị ánh xạ nhiều lần.`,
+      );
+    }
+    usedTargets.add(target);
+    if (target === "title") {
+      hasTitle = true;
+    }
+  }
+
+  if (!hasTitle) {
+    throw new ImportHttpError(
+      400,
+      "IMPORT_MISSING_TITLE_MAPPING",
+      "Bắt buộc phải ánh xạ cột Tiêu đề (Title).",
+    );
+  }
+}
+
+export function escapeCsvCell(value: string): string {
+  const str = String(value ?? "");
+  // Prevent spreadsheet formula injection
+  const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  if (/[",\n\r]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
+}
+
+export function generateErrorReportCsv(errors: RowValidationError[]): string {
+  const header = [
+    "Dòng gốc",
+    "Cột nguồn",
+    "Trường đích",
+    "Giá trị gốc",
+    "Thông báo lỗi",
+  ].join(",");
+
+  const lines = errors.map((err) =>
+    [
+      String(err.rowNumber),
+      escapeCsvCell(err.sourceColumn),
+      escapeCsvCell(err.targetField),
+      escapeCsvCell(err.originalValue),
+      escapeCsvCell(err.message),
+    ].join(","),
+  );
+
+  return "\uFEFF" + [header, ...lines].join("\r\n");
+}
+
+export class ImportService {
+  constructor(
+    private readonly db: LibSQLDatabase<typeof schema>,
+    private readonly propertyService: PropertyService,
+    private readonly duplicateProvider: DuplicateDecisionProvider = defaultDuplicateDecisionProvider,
+  ) {}
+
+  previewImport(
+    parsed: ParsedFileResult,
+    mappings: Record<string, ImportTargetField | "">,
+  ): ImportPreviewResult {
+    validateColumnMappings(mappings);
+
+    const rows: PreviewRowResult[] = [];
+    const allErrors: RowValidationError[] = [];
+    let validCount = 0;
+    let invalidCount = 0;
+    const warningCount = 0;
+
+    for (const row of parsed.rows) {
+      const { normalized, errors } = mapAndNormalizeRow(
+        row.rowNumber,
+        row.raw,
+        mappings,
+        DEFAULT_PROPERTY_TYPES,
+      );
+
+      if (errors.length > 0 || !normalized) {
+        invalidCount++;
+        allErrors.push(...errors);
+        rows.push({
+          rowNumber: row.rowNumber,
+          status: "INVALID",
+          raw: row.raw,
+          normalized: null,
+          errors,
+          warnings: [],
+        });
+      } else {
+        validCount++;
+        rows.push({
+          rowNumber: row.rowNumber,
+          status: "VALID",
+          raw: row.raw,
+          normalized,
+          errors: [],
+          warnings: [],
+        });
+      }
+    }
+
+    return {
+      totalRows: parsed.rows.length,
+      validCount,
+      invalidCount,
+      warningCount,
+      rows,
+      errors: allErrors,
+    };
+  }
+
+  async executeImport(
+    parsed: ParsedFileResult,
+    sourceId: string,
+    mappings: Record<string, ImportTargetField | "">,
+  ): Promise<ImportExecutionSummary> {
+    validateColumnMappings(mappings);
+
+    // 1. Validate Source Profile exists and is active
+    const [source] = await this.db
+      .select()
+      .from(propertySources)
+      .where(
+        and(
+          eq(propertySources.id, sourceId),
+          isNull(propertySources.deletedAt),
+        ),
+      )
+      .limit(1);
+
+    if (!source) {
+      throw new ImportHttpError(
+        404,
+        "SOURCE_NOT_FOUND",
+        "Không tìm thấy nguồn hàng hoặc nguồn hàng đã bị xóa.",
+      );
+    }
+
+    // 2. Create CrawlJob
+    const jobId = crypto.randomUUID();
+    const startedAt = new Date().toISOString();
+
+    await this.db.insert(crawlJobs).values({
+      id: jobId,
+      sourceId,
+      jobType: "EXCEL_IMPORT",
+      status: "RUNNING",
+      fileName: parsed.fileName,
+      totalItems: parsed.rows.length,
+      successCount: 0,
+      autoMergedCount: 0,
+      pendingDuplicateCount: 0,
+      errorCount: 0,
+      startedAt,
+    });
+
+    let successCount = 0;
+    let autoMergedCount = 0;
+    let pendingDuplicateCount = 0;
+    let errorCount = 0;
+    const errors: RowValidationError[] = [];
+    const createdPropertyIds: string[] = [];
+
+    // 3. Process each row independently
+    for (const row of parsed.rows) {
+      const now = new Date().toISOString();
+      const { normalized, errors: rowErrors } = mapAndNormalizeRow(
+        row.rowNumber,
+        row.raw,
+        mappings,
+        DEFAULT_PROPERTY_TYPES,
+      );
+
+      if (rowErrors.length > 0 || !normalized) {
+        errorCount++;
+        errors.push(...rowErrors);
+        const combinedMsg = rowErrors.map((e) => e.message).join("; ");
+        await this.db.insert(crawlResults).values({
+          id: crypto.randomUUID(),
+          crawlJobId: jobId,
+          sourceRecordId: null,
+          rowNumber: row.rowNumber,
+          status: "FAILED",
+          errorMessage: combinedMsg,
+          createdAt: now,
+        });
+        continue;
+      }
+
+      try {
+        const decision = await this.duplicateProvider.evaluate(
+          normalized,
+          sourceId,
+        );
+        const sourceRecordId = crypto.randomUUID();
+
+        if (decision.decision === "NEW") {
+          const created = await this.propertyService.createProperty({
+            title: normalized.title,
+            transactionType: normalized.transactionType,
+            propertyTypeCode: normalized.propertyTypeCode,
+            priceVnd: normalized.priceVnd,
+            areaSqm: normalized.areaSqm,
+            location: {
+              fullAddress: normalized.addressLine,
+              ward: normalized.ward,
+              district: normalized.district,
+              province: normalized.province,
+            },
+            availabilityStatus: normalized.availabilityStatus,
+            verificationStatus: normalized.verificationStatus,
+            notes: normalized.notes ?? undefined,
+            sourceId,
+            customFields: normalized.customFields.map((cf) => ({
+              fieldKey: cf.fieldKey,
+              fieldLabel: cf.fieldLabel,
+              fieldValue: cf.fieldValue,
+              valueType: cf.valueType,
+            })),
+          });
+
+          createdPropertyIds.push(created.id);
+
+          await this.db.insert(sourceRecords).values({
+            id: sourceRecordId,
+            sourceId,
+            propertyId: created.id,
+            externalUrl: normalized.externalUrl,
+            rawPayload: JSON.stringify(row.raw),
+            normalizedPayload: JSON.stringify(normalized),
+            status: "LINKED",
+            createdAt: now,
+            updatedAt: now,
+          });
+
+          await this.db.insert(crawlResults).values({
+            id: crypto.randomUUID(),
+            crawlJobId: jobId,
+            sourceRecordId,
+            rowNumber: row.rowNumber,
+            status: "SUCCESS",
+            createdAt: now,
+          });
+
+          successCount++;
+        } else if (decision.decision === "AUTO_MERGED") {
+          await this.db.insert(sourceRecords).values({
+            id: sourceRecordId,
+            sourceId,
+            propertyId: decision.matchedPropertyId,
+            externalUrl: normalized.externalUrl,
+            rawPayload: JSON.stringify(row.raw),
+            normalizedPayload: JSON.stringify(normalized),
+            status: "AUTO_MERGED",
+            createdAt: now,
+            updatedAt: now,
+          });
+
+          await this.db.insert(crawlResults).values({
+            id: crypto.randomUUID(),
+            crawlJobId: jobId,
+            sourceRecordId,
+            rowNumber: row.rowNumber,
+            status: "AUTO_MERGED",
+            createdAt: now,
+          });
+
+          autoMergedCount++;
+        } else {
+          await this.db.insert(sourceRecords).values({
+            id: sourceRecordId,
+            sourceId,
+            propertyId: null,
+            externalUrl: normalized.externalUrl,
+            rawPayload: JSON.stringify(row.raw),
+            normalizedPayload: JSON.stringify(normalized),
+            status: "PENDING_REVIEW",
+            createdAt: now,
+            updatedAt: now,
+          });
+
+          await this.db.insert(crawlResults).values({
+            id: crypto.randomUUID(),
+            crawlJobId: jobId,
+            sourceRecordId,
+            rowNumber: row.rowNumber,
+            status: "PENDING_REVIEW",
+            createdAt: now,
+          });
+
+          pendingDuplicateCount++;
+        }
+      } catch (err) {
+        errorCount++;
+        const msg =
+          err instanceof ImportHttpError
+            ? err.message
+            : "Lỗi hệ thống khi lưu dòng dữ liệu.";
+        errors.push({
+          rowNumber: row.rowNumber,
+          sourceColumn: "",
+          targetField: "",
+          originalValue: "",
+          message: msg,
+        });
+        await this.db.insert(crawlResults).values({
+          id: crypto.randomUUID(),
+          crawlJobId: jobId,
+          sourceRecordId: null,
+          rowNumber: row.rowNumber,
+          status: "FAILED",
+          errorMessage: msg,
+          createdAt: now,
+        });
+      }
+    }
+
+    const totalProcessedOk =
+      successCount + autoMergedCount + pendingDuplicateCount;
+    const finalStatus: ImportExecutionSummary["status"] =
+      errorCount === 0
+        ? "SUCCESS"
+        : totalProcessedOk > 0
+          ? "PARTIAL"
+          : "FAILED";
+
+    await this.db
+      .update(crawlJobs)
+      .set({
+        status: finalStatus,
+        successCount,
+        autoMergedCount,
+        pendingDuplicateCount,
+        errorCount,
+        finishedAt: new Date().toISOString(),
+      })
+      .where(eq(crawlJobs.id, jobId));
+
+    return {
+      crawlJobId: jobId,
+      sourceId,
+      fileName: parsed.fileName,
+      status: finalStatus,
+      totalItems: parsed.rows.length,
+      successCount,
+      autoMergedCount,
+      pendingDuplicateCount,
+      errorCount,
+      errors,
+      createdPropertyIds,
+    };
+  }
+}

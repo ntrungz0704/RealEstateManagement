@@ -13,6 +13,7 @@ import { PropertyListPage } from "./modules/property/PropertyListPage";
 import { AccountSettingsPage } from "./modules/settings/AccountSettingsPage";
 import { SourceDetailPage } from "./modules/source/SourceDetailPage";
 import { SourceListPage } from "./modules/source/SourceListPage";
+import { ImportWizardPage } from "./modules/import/ImportWizardPage";
 import { PlaceholderPage } from "./modules/workspace/PlaceholderPage";
 import { vi } from "./shared/i18n/vi";
 
@@ -156,6 +157,8 @@ export function AppRoutes() {
               />
             }
           />
+          <Route path="/collection/import" element={<ImportWizardPage />} />
+          <Route path="/import" element={<ImportWizardPage />} />
           <Route
             path="/sources"
             element={<SourceListPage onSessionExpired={handleSessionExpired} />}

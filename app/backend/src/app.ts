@@ -26,6 +26,8 @@ import { PropertyService } from "./modules/property/property.service.js";
 import { registerVerificationRoutes } from "./modules/property/verification.routes.js";
 import { VerificationService } from "./modules/property/verification.service.js";
 import { registerSourceRoutes } from "./modules/source/source.routes.js";
+import { ImportService } from "./modules/import/import.service.js";
+import { registerImportRoutes } from "./modules/import/import.routes.js";
 import { SourceService } from "./modules/source/source.service.js";
 import {
   AuthService,
@@ -118,6 +120,8 @@ export async function buildApp(
   registerHistoryRoutes(app, authService, historyService);
   registerVerificationRoutes(app, authService, verificationService);
   registerMediaRoutes(app, authService, mediaService);
+  const importService = new ImportService(dbConn.db, propertyService);
+  registerImportRoutes(app, authService, importService);
 
   app.addHook("onClose", async () => {
     dbConn.close();

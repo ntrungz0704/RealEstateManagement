@@ -427,4 +427,61 @@ export async function applyPropertyMigrations(client: Client): Promise<void> {
       });
     }
   }
+
+  // PBI-009: CrawlJob, SourceRecord, CrawlResult tables
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS crawl_jobs (
+      id TEXT PRIMARY KEY,
+      source_id TEXT NOT NULL REFERENCES property_sources(id),
+      job_type TEXT NOT NULL,
+      status TEXT NOT NULL,
+      file_name TEXT,
+      total_items INTEGER NOT NULL DEFAULT 0,
+      success_count INTEGER NOT NULL DEFAULT 0,
+      auto_merged_count INTEGER NOT NULL DEFAULT 0,
+      pending_duplicate_count INTEGER NOT NULL DEFAULT 0,
+      error_count INTEGER NOT NULL DEFAULT 0,
+      error_message TEXT,
+      started_at TEXT NOT NULL,
+      finished_at TEXT
+    )
+  `);
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_crawl_jobs_source_id ON crawl_jobs(source_id)
+  `);
+
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS source_records (
+      id TEXT PRIMARY KEY,
+      source_id TEXT NOT NULL REFERENCES property_sources(id),
+      property_id TEXT REFERENCES properties(id),
+      external_url TEXT,
+      raw_payload TEXT NOT NULL,
+      normalized_payload TEXT NOT NULL,
+      status TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_source_records_source_id ON source_records(source_id)
+  `);
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_source_records_property_id ON source_records(property_id)
+  `);
+
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS crawl_results (
+      id TEXT PRIMARY KEY,
+      crawl_job_id TEXT NOT NULL REFERENCES crawl_jobs(id),
+      source_record_id TEXT REFERENCES source_records(id),
+      row_number INTEGER NOT NULL,
+      status TEXT NOT NULL,
+      error_message TEXT,
+      created_at TEXT NOT NULL
+    )
+  `);
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_crawl_results_job_id ON crawl_results(crawl_job_id)
+  `);
 }
