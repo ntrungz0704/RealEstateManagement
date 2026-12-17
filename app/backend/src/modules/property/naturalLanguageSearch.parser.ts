@@ -435,7 +435,12 @@ export function parseNaturalLanguageQuery(
     const a1 = parseVietnameseNumber(areaRangeMatch[1]!);
     const a2 = parseVietnameseNumber(areaRangeMatch[2]!);
     if (a1 !== null && a2 !== null) {
-      if (a1 > a2) {
+      if (a1 <= 0 || a2 <= 0) {
+        hasAmbiguity = true;
+        warnings.push(
+          "Khoảng diện tích không hợp lệ (diện tích phải lớn hơn 0).",
+        );
+      } else if (a1 > a2) {
         hasAmbiguity = true;
         warnings.push(
           "Khoảng diện tích không hợp lệ (diện tích tối thiểu lớn hơn tối đa).",

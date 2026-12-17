@@ -315,4 +315,30 @@ describe("PBI-008 Parse API & SQLite FTS5 Fallback Integration", () => {
     expect(specialRes.statusCode).toBe(200);
     expect(specialRes.json().data.pagination.total).toBe(0);
   });
+
+  it("Area range validation: rejects zero bounds and reversed ranges, accepts valid range", () => {
+    const invalidCases = [
+      "nhà từ 0m2 đến 100m2",
+      "nhà từ 50m2 đến 0m2",
+      "nhà từ 0m2 đến 0m2",
+      "nhà từ 100m2 đến 50m2",
+    ];
+
+    for (const q of invalidCases) {
+      const res = parseNaturalLanguageQuery(q, TYPE_OPTIONS);
+      expect(res.filters.minArea).toBeUndefined();
+      expect(res.filters.maxArea).toBeUndefined();
+      expect(res.status).toBe("AMBIGUOUS");
+      expect(res.warnings.length).toBeGreaterThan(0);
+    }
+
+    const valid = parseNaturalLanguageQuery(
+      "nhà từ 50m2 đến 100m2",
+      TYPE_OPTIONS,
+    );
+    expect(valid.filters.minArea).toBe(50);
+    expect(valid.filters.maxArea).toBe(100);
+    expect(valid.status).toBe("STRUCTURED");
+    expect(valid.warnings).toHaveLength(0);
+  });
 });
