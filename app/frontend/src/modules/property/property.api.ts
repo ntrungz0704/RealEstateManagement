@@ -237,12 +237,63 @@ export async function listPropertyTypes(): Promise<PropertyTypeConfig[]> {
   return res.data;
 }
 
+export type PropertySortBy =
+  "updatedAt" | "createdAt" | "priceVnd" | "areaSqm" | "title";
+
+export type SortOrder = "asc" | "desc";
+
+export interface PropertySearchFilters {
+  keyword?: string;
+  transactionType?: TransactionType;
+  propertyTypeCode?: string;
+  province?: string;
+  district?: string;
+  ward?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  minArea?: number;
+  maxArea?: number;
+  availabilityStatus?: AvailabilityStatus;
+  verificationStatus?: VerificationStatus;
+  sourceId?: string;
+  sortBy?: PropertySortBy;
+  sortOrder?: SortOrder;
+  page?: number;
+  pageSize?: number;
+}
+
 export async function listProperties(
-  page = 1,
-  pageSize = 20,
+  filters: PropertySearchFilters = {},
 ): Promise<PropertyListResponse> {
+  const params = new URLSearchParams();
+  if (filters.keyword) params.set("keyword", filters.keyword);
+  if (filters.transactionType)
+    params.set("transactionType", filters.transactionType);
+  if (filters.propertyTypeCode)
+    params.set("propertyTypeCode", filters.propertyTypeCode);
+  if (filters.province) params.set("province", filters.province);
+  if (filters.district) params.set("district", filters.district);
+  if (filters.ward) params.set("ward", filters.ward);
+  if (filters.minPrice !== undefined)
+    params.set("minPrice", String(filters.minPrice));
+  if (filters.maxPrice !== undefined)
+    params.set("maxPrice", String(filters.maxPrice));
+  if (filters.minArea !== undefined)
+    params.set("minArea", String(filters.minArea));
+  if (filters.maxArea !== undefined)
+    params.set("maxArea", String(filters.maxArea));
+  if (filters.availabilityStatus)
+    params.set("availabilityStatus", filters.availabilityStatus);
+  if (filters.verificationStatus)
+    params.set("verificationStatus", filters.verificationStatus);
+  if (filters.sourceId) params.set("sourceId", filters.sourceId);
+  if (filters.sortBy) params.set("sortBy", filters.sortBy);
+  if (filters.sortOrder) params.set("sortOrder", filters.sortOrder);
+  params.set("page", String(filters.page ?? 1));
+  params.set("pageSize", String(filters.pageSize ?? 20));
+
   const res = await apiFetch<{ ok: boolean; data: PropertyListResponse }>(
-    `/api/v1/properties?page=${page}&pageSize=${pageSize}`,
+    `/api/v1/properties?${params.toString()}`,
   );
   return res.data;
 }

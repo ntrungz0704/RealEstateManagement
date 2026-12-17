@@ -13,10 +13,50 @@ const idParamSchema = z.object({
   id: z.string().uuid("Mã bất động sản không hợp lệ."),
 });
 
-const listQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
-});
+const SORT_BY_FIELDS = [
+  "updatedAt",
+  "createdAt",
+  "priceVnd",
+  "areaSqm",
+  "title",
+] as const;
+
+const SORT_ORDERS = ["asc", "desc"] as const;
+
+const listQuerySchema = z
+  .object({
+    keyword: z.string().trim().max(200).optional(),
+    transactionType: z.enum(TRANSACTION_TYPES).optional(),
+    propertyTypeCode: z.string().trim().min(1).max(64).optional(),
+    province: z.string().trim().max(100).optional(),
+    district: z.string().trim().max(100).optional(),
+    ward: z.string().trim().max(100).optional(),
+    minPrice: z.coerce.number().int().min(0).optional(),
+    maxPrice: z.coerce.number().int().min(0).optional(),
+    minArea: z.coerce.number().positive().optional(),
+    maxArea: z.coerce.number().positive().optional(),
+    availabilityStatus: z.enum(AVAILABILITY_STATUSES).optional(),
+    verificationStatus: z.enum(VERIFICATION_STATUSES).optional(),
+    sourceId: z.string().uuid("Mã nguồn hàng không hợp lệ.").optional(),
+    sortBy: z.enum(SORT_BY_FIELDS).default("updatedAt"),
+    sortOrder: z.enum(SORT_ORDERS).default("desc"),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  })
+  .refine(
+    (d) =>
+      d.minPrice === undefined ||
+      d.maxPrice === undefined ||
+      d.minPrice <= d.maxPrice,
+    { message: "Giá tối thiểu không được lớn hơn giá tối đa." },
+  )
+  .refine(
+    (d) =>
+      d.minArea === undefined ||
+      d.maxArea === undefined ||
+      d.minArea <= d.maxArea,
+    { message: "Diện tích tối thiểu không được lớn hơn diện tích tối đa." },
+  );
 
 const locationSchema = z
   .object({
@@ -129,10 +169,7 @@ export function registerPropertyRoutes(
     { preHandler: requireAuth },
     async (request, reply) => {
       const query = listQuerySchema.parse(request.query);
-      const result = await propertyService.listProperties(
-        query.page,
-        query.pageSize,
-      );
+      const result = await propertyService.listProperties(query);
       return reply.status(200).send({ ok: true, data: result });
     },
   );

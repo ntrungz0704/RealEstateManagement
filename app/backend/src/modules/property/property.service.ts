@@ -1,5 +1,16 @@
 import crypto from "node:crypto";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  isNull,
+  lte,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import type * as schema from "../../core/db/schema.js";
 import { withDbTransaction } from "../../core/db/transaction.js";
@@ -296,6 +307,26 @@ function validateCustomFieldValue(
   }
 }
 
+export interface ListPropertiesInput {
+  keyword?: string;
+  transactionType?: TransactionType;
+  propertyTypeCode?: string;
+  province?: string;
+  district?: string;
+  ward?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  minArea?: number;
+  maxArea?: number;
+  availabilityStatus?: AvailabilityStatus;
+  verificationStatus?: VerificationStatus;
+  sourceId?: string;
+  sortBy?: "updatedAt" | "createdAt" | "priceVnd" | "areaSqm" | "title";
+  sortOrder?: "asc" | "desc";
+  page?: number;
+  pageSize?: number;
+}
+
 export class PropertyService {
   constructor(
     private readonly db: LibSQLDatabase<typeof schema>,
@@ -451,39 +482,126 @@ export class PropertyService {
     return `BDS-${String(nextNum).padStart(4, "0")}`;
   }
 
-  async listProperties(page = 1, pageSize = 20) {
-    const safePage = Math.max(1, page);
-    const safePageSize = Math.min(100, Math.max(1, pageSize));
+  async listProperties(filters: ListPropertiesInput = {}) {
+    const safePage = Math.max(1, filters.page ?? 1);
+    const safePageSize = Math.min(100, Math.max(1, filters.pageSize ?? 20));
     const offset = (safePage - 1) * safePageSize;
+
+    const conditions: SQL[] = [isNull(properties.deletedAt)];
+
+    if (filters.transactionType) {
+      conditions.push(eq(properties.transactionType, filters.transactionType));
+    }
+    if (filters.propertyTypeCode) {
+      conditions.push(
+        eq(properties.propertyTypeCode, filters.propertyTypeCode),
+      );
+    }
+    if (filters.minPrice !== undefined) {
+      conditions.push(gte(properties.priceVnd, filters.minPrice));
+    }
+    if (filters.maxPrice !== undefined) {
+      conditions.push(lte(properties.priceVnd, filters.maxPrice));
+    }
+    if (filters.minArea !== undefined) {
+      conditions.push(gte(properties.areaSqm, filters.minArea));
+    }
+    if (filters.maxArea !== undefined) {
+      conditions.push(lte(properties.areaSqm, filters.maxArea));
+    }
+    if (filters.availabilityStatus) {
+      conditions.push(
+        eq(properties.availabilityStatus, filters.availabilityStatus),
+      );
+    }
+    if (filters.verificationStatus) {
+      conditions.push(
+        eq(properties.verificationStatus, filters.verificationStatus),
+      );
+    }
+    if (filters.sourceId) {
+      conditions.push(eq(properties.sourceId, filters.sourceId));
+    }
+    if (filters.province) {
+      const pattern = `%${filters.province}%`;
+      conditions.push(
+        sql`LOWER(COALESCE(${propertyLocations.province}, '')) LIKE LOWER(${pattern})`,
+      );
+    }
+    if (filters.district) {
+      const pattern = `%${filters.district}%`;
+      conditions.push(
+        sql`LOWER(COALESCE(${propertyLocations.district}, '')) LIKE LOWER(${pattern})`,
+      );
+    }
+    if (filters.ward) {
+      const pattern = `%${filters.ward}%`;
+      conditions.push(
+        sql`LOWER(COALESCE(${propertyLocations.ward}, '')) LIKE LOWER(${pattern})`,
+      );
+    }
+    if (filters.keyword && filters.keyword.trim() !== "") {
+      const kw = `%${filters.keyword.trim()}%`;
+      const kwCond = or(
+        sql`LOWER(${properties.title}) LIKE LOWER(${kw})`,
+        sql`LOWER(${properties.code}) LIKE LOWER(${kw})`,
+        sql`LOWER(${properties.notes}) LIKE LOWER(${kw})`,
+        sql`LOWER(COALESCE(${propertyLocations.fullAddress}, '')) LIKE LOWER(${kw})`,
+        sql`LOWER(COALESCE(${propertyLocations.district}, '')) LIKE LOWER(${kw})`,
+        sql`LOWER(COALESCE(${propertyLocations.province}, '')) LIKE LOWER(${kw})`,
+      );
+      if (kwCond) {
+        conditions.push(kwCond);
+      }
+    }
+
+    const whereClause = and(...conditions);
+
+    const sortColMap = {
+      updatedAt: properties.updatedAt,
+      createdAt: properties.createdAt,
+      priceVnd: properties.priceVnd,
+      areaSqm: properties.areaSqm,
+      title: properties.title,
+    } as const;
+    const sortCol = sortColMap[filters.sortBy ?? "updatedAt"];
+    const primaryOrder =
+      filters.sortOrder === "asc" ? asc(sortCol) : desc(sortCol);
 
     const countRes = await this.db
       .select({ total: sql<number>`COUNT(*)` })
       .from(properties)
-      .where(isNull(properties.deletedAt));
+      .leftJoin(
+        propertyLocations,
+        eq(propertyLocations.propertyId, properties.id),
+      )
+      .where(whereClause);
     const total = Number(countRes[0]?.total ?? 0);
 
     const rows = await this.db
-      .select()
+      .select({
+        property: properties,
+        location: propertyLocations,
+      })
       .from(properties)
-      .where(isNull(properties.deletedAt))
-      .orderBy(desc(properties.updatedAt))
+      .leftJoin(
+        propertyLocations,
+        eq(propertyLocations.propertyId, properties.id),
+      )
+      .where(whereClause)
+      .orderBy(primaryOrder, desc(properties.id))
       .limit(safePageSize)
       .offset(offset);
 
     const items: PublicPropertyDto[] = [];
     for (const row of rows) {
-      const [locRows, featRows] = await Promise.all([
-        this.db
-          .select()
-          .from(propertyLocations)
-          .where(eq(propertyLocations.propertyId, row.id))
-          .limit(1),
-        this.db
-          .select()
-          .from(propertyFeatures)
-          .where(eq(propertyFeatures.propertyId, row.id)),
-      ]);
-      items.push(toPublicPropertyDto(row, locRows[0] ?? null, featRows));
+      const featRows = await this.db
+        .select()
+        .from(propertyFeatures)
+        .where(eq(propertyFeatures.propertyId, row.property.id));
+      items.push(
+        toPublicPropertyDto(row.property, row.location ?? null, featRows),
+      );
     }
 
     return {

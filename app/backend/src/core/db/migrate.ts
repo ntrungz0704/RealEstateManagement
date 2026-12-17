@@ -354,6 +354,20 @@ export async function applyPropertyMigrations(client: Client): Promise<void> {
     ON property_history(property_id)
   `);
 
+  // PBI-007: Indexes for advanced search & filter
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_properties_filter_dims
+    ON properties(deleted_at, transaction_type, property_type_code, availability_status, verification_status)
+  `);
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_properties_price_area
+    ON properties(price_vnd, area_sqm)
+  `);
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_property_locations_admin
+    ON property_locations(province, district, ward)
+  `);
+
   // Idempotent backfill for existing properties lacking any of the 6 verification groups
   const existingProps = await client.execute(`SELECT id FROM properties`);
   for (const propRow of existingProps.rows) {
