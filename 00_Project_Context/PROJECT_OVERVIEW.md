@@ -83,7 +83,7 @@ Dự án được triển khai tuần tự theo 11 giai đoạn:
 
 ## 5. Trạng thái câu hỏi mở `[Resolved]`
 
-Toàn bộ các câu hỏi mở ban đầu (`OQ-01` đến `OQ-10` và `OQ-MATCH-01/02`) đã được Project Owner chốt chính thức và ghi nhận tại [DISCOVERY_DECISIONS.md](file:///e:/RealEstateManagement/01_Product_Discovery/DISCOVERY_DECISIONS.md) và [OPEN_QUESTIONS.md](file:///e:/RealEstateManagement/01_Product_Discovery/OPEN_QUESTIONS.md).
+Toàn bộ các câu hỏi mở ban đầu (`OQ-01` đến `OQ-10` và `OQ-MATCH-01/02`) đã được Project Owner chốt chính thức và ghi nhận tại [DISCOVERY_DECISIONS.md](../01_Product_Discovery/DISCOVERY_DECISIONS.md) và [OPEN_QUESTIONS.md](../01_Product_Discovery/OPEN_QUESTIONS.md).
 
 ---
 

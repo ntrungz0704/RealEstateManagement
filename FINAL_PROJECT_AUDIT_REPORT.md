@@ -1,16 +1,19 @@
 # FINAL PROJECT AUDIT & HANDOVER REPORT
 ## Real Estate CRM & Property Source Management
 
-> **Phiên bản:** v2.0 (Documentation Finalization & Discovery Consolidation)  
+> **Phiên bản:** v2.1 (Post-Review Remediation)  
 > **Ngày cập nhật:** 2026-12-17  
-> **Trạng thái:** Documentation Finalized — Pending Project Owner Sign-off (Chưa viết mã nguồn ứng dụng)
+> **Trạng thái:** Documentation Finalized & Remediated — Pending Project Owner Sign-off (Chưa viết mã nguồn ứng dụng)
 
 ---
 
 ## A. Executive Summary
-- **Nội dung đã cập nhật:** Toàn bộ 12 quyết định đã được Project Owner chốt (`OQ-01`–`OQ-10`, `OQ-MATCH-01`, `OQ-MATCH-02`) và **Approved Tech Stack** đã được hợp nhất xuyên suốt từ `00_Project_Context` đến `10_Technical_Architecture`, đồng thời hoàn thiện `README.md` và loại bỏ toàn bộ logic chấm điểm cũ (NO SCORING IN MVP) khỏi tài liệu Matching, Wireframe, Backlog và Acceptance Criteria.
-- **Mức độ sẵn sàng hiện tại:** Bộ tài liệu đã đạt **`READY`** ở phần lớn giai đoạn (Discovery, PRD, UX, Technical Architecture) và **`READY WITH LIMITATIONS`** ở Data/Functional/Implementation do còn 2 câu hỏi kỹ thuật có chủ đích không tự bịa (`TQ-01`: công thức/ngưỡng Duplicate Detection; `TQ-02`: đánh giá ToS từng website adapter đầu tiên).
-- **Remaining Blockers:** Project Owner ký duyệt cuối cùng bộ tài liệu trên nhánh `review/real-estate-product-documentation` trước khi khởi động Wave 1.
+- **Nội dung đã khắc phục (Post-Audit v2.0 Remediation):**
+  1. **Data Architecture Synchronization (Critical):** Đồng bộ 100% `DOMAIN_MODEL.md`, `ERD.md` và `DATA_DICTIONARY.md` (v2.0) — xóa hoàn toàn `Property.Status` & `OverallVerificationStatus` cũ, thay bằng 2 chiều độc lập (`AvailabilityStatus` 6 trạng thái & `VerificationStatus` 4 trạng thái + 6 nhóm xác minh), bổ sung đầy đủ thực thể/quan hệ/từ điển cho `PropertyTypeConfig`, `PropertyMedia`, `ViewingAppointment`, `Task` và `Reminder`.
+  2. **Duplicate Detection AC (High):** Cập nhật `AC-010` trong `ACCEPTANCE_CRITERIA.md` (v2.1) phân tách đủ 3 kết quả (`High` auto-merge, `Medium` user confirm, `Low` keep separate), bảo toàn `SourceRecord`, lịch sử gộp, Undo Merge, không ghi đè dữ liệu đã xác minh và giữ `TQ-01` mở.
+  3. **Internal Links (Medium):** Thay thế toàn bộ 24 đường dẫn `file:///e:/RealEstateManagement/...` trên 11 file bằng đường dẫn tương đối chuẩn Markdown; kết quả kiểm tra tự động: **`0` link `file:///` còn lại, `0` link tương đối bị gãy**.
+  4. **AC Metadata & Backup Coverage (Medium):** Cập nhật metadata `ACCEPTANCE_CRITERIA.md` v2.1 (tham chiếu `PRODUCT_BACKLOG.md` v2.0) và làm rõ gói sao lưu đầy đủ (`SQLite snapshot` + `media/` + `documents/` + `backup-manifest.json` SHA-256 + thứ tự khôi phục + xử lý lỗi thiếu/hỏng file + `PRE_RESTORE` snapshot) tại `SYSTEM_ARCHITECTURE.md`, `PROPERTY_SPEC.md` và `AC-019`.
+- **Remaining Blockers:** Project Owner ký duyệt cuối cùng trên nhánh `review/real-estate-product-documentation` trước khi khởi động Wave 1.
 
 ---
 
@@ -69,10 +72,12 @@
 | 7. Crawler vs Data Integrity & Compliance | **PASS** | Queue, adapters, pause/resume/cancel, tuân thủ ToS, không vượt CAPTCHA, không tự kết luận đã bán (`SOURCE_SPEC.md`). |
 | 8. NL Search vs Local Rule-based architecture | **PASS** | Luồng 4 bước, không AI/LLM, sẵn sàng mở rộng (`PRD.md`, `PROPERTY_SPEC.md`, `TECH_STACK.md`). |
 | 9. Matching vs NO-SCORING decision | **PASS** | Đã xóa sạch điểm %, trọng số 35/30/20/15, ngưỡng 70/40 tại `MATCHING_SPEC.md`, `WF_CUSTOMER_LIST_AND_DETAIL.md`, `PRODUCT_BACKLOG.md`, `ACCEPTANCE_CRITERIA.md`. |
-| 10. Backup/Restore vs Local storage | **PASS** | Daily auto backup, manual, selectable dir, retention cleanup, checksum, no Google Drive (`PROPERTY_SPEC.md`, `SYSTEM_ARCHITECTURE.md`). |
+| 10. Backup/Restore vs Local storage | **PASS** | Gói sao lưu đầy đủ (`SQLite snapshot` + `media/` + `documents/` + `backup-manifest.json` SHA-256), thứ tự khôi phục, `PRE_RESTORE` snapshot và xử lý file hỏng/thiếu đã đồng bộ tại `SYSTEM_ARCHITECTURE.md`, `PROPERTY_SPEC.md`, `AC-019`. |
 | 11. Authentication vs Security | **PASS** | 1 tài khoản cục bộ, Argon2id/bcrypt, phân biệt rõ với full-disk encryption (`SECURITY.md`). |
 | 12. Approved Tech Stack consistency | **PASS** | `TECH_STACK.md`, `SYSTEM_ARCHITECTURE.md`, `README.md` thống nhất 100% (bao gồm Drizzle ORM). |
-| 13. Backlog & AC vs Final MVP Scope | **PASS** | `PRODUCT_BACKLOG.md` & `ACCEPTANCE_CRITERIA.md` khớp hoàn toàn với MVP Scope v2.0. |
+| 13. Backlog & AC vs Final MVP Scope | **PASS** | `PRODUCT_BACKLOG.md` v2.0 & `ACCEPTANCE_CRITERIA.md` v2.1 (`AC-010` đủ 3 mức, `AC-015` NO SCORING, `AC-019` full bundle) khớp hoàn toàn với MVP Scope v2.0. |
+| 14. Internal Markdown Links | **PASS** | `0` link `file:///` còn lại; `0` link tương đối `.md` bị gãy trên toàn bộ 38 file. |
+| 15. Data Architecture 3-way Sync | **PASS** | `DOMAIN_MODEL.md`, `ERD.md`, `DATA_DICTIONARY.md` (v2.0) đồng bộ 100% tên thực thể, khóa ngoại và enum. |
 
 ---
 
@@ -98,7 +103,7 @@
 | 1. **Product Discovery readiness** | **READY** | Toàn bộ `OQ-01`–`OQ-10` và `OQ-MATCH-01/02` đã `RESOLVED` và hợp nhất vào `DISCOVERY_DECISIONS.md` v2.0. |
 | 2. **PRD readiness** | **READY** | `PRD.md`, `MVP_SCOPE.md`, `BUSINESS_RULES.md` v2.0 nhất quán 100%, không còn mâu thuẫn phạm vi. |
 | 3. **UX readiness** | **READY** | Đầy đủ 12 UX Patterns, 27 màn hình, 5 bộ wireframe low-fi (đã bỏ điểm % Matching) & Design System 19 components. |
-| 4. **Data Architecture readiness** | **READY WITH LIMITATIONS** | `DOMAIN_MODEL.md` v2.0 đã đủ thực thể (`PropertyTypeConfig`, `PropertyMedia`, `Task`, `ViewingAppointment`), cần cập nhật chi tiết từng cột mới vào sơ đồ `ERD.md` & `DATA_DICTIONARY.md` khi thiết kế schema Drizzle ở đầu Wave 1. |
+| 4. **Data Architecture readiness** | **READY** | `DOMAIN_MODEL.md`, `ERD.md` và `DATA_DICTIONARY.md` v2.0 đã đồng bộ 100% tên thực thể, 2 chiều trạng thái độc lập, `PropertyTypeConfig`, `PropertyMedia`, `ViewingAppointment`, `Task`, `Reminder`. |
 | 5. **Functional Specification readiness** | **READY WITH LIMITATIONS** | Đầy đủ cho Property, Source, CRM, Matching (NO SCORING); còn `TQ-01` (ngưỡng Duplicate) & `TQ-02` (danh sách adapter Crawler) cần chốt trước Wave 2. |
 | 6. **Technical Architecture readiness** | **READY** | Approved Tech Stack (React/Fastify/SQLite WAL+FTS5/Drizzle ORM/ExcelJS/PapaParse/Cheerio/Playwright) đã đồng bộ xuyên suốt. |
 | 7. **Implementation readiness** | **READY WITH LIMITATIONS** | Wave 1 (`PBI-001`–`PBI-006`) sẵn sàng khởi động ngay sau khi Project Owner ký duyệt bộ tài liệu; Wave 2 cần chốt thêm `TQ-01` & `TQ-02`. |

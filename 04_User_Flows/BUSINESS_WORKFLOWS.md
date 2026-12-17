@@ -2,7 +2,7 @@
 
 > **Phiên bản:** v1.0  
 > **Ngày cập nhật:** 2026-12-17  
-> **Trạng thái:** Proposed (Đồng bộ với [PRD.md](file:///e:/RealEstateManagement/02_Product_Requirements/PRD.md) v1.0, [BUSINESS_RULES.md](file:///e:/RealEstateManagement/02_Product_Requirements/BUSINESS_RULES.md) v1.0 và [SITEMAP.md](file:///e:/RealEstateManagement/03_Information_Architecture/SITEMAP.md) v1.0)
+> **Trạng thái:** Proposed (Đồng bộ với [PRD.md](../02_Product_Requirements/PRD.md) v1.0, [BUSINESS_RULES.md](../02_Product_Requirements/BUSINESS_RULES.md) v1.0 và [SITEMAP.md](../03_Information_Architecture/SITEMAP.md) v1.0)
 
 ---
 

@@ -2,7 +2,7 @@
 
 > **Phiên bản:** v1.0  
 > **Ngày cập nhật:** 2026-12-17  
-> **Trạng thái:** Proposed (Chưa triển khai frontend; đồng bộ với [UX_SPECIFICATION.md](file:///e:/RealEstateManagement/07_UX_Design/UX_SPECIFICATION.md) v1.0)
+> **Trạng thái:** Proposed (Chưa triển khai frontend; đồng bộ với [UX_SPECIFICATION.md](../07_UX_Design/UX_SPECIFICATION.md) v1.0)
 
 ---
 

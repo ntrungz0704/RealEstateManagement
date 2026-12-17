@@ -2,7 +2,7 @@
 
 > **Phiên bản:** v1.0  
 > **Ngày cập nhật:** 2026-12-17  
-> **Trạng thái:** Proposed (Chưa triển khai frontend; đồng bộ với [DESIGN_TOKENS.md](file:///e:/RealEstateManagement/08_UI_Design_System/DESIGN_TOKENS.md) v1.0)
+> **Trạng thái:** Proposed (Chưa triển khai frontend; đồng bộ với [DESIGN_TOKENS.md](./DESIGN_TOKENS.md) v1.0)
 
 ---
 

@@ -2,7 +2,7 @@
 
 > **Phiên bản:** v1.0  
 > **Ngày cập nhật:** 2026-12-17  
-> **Trạng thái:** Proposed (Chờ Project Owner xác nhận; đồng bộ với [PRD.md](file:///e:/RealEstateManagement/02_Product_Requirements/PRD.md) v1.0)
+> **Trạng thái:** Proposed (Chờ Project Owner xác nhận; đồng bộ với [PRD.md](../02_Product_Requirements/PRD.md) v1.0)
 
 ---
 

@@ -4,7 +4,7 @@
 > **Phiên bản:** v2.0  
 > **Ngày cập nhật:** 2026-12-17  
 > **Trạng thái:** Finalized Draft (Đã cập nhật toàn bộ `OQ-01`–`OQ-10` và `OQ-MATCH-01/02`; chờ Project Owner ký duyệt cuối)  
-> **Tài liệu tham chiếu:** [PROJECT_OVERVIEW.md](file:///e:/RealEstateManagement/00_Project_Context/PROJECT_OVERVIEW.md), [DISCOVERY_DECISIONS.md](file:///e:/RealEstateManagement/01_Product_Discovery/DISCOVERY_DECISIONS.md), [MVP_SCOPE.md](file:///e:/RealEstateManagement/02_Product_Requirements/MVP_SCOPE.md), [BUSINESS_RULES.md](file:///e:/RealEstateManagement/02_Product_Requirements/BUSINESS_RULES.md), [OPEN_QUESTIONS.md](file:///e:/RealEstateManagement/01_Product_Discovery/OPEN_QUESTIONS.md)
+> **Tài liệu tham chiếu:** [PROJECT_OVERVIEW.md](../00_Project_Context/PROJECT_OVERVIEW.md), [DISCOVERY_DECISIONS.md](../01_Product_Discovery/DISCOVERY_DECISIONS.md), [MVP_SCOPE.md](./MVP_SCOPE.md), [BUSINESS_RULES.md](./BUSINESS_RULES.md), [OPEN_QUESTIONS.md](../01_Product_Discovery/OPEN_QUESTIONS.md)
 
 ---
 

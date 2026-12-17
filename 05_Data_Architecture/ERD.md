@@ -1,8 +1,8 @@
 # ERD — Sơ đồ thực thể quan hệ (Entity Relationship Diagram)
 
-> **Phiên bản:** v1.0  
+> **Phiên bản:** v2.0  
 > **Ngày cập nhật:** 2026-12-17  
-> **Trạng thái:** Proposed (Mô hình khái niệm/logic, chưa gắn với hệ quản trị CSDL cụ thể; đồng bộ với [DOMAIN_MODEL.md](file:///e:/RealEstateManagement/05_Data_Architecture/DOMAIN_MODEL.md) v1.0)
+> **Trạng thái:** Confirmed (Đồng bộ 100% với [DOMAIN_MODEL.md](./DOMAIN_MODEL.md) v2.0 và [DATA_DICTIONARY.md](./DATA_DICTIONARY.md) v2.0 — đã cập nhật 2 chiều trạng thái độc lập, `PROPERTY_TYPE_CONFIG`, `PROPERTY_MEDIA`, `VIEWING_APPOINTMENT` và `TASK`)
 
 ---
 
@@ -10,6 +10,7 @@
 
 ```mermaid
 erDiagram
+    PROPERTY_TYPE_CONFIG ||--o{ PROPERTY : "phan loai"
     PROPERTY_SOURCE ||--o{ SOURCE_RECORD : "cung cap"
     PROPERTY_SOURCE ||--o{ CRAWL_JOB : "chay thu thap"
     CRAWL_JOB ||--o{ CRAWL_RESULT : "ghi nhan"
@@ -19,20 +20,30 @@ erDiagram
 
     PROPERTY ||--|| PROPERTY_LOCATION : "co vi tri"
     PROPERTY ||--o{ PROPERTY_FEATURE : "co custom fields"
-    PROPERTY ||--o{ PROPERTY_MEDIA : "co anh/media"
-    PROPERTY ||--o{ PROPERTY_VERIFICATION : "xac minh theo nhom"
+    PROPERTY ||--o{ PROPERTY_MEDIA : "co anh va tai lieu"
+    PROPERTY ||--o{ PROPERTY_VERIFICATION : "xac minh 6 nhom"
     PROPERTY ||--o{ PROPERTY_HISTORY : "luu lich su"
+
+    PROPERTY_TYPE_CONFIG {
+        string Code PK
+        string CategoryGroup
+        string DisplayName
+        boolean IsDefault
+        boolean IsActive
+        int SortOrder
+        datetime CreatedAt
+    }
 
     PROPERTY {
         uuid Id PK
         string Code UK
         string Title
         enum TransactionType
-        string PropertyType
+        string PropertyTypeCode FK
         decimal PriceVnd
         decimal AreaSqm
-        enum Status
-        enum OverallVerificationStatus
+        enum AvailabilityStatus
+        enum VerificationStatus
         text Notes
         datetime CreatedAt
         datetime UpdatedAt
@@ -60,10 +71,25 @@ erDiagram
         enum ValueType
     }
 
+    PROPERTY_MEDIA {
+        uuid Id PK
+        uuid PropertyId FK
+        enum MediaType
+        string Category
+        string FileName
+        string RelativeFilePath
+        string MimeType
+        int FileSizeBytes
+        string ChecksumSha256
+        boolean IsPrimary
+        int SortOrder
+        datetime UploadedAt
+    }
+
     PROPERTY_VERIFICATION {
         uuid Id PK
         uuid PropertyId FK
-        string VerificationGroup
+        enum VerificationGroup
         enum Status
         text Note
         datetime VerifiedAt
@@ -98,7 +124,7 @@ erDiagram
         string ExternalUrl
         json RawPayload
         json NormalizedPayload
-        decimal DuplicateScore
+        enum DuplicateConfidence
         enum DuplicateStatus
         datetime CollectedAt
     }
@@ -156,6 +182,9 @@ erDiagram
     PROPERTY ||--o{ SHORTLIST_ITEM : "nam trong"
     PROPERTY ||--o| FAVORITE : "duoc yeu thich"
 
+    CUSTOMER |o--o{ TASK : "gan cong viec"
+    PROPERTY |o--o{ TASK : "gan cong viec"
+    TASK |o--o{ REMINDER : "co nhac viec"
     CUSTOMER |o--o{ REMINDER : "nhac viec"
     PROPERTY |o--o{ REMINDER : "nhac viec"
     REMINDER |o--o{ NOTIFICATION : "tao thong bao"
@@ -177,8 +206,8 @@ erDiagram
         uuid Id PK
         uuid CustomerId FK
         enum TransactionType
-        string PropertyTypes
-        string TargetAreas
+        json PropertyTypeCodes
+        json TargetAreas
         decimal MinPriceVnd
         decimal MaxPriceVnd
         decimal MinAreaSqm
@@ -222,8 +251,24 @@ erDiagram
         uuid CustomerId FK
         uuid PropertyId FK
         datetime ScheduledAt
+        string Location
         enum Status
-        text Note
+        text OutcomeNote
+        datetime CreatedAt
+        datetime UpdatedAt
+    }
+
+    TASK {
+        uuid Id PK
+        uuid CustomerId FK
+        uuid PropertyId FK
+        string Title
+        text Description
+        datetime DueAt
+        enum Status
+        datetime CompletedAt
+        datetime CreatedAt
+        datetime UpdatedAt
     }
 
     SHORTLIST {
@@ -253,6 +298,7 @@ erDiagram
 
     REMINDER {
         uuid Id PK
+        uuid TaskId FK
         uuid CustomerId FK
         uuid PropertyId FK
         string Title
@@ -277,9 +323,9 @@ erDiagram
 
 ## 3. Các thực thể Hệ thống độc lập (Standalone Supporting Entities)
 
-- `USER_ACCOUNT` (`Id`, `Username`, `PasswordHash`, `LastLoginAt`, `UpdatedAt`)
+- `USER_ACCOUNT` (`Id` PK, `Username` UK, `PasswordHash`, `LastLoginAt`, `UpdatedAt`)
 - `SYSTEM_SETTING` (`Key` PK, `ValueJson`, `UpdatedAt`)
-- `BACKUP_RECORD` (`Id` PK, `BackupType`, `FilePath`, `FileSizeBytes`, `Checksum`, `Status`, `CreatedAt`)
+- `BACKUP_RECORD` (`Id` PK, `BackupType`, `BackupDirPath`, `ManifestFilePath`, `TotalSizeBytes`, `ManifestChecksumSha256`, `Status`, `CreatedAt`)
 
 ---
 
@@ -287,4 +333,5 @@ erDiagram
 
 | Phiên bản | Ngày | Nội dung thay đổi |
 |---|---|---|
-| v1.0 | 2026-12-17 | Thiết kế sơ đồ ERD bằng Mermaid cho toàn bộ các thực thể MVP. |
+| v2.0 | 2026-12-17 | Đồng bộ hoàn toàn ERD với `DOMAIN_MODEL.md` v2.0: thay `Status`/`OverallVerificationStatus` bằng `AvailabilityStatus` (6 trạng thái) & `VerificationStatus` (4 trạng thái); bổ sung đầy đủ thực thể và quan hệ cho `PROPERTY_TYPE_CONFIG`, `PROPERTY_MEDIA`, `VIEWING_APPOINTMENT`, `TASK`. |
+| v1.0 | 2026-12-17 | Thiết kế sơ đồ ERD ban đầu bằng Mermaid. |

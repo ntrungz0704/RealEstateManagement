@@ -2,7 +2,7 @@
 
 > **Phiên bản:** v1.0  
 > **Ngày cập nhật:** 2026-12-17  
-> **Trạng thái:** Proposed (Chờ Project Owner xác nhận; đồng bộ với [SITEMAP.md](file:///e:/RealEstateManagement/03_Information_Architecture/SITEMAP.md))
+> **Trạng thái:** Proposed (Chờ Project Owner xác nhận; đồng bộ với [SITEMAP.md](./SITEMAP.md))
 
 ---
 

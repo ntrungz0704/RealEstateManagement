@@ -80,9 +80,15 @@ app/
 
 ### 3.3. File Storage & Backup Strategy
 - **File Storage (`OQ-02`):** Lưu ảnh BĐS và tài liệu PDF/cơ bản trong **thư mục dữ liệu cục bộ tách biệt** (`./data/media/`, `./data/documents/`), chỉ lưu metadata và đường dẫn tham chiếu trong SQLite (không lưu file nhị phân trực tiếp trong SQLite). Tách riêng `db/`, `backups/`, `temp_imports/`, `logs/`.
-- **Backup Strategy (`OQ-10`):**
-  - Hỗ trợ **Backup tự động hàng ngày** và **Backup thủ công ngay**, lưu vào thư mục cục bộ do người dùng chọn, có **chính sách lưu giữ (Retention Policy)** và **tự động dọn dẹp bản sao lưu quá hạn**.
-  - Dùng cơ chế sao lưu an toàn của SQLite (online backup API / `VACUUM INTO`), tính **SHA-256 Checksum**, lưu bản ghi vào `BackupRecord`; kiểm tra toàn vẹn & tạo `PRE_RESTORE` snapshot trước khi khôi phục. *(Google Drive nằm ngoài MVP)*.
+- **Backup Strategy — Gói sao lưu đầy đủ để khôi phục nguyên trạng ứng dụng (`OQ-02`, `OQ-10`):**
+  - **Phạm vi gói sao lưu (Complete Backup Bundle):** Mỗi bản sao lưu là một gói đồng nhất gồm 4 thành phần: (1) **SQLite database snapshot** (tạo qua online backup API / `VACUUM INTO` để đảm bảo nhất quán giao dịch), (2) **Thư mục ảnh BĐS (`./data/media/`)**, (3) **Thư mục tài liệu PDF/cơ bản (`./data/documents/`)**, và (4) **Backup Manifest (`backup-manifest.json`)** ghi phiên bản schema, thời điểm, danh sách file và mã **SHA-256 checksum** cho từng file.
+  - **Tính nhất quán & Lịch trình:** Hỗ trợ **Backup tự động hàng ngày** và **Backup thủ công ngay**, lưu vào thư mục cục bộ do người dùng chọn, có **chính sách lưu giữ (Retention Policy)** và **tự động dọn dẹp các bản quá hạn**. *(Google Drive nằm ngoài MVP)*.
+  - **Quy trình Restore & Kiểm tra toàn vẹn:**
+    1. Kiểm tra tồn tại và khớp **SHA-256 checksum** của `backup-manifest.json`, file SQLite và toàn bộ file media/documents trước khi chạm vào dữ liệu hiện tại.
+    2. Nếu **SQLite snapshot thiếu hoặc sai checksum** → Từ chối Restore ngay, giữ nguyên trạng thái hiện tại và báo lỗi rõ ràng.
+    3. Nếu **file media/document thiếu hoặc sai checksum** → Cảnh báo danh sách file lỗi, không âm thầm bỏ qua và không báo khôi phục hoàn hảo; yêu cầu xác nhận hoặc hủy Restore.
+    4. Tạo **`PRE_RESTORE` snapshot** (gồm DB + media/documents hiện tại) để có thể quay lui nếu sự cố xảy ra giữa chừng.
+    5. **Thứ tự khôi phục:** Tạm dừng job crawler/ghi nền → Khôi phục file SQLite → Khôi phục thư mục `media/` và `documents/` → Xác minh đối chiếu metadata `PropertyMedia` với file thực tế → Mở lại ứng dụng.
 
 ### 3.4. Logging, Error Handling & Configuration
 - **Logging:** Structured JSON logs (xoay vòng file log theo ngày, giới hạn dung lượng) — **không bao giờ** ghi mật khẩu, session token hay dữ liệu nhạy cảm vào log.

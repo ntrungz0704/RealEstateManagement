@@ -189,8 +189,8 @@
 - **Optional Fields:** Tùy chọn mã hóa file backup (AES-256-GCM). *(Google Drive nằm ngoài MVP theo `OQ-10`)*.
 
 ### Processing
-- **Business Logic:** Hỗ trợ **Backup tự động hàng ngày** và **Backup thủ công ngay**; đóng gói cơ sở dữ liệu SQLite + metadata/cấu hình, tính `Checksum`, lưu vào thư mục người dùng chọn, ghi `BackupRecord` và **tự động dọn dẹp các bản sao lưu quá hạn theo Retention Policy**.
-- **Decision Rules (Restore):** Kiểm tra toàn vẹn (`Checksum`) trước khi khôi phục; tạo 1 bản `PRE_RESTORE` snapshot (`BR-OPS-04`) rồi mới khôi phục.
+- **Business Logic:** Hỗ trợ **Backup tự động hàng ngày** và **Backup thủ công ngay**. Mỗi gói sao lưu bao gồm đầy đủ: **SQLite database snapshot**, **thư mục ảnh BĐS (`media/`)**, **thư mục tài liệu (`documents/`)** và **backup manifest** chứa SHA-256 checksum từng file. Lưu vào thư mục cục bộ do người dùng chọn, ghi `BackupRecord` và **tự động dọn dẹp bản quá hạn theo Retention Policy**.
+- **Decision Rules (Restore):** Kiểm tra toàn vẹn manifest và checksum của DB + media/documents trước khi khôi phục; tạo `PRE_RESTORE` snapshot (DB + media/documents hiện tại); khôi phục theo thứ tự (tạm dừng ghi → SQLite → media/documents → đối chiếu tham chiếu). Nếu DB hỏng/thiếu thì hủy toàn bộ Restore; nếu media/documents hỏng/thiếu thì báo lỗi rõ ràng, không báo thành công giả.
 
 ### Outputs
 - **Results:** File sao lưu cục bộ + bản ghi `BackupRecord` (`COMPLETED`/`FAILED`).
