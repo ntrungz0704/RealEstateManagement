@@ -128,6 +128,90 @@ describe("PBI-008 Local Vietnamese Rule-based Parser (Unit Tests)", () => {
     expect(fallback.status).toBe("FALLBACK");
     expect(fallback.ftsQuery).toBe("view sông công viên yên tĩnh");
   });
+
+  it("DEF-01 A: parses area at different positions in the query", () => {
+    const r1 = parseNaturalLanguageQuery("nhà dưới 100m2 quận 7", TYPE_OPTIONS);
+    expect(r1.status).toBe("STRUCTURED");
+    expect(r1.filters).toEqual({ maxArea: 100, district: "Quận 7" });
+
+    const r2 = parseNaturalLanguageQuery("nhà quận 7 dưới 100m2", TYPE_OPTIONS);
+    expect(r2.status).toBe("STRUCTURED");
+    expect(r2.filters).toEqual({ district: "Quận 7", maxArea: 100 });
+
+    const r3 = parseNaturalLanguageQuery(
+      "nhà từ 50m2 đến 100m2 tại quận 7",
+      TYPE_OPTIONS,
+    );
+    expect(r3.status).toBe("STRUCTURED");
+    expect(r3.filters).toEqual({
+      minArea: 50,
+      maxArea: 100,
+      district: "Quận 7",
+    });
+
+    const r4 = parseNaturalLanguageQuery(
+      "nhà phố quận 7 diện tích trên 75 m² đã xác minh",
+      TYPE_OPTIONS,
+    );
+    expect(r4.status).toBe("STRUCTURED");
+    expect(r4.filters).toEqual({
+      propertyTypeCode: "TOWNHOUSE",
+      district: "Quận 7",
+      minArea: 75,
+      verificationStatus: "VERIFIED",
+    });
+  });
+
+  it("DEF-01 B & C: parses all area unit variants and decimal formats", () => {
+    expect(
+      parseNaturalLanguageQuery("nhà dưới 100m2", TYPE_OPTIONS).filters,
+    ).toEqual({
+      maxArea: 100,
+    });
+    expect(
+      parseNaturalLanguageQuery("nhà trên 100 m²", TYPE_OPTIONS).filters,
+    ).toEqual({
+      minArea: 100,
+    });
+    expect(
+      parseNaturalLanguageQuery("nhà dưới 100 mét vuông", TYPE_OPTIONS).filters,
+    ).toEqual({ maxArea: 100 });
+    expect(
+      parseNaturalLanguageQuery("nhà trên 100 met vuong", TYPE_OPTIONS).filters,
+    ).toEqual({ minArea: 100 });
+
+    expect(
+      parseNaturalLanguageQuery("nhà dưới 85,5m2", TYPE_OPTIONS).filters,
+    ).toEqual({
+      maxArea: 85.5,
+    });
+    expect(
+      parseNaturalLanguageQuery("nhà trên 60.5 m²", TYPE_OPTIONS).filters,
+    ).toEqual({
+      minArea: 60.5,
+    });
+    expect(
+      parseNaturalLanguageQuery("nhà từ 50,5m2 đến 100,5m2", TYPE_OPTIONS)
+        .filters,
+    ).toEqual({ minArea: 50.5, maxArea: 100.5 });
+  });
+
+  it("DEF-01 D: rejects invalid, zero, or conflicting area ranges without inventing filters", () => {
+    const conflictArea = parseNaturalLanguageQuery(
+      "nhà từ 100m2 đến 50m2",
+      TYPE_OPTIONS,
+    );
+    expect(conflictArea.status).toBe("AMBIGUOUS");
+    expect(conflictArea.filters.minArea).toBeUndefined();
+    expect(conflictArea.filters.maxArea).toBeUndefined();
+
+    const zeroArea = parseNaturalLanguageQuery("nhà dưới 0m2", TYPE_OPTIONS);
+    expect(zeroArea.filters.maxArea).toBeUndefined();
+
+    const missingUnit = parseNaturalLanguageQuery("nhà dưới 100", TYPE_OPTIONS);
+    expect(missingUnit.filters.maxArea).toBeUndefined();
+    expect(missingUnit.filters.maxPrice).toBeUndefined();
+  });
 });
 
 describe("PBI-008 Parse API & SQLite FTS5 Fallback Integration", () => {

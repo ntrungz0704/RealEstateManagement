@@ -424,9 +424,10 @@ export function parseNaturalLanguageQuery(
 
   // 7. Area range parsing
   const areaUnitPattern = "(?:m2|m²|mét vuông|met vuong)";
+  const areaEndBoundary = "(?=\\s|$)";
   const areaRangeMatch = consumePattern(
     new RegExp(
-      `(?:từ|tu|khoảng|khoang)\\s+(\\d+(?:[.,]\\d+)?)\\s*(?:${areaUnitPattern})?\\s+(?:đến|den|tới|toi|-)\\s+(\\d+(?:[.,]\\d+)?)\\s*${areaUnitPattern}\(?=\s|$)`,
+      `(?:từ|tu|khoảng|khoang)\\s+(\\d+(?:[.,]\\d+)?)\\s*(?:${areaUnitPattern})?\\s+(?:đến|den|tới|toi|-)\\s+(\\d+(?:[.,]\\d+)?)\\s*${areaUnitPattern}${areaEndBoundary}`,
       "i",
     ),
   );
@@ -461,7 +462,7 @@ export function parseNaturalLanguageQuery(
   } else {
     const maxAreaMatch = consumePattern(
       new RegExp(
-        `(?:dưới|duoi|nhỏ hơn|nho hon|tối đa|toi da|<=|<)\\s*(\\d+(?:[.,]\\d+)?)\\s*${areaUnitPattern}\(?=\s|$)`,
+        `(?:dưới|duoi|nhỏ hơn|nho hon|tối đa|toi da|<=|<)\\s*(\\d+(?:[.,]\\d+)?)\\s*${areaUnitPattern}${areaEndBoundary}`,
         "i",
       ),
     );
@@ -480,7 +481,7 @@ export function parseNaturalLanguageQuery(
 
     const minAreaMatch = consumePattern(
       new RegExp(
-        `(?:trên|tren|lớn hơn|lon hon|tối thiểu|toi thieu|>=|>)\\s*(\\d+(?:[.,]\\d+)?)\\s*${areaUnitPattern}\(?=\s|$)`,
+        `(?:trên|tren|lớn hơn|lon hon|tối thiểu|toi thieu|>=|>)\\s*(\\d+(?:[.,]\\d+)?)\\s*${areaUnitPattern}${areaEndBoundary}`,
         "i",
       ),
     );
