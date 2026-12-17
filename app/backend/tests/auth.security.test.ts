@@ -5,7 +5,6 @@ import { applyAuthMigrations } from "../src/core/db/migrate.js";
 import { createSqliteConnection } from "../src/core/db/sqlite.js";
 import {
   CURRENT_SCRYPT_PARAMS,
-  getDummyPasswordHash,
   hashPassword,
   needsRehash,
   parseAndValidateStoredHash,
@@ -46,16 +45,15 @@ describe("PBI-001 Final Security Remediation (R1, R2, R3 & Migration Safety)", (
     }
   });
 
-  describe("R3.1 — R-04 Username mismatch / Dummy hash verification", () => {
-    it("uses dummy hash when username does not exist, stored hash when it does, and returns identical errors", async () => {
-      const dummyHash = await getDummyPasswordHash();
+  describe("R3.1 — R-04 Timing Equalization (Cold-start, Legacy & Current Hash)", () => {
+    it("Test A, B, C, E: cold-start unknown username does not generate a new hash, uses storedHash, creates no session, and returns identical 401", async () => {
       const verifySpy = vi.fn(verifyPassword);
-      const dummySpy = vi.fn(async () => dummyHash);
+      const hashSpy = vi.fn(hashPassword);
 
       built = await makeApp({
         authCryptoDeps: {
           verifyPassword: verifySpy,
-          getDummyPasswordHash: dummySpy,
+          hashPassword: hashSpy,
         },
       });
 
@@ -71,35 +69,89 @@ describe("PBI-001 Final Security Remediation (R1, R2, R3 & Migration Safety)", (
       const storedHash = String(storedRow.rows[0]?.password_hash ?? "");
 
       verifySpy.mockClear();
-      dummySpy.mockClear();
+      hashSpy.mockClear();
 
-      // 1. Unknown username -> must call getDummyPasswordHash and verify against dummyHash
+      // Test A & C: Cold-start unknown username -> 0 hashPassword calls, 1 verifyPassword against storedHash
       const unknownUserRes = await built.app.inject({
         method: "POST",
         url: "/api/v1/auth/login",
         payload: { username: "unknown-user", password: "ValidPassword123!" },
       });
       expect(unknownUserRes.statusCode).toBe(401);
-      expect(dummySpy).toHaveBeenCalledTimes(1);
+      expect(unknownUserRes.headers["set-cookie"]).toBeUndefined();
+      expect(hashSpy).not.toHaveBeenCalled();
       expect(verifySpy).toHaveBeenCalledTimes(1);
-      expect(verifySpy).toHaveBeenCalledWith("ValidPassword123!", dummyHash);
+      expect(verifySpy).toHaveBeenCalledWith("ValidPassword123!", storedHash);
+
+      // Confirm only the 1 setup session exists (no session created for unknown user)
+      const sessionCount = await built.dbConn.client.execute(
+        "SELECT COUNT(*) AS cnt FROM auth_sessions",
+      );
+      expect(Number(sessionCount.rows[0]?.cnt)).toBe(1);
 
       verifySpy.mockClear();
-      dummySpy.mockClear();
+      hashSpy.mockClear();
 
-      // 2. Existing username with wrong password -> must verify against storedHash (not dummyHash)
+      // Test B & E: Existing username with incorrect password -> identical verifyPassword call & 401 response
       const wrongPassRes = await built.app.inject({
         method: "POST",
         url: "/api/v1/auth/login",
         payload: { username: "realowner", password: "WrongPassword999!" },
       });
       expect(wrongPassRes.statusCode).toBe(401);
-      expect(dummySpy).not.toHaveBeenCalled();
+      expect(hashSpy).not.toHaveBeenCalled();
       expect(verifySpy).toHaveBeenCalledTimes(1);
       expect(verifySpy).toHaveBeenCalledWith("WrongPassword999!", storedHash);
-
-      // 3. Responses must be indistinguishable (do not reveal username existence)
       expect(unknownUserRes.json()).toEqual(wrongPassRes.json());
+    });
+
+    it("Test D: legacy hash (N=16384,r=8,p=1) uses identical storedHash verification path for both unknown and known usernames", async () => {
+      const legacyHash = await hashPassword("LegacyPassword123!", {
+        N: 16384,
+        r: 8,
+        p: 1,
+      });
+      const verifySpy = vi.fn(verifyPassword);
+      const hashSpy = vi.fn(hashPassword);
+
+      built = await makeApp({
+        authCryptoDeps: {
+          verifyPassword: verifySpy,
+          hashPassword: hashSpy,
+        },
+      });
+
+      const nowIso = currentTime.toISOString();
+      await built.dbConn.client.execute({
+        sql: `INSERT INTO user_accounts (id, username, password_hash, failed_login_attempts, created_at, updated_at)
+              VALUES (?, ?, ?, 0, ?, ?)`,
+        args: ["legacy-r04-id", "legacyowner", legacyHash, nowIso, nowIso],
+      });
+
+      // Unknown username against legacy account
+      const unknownRes = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        payload: { username: "nonexistent", password: "LegacyPassword123!" },
+      });
+      expect(unknownRes.statusCode).toBe(401);
+      expect(hashSpy).not.toHaveBeenCalled();
+      expect(verifySpy).toHaveBeenCalledTimes(1);
+      expect(verifySpy).toHaveBeenCalledWith("LegacyPassword123!", legacyHash);
+
+      verifySpy.mockClear();
+
+      // Existing username with wrong password against legacy account
+      const wrongPassRes = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        payload: { username: "legacyowner", password: "WrongPassword!" },
+      });
+      expect(wrongPassRes.statusCode).toBe(401);
+      expect(hashSpy).not.toHaveBeenCalled();
+      expect(verifySpy).toHaveBeenCalledTimes(1);
+      expect(verifySpy).toHaveBeenCalledWith("WrongPassword!", legacyHash);
+      expect(unknownRes.json()).toEqual(wrongPassRes.json());
     });
   });
 

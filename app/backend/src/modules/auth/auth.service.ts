@@ -6,7 +6,6 @@ import type * as schema from "../../core/db/schema.js";
 import { authSessions, userAccounts } from "../../core/db/schema.js";
 import {
   generateSessionToken,
-  getDummyPasswordHash,
   hashPassword,
   hashSessionToken,
   needsRehash,
@@ -53,7 +52,7 @@ function isUniqueConstraintError(err: unknown): boolean {
 
 export interface AuthCryptoDeps {
   verifyPassword: (plaintext: string, storedHash: string) => Promise<boolean>;
-  getDummyPasswordHash: () => Promise<string>;
+  hashPassword: (plaintext: string) => Promise<string>;
 }
 
 export class AuthService {
@@ -68,8 +67,7 @@ export class AuthService {
   ) {
     this.cryptoDeps = {
       verifyPassword: cryptoDeps?.verifyPassword ?? verifyPassword,
-      getDummyPasswordHash:
-        cryptoDeps?.getDummyPasswordHash ?? getDummyPasswordHash,
+      hashPassword: cryptoDeps?.hashPassword ?? hashPassword,
     };
   }
 
@@ -87,7 +85,7 @@ export class AuthService {
   ): Promise<{ user: SafeUser; token: string; maxAgeSeconds: number }> {
     const nowIso = this.now().toISOString();
     const id = crypto.randomUUID();
-    const passwordHash = await hashPassword(password);
+    const passwordHash = await this.cryptoDeps.hashPassword(password);
 
     // R-01: Rely on DB-level unique index idx_user_accounts_single_row for atomic concurrency safety
     try {
@@ -161,14 +159,15 @@ export class AuthService {
       });
     }
 
-    // R-04: Always run comparable scrypt verification work regardless of username match
+    // R-04: Single-user app — always verify against the single stored account.passwordHash
+    // and discard the result if username does not match. Eliminates cold-start dummy hash
+    // generation (R-04-A) and legacy vs current work-factor discrepancy (R-04-B).
     const usernameMatches = account.username === username;
-    const hashToCheck = usernameMatches
-      ? account.passwordHash
-      : await this.cryptoDeps.getDummyPasswordHash();
-    const passwordMatches =
-      (await this.cryptoDeps.verifyPassword(password, hashToCheck)) &&
-      usernameMatches;
+    const verified = await this.cryptoDeps.verifyPassword(
+      password,
+      account.passwordHash,
+    );
+    const passwordMatches = verified && usernameMatches;
 
     if (!passwordMatches) {
       // R-02: Atomic SQL increment & conditional lockout
@@ -308,7 +307,7 @@ export class AuthService {
       );
     }
 
-    const newHash = await hashPassword(newPassword);
+    const newHash = await this.cryptoDeps.hashPassword(newPassword);
     const currentTime = this.now();
     const nowIso = currentTime.toISOString();
     const token = generateSessionToken();
