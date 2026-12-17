@@ -32,8 +32,9 @@ export async function buildApp(
     logger: options.logger ?? env.NODE_ENV !== "test",
   });
 
+  // R-05: Single canonical local origin matching Vite (--host 127.0.0.1) & SameSite=Strict cookie
   await app.register(cors, {
-    origin: ["http://127.0.0.1:5173", "http://localhost:5173"],
+    origin: ["http://127.0.0.1:5173"],
     credentials: true,
   });
 
@@ -47,6 +48,7 @@ export async function buildApp(
 
   const authService = new AuthService(
     dbConn.db,
+    dbConn.client,
     {
       sessionTimeoutHours: env.SESSION_TIMEOUT_HOURS,
       loginMaxAttempts: env.LOGIN_MAX_ATTEMPTS,

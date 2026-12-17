@@ -1,12 +1,15 @@
 import crypto from "node:crypto";
+import type { Client } from "@libsql/client";
 import { eq, lt } from "drizzle-orm";
 import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import type * as schema from "../../core/db/schema.js";
 import { authSessions, userAccounts } from "../../core/db/schema.js";
 import {
   generateSessionToken,
+  getDummyPasswordHash,
   hashPassword,
   hashSessionToken,
+  needsRehash,
   verifyPassword,
 } from "./password.js";
 
@@ -40,9 +43,18 @@ export class AuthError extends Error {
   }
 }
 
+function isUniqueConstraintError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    msg.includes("UNIQUE constraint failed") ||
+    msg.includes("SQLITE_CONSTRAINT")
+  );
+}
+
 export class AuthService {
   constructor(
     private readonly db: LibSQLDatabase<typeof schema>,
+    private readonly client: Client,
     private readonly config: AuthConfig,
     private readonly now: () => Date = () => new Date(),
   ) {}
@@ -59,29 +71,32 @@ export class AuthService {
     username: string,
     password: string,
   ): Promise<{ user: SafeUser; token: string; maxAgeSeconds: number }> {
-    const initialized = await this.isInitialized();
-    if (initialized) {
-      throw new AuthError(
-        "ALREADY_INITIALIZED",
-        409,
-        "Tài khoản quản lý đã được thiết lập. Hệ thống chỉ hỗ trợ một tài khoản duy nhất.",
-      );
-    }
-
     const nowIso = this.now().toISOString();
     const id = crypto.randomUUID();
     const passwordHash = await hashPassword(password);
 
-    await this.db.insert(userAccounts).values({
-      id,
-      username,
-      passwordHash,
-      failedLoginAttempts: 0,
-      lockedUntil: null,
-      lastLoginAt: nowIso,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    });
+    // R-01: Rely on DB-level unique index idx_user_accounts_single_row for atomic concurrency safety
+    try {
+      await this.db.insert(userAccounts).values({
+        id,
+        username,
+        passwordHash,
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        lastLoginAt: nowIso,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+    } catch (err: unknown) {
+      if (isUniqueConstraintError(err)) {
+        throw new AuthError(
+          "ALREADY_INITIALIZED",
+          409,
+          "Tài khoản quản lý đã được thiết lập. Hệ thống chỉ hỗ trợ một tài khoản duy nhất.",
+        );
+      }
+      throw err;
+    }
 
     const { token, maxAgeSeconds } = await this.createSession(id);
     return {
@@ -106,6 +121,8 @@ export class AuthService {
     }
 
     const currentTime = this.now();
+    const nowIso = currentTime.toISOString();
+
     if (account.lockedUntil) {
       const lockedUntilDate = new Date(account.lockedUntil);
       if (currentTime < lockedUntilDate) {
@@ -121,42 +138,50 @@ export class AuthService {
           `Tài khoản đang tạm khóa do đăng nhập sai nhiều lần. Vui lòng thử lại sau ${remainingMinutes} phút.`,
         );
       }
-      // Lockout expired: reset attempts before evaluating new attempt
-      await this.db
-        .update(userAccounts)
-        .set({
-          failedLoginAttempts: 0,
-          lockedUntil: null,
-          updatedAt: currentTime.toISOString(),
-        })
-        .where(eq(userAccounts.id, account.id));
-      account.failedLoginAttempts = 0;
-      account.lockedUntil = null;
+      // Atomically clear expired lockout
+      await this.client.execute({
+        sql: `UPDATE user_accounts
+              SET failed_login_attempts = 0, locked_until = NULL, updated_at = ?
+              WHERE id = ? AND locked_until IS NOT NULL AND locked_until <= ?`,
+        args: [nowIso, account.id, nowIso],
+      });
     }
 
+    // R-04: Always run comparable scrypt verification work regardless of username match
+    const usernameMatches = account.username === username;
+    const hashToCheck = usernameMatches
+      ? account.passwordHash
+      : await getDummyPasswordHash();
     const passwordMatches =
-      account.username === username &&
-      (await verifyPassword(password, account.passwordHash));
+      (await verifyPassword(password, hashToCheck)) && usernameMatches;
 
     if (!passwordMatches) {
-      const nextAttempts = account.failedLoginAttempts + 1;
-      const shouldLock = nextAttempts >= this.config.loginMaxAttempts;
-      const lockedUntil = shouldLock
-        ? new Date(
-            currentTime.getTime() + this.config.loginLockoutMinutes * 60 * 1000,
-          ).toISOString()
-        : null;
+      // R-02: Atomic SQL increment & conditional lockout
+      const lockoutTargetIso = new Date(
+        currentTime.getTime() + this.config.loginLockoutMinutes * 60 * 1000,
+      ).toISOString();
 
-      await this.db
-        .update(userAccounts)
-        .set({
-          failedLoginAttempts: nextAttempts,
-          lockedUntil,
-          updatedAt: currentTime.toISOString(),
-        })
-        .where(eq(userAccounts.id, account.id));
+      const updateRes = await this.client.execute({
+        sql: `UPDATE user_accounts
+              SET failed_login_attempts = failed_login_attempts + 1,
+                  locked_until = CASE
+                    WHEN failed_login_attempts + 1 >= ? THEN COALESCE(locked_until, ?)
+                    ELSE locked_until
+                  END,
+                  updated_at = ?
+              WHERE id = ? AND (locked_until IS NULL OR locked_until <= ?)
+              RETURNING failed_login_attempts, locked_until`,
+        args: [
+          this.config.loginMaxAttempts,
+          lockoutTargetIso,
+          nowIso,
+          account.id,
+          nowIso,
+        ],
+      });
 
-      if (shouldLock) {
+      const updated = updateRes.rows[0];
+      if (!updated || updated.locked_until !== null) {
         throw new AuthError(
           "ACCOUNT_LOCKED",
           429,
@@ -171,16 +196,30 @@ export class AuthService {
       );
     }
 
-    const nowIso = currentTime.toISOString();
-    await this.db
-      .update(userAccounts)
-      .set({
-        failedLoginAttempts: 0,
-        lockedUntil: null,
-        lastLoginAt: nowIso,
-        updatedAt: nowIso,
-      })
-      .where(eq(userAccounts.id, account.id));
+    // R-02: Atomically reset failures only if account is NOT currently locked (guards mixed concurrency)
+    const rehashRequired = needsRehash(account.passwordHash);
+    const updatedHash = rehashRequired
+      ? await hashPassword(password)
+      : account.passwordHash;
+
+    const successRes = await this.client.execute({
+      sql: `UPDATE user_accounts
+            SET failed_login_attempts = 0,
+                locked_until = NULL,
+                last_login_at = ?,
+                password_hash = ?,
+                updated_at = ?
+            WHERE id = ? AND (locked_until IS NULL OR locked_until <= ?)`,
+      args: [nowIso, updatedHash, nowIso, account.id, nowIso],
+    });
+
+    if (successRes.rowsAffected === 0) {
+      throw new AuthError(
+        "ACCOUNT_LOCKED",
+        429,
+        `Tài khoản đang tạm khóa do đăng nhập sai nhiều lần. Vui lòng thử lại sau.`,
+      );
+    }
 
     const { token, maxAgeSeconds } = await this.createSession(account.id);
     return {
@@ -252,23 +291,41 @@ export class AuthService {
     }
 
     const newHash = await hashPassword(newPassword);
-    const nowIso = this.now().toISOString();
+    const currentTime = this.now();
+    const nowIso = currentTime.toISOString();
+    const token = generateSessionToken();
+    const tokenHash = hashSessionToken(token);
+    const maxAgeSeconds = this.config.sessionTimeoutHours * 3600;
+    const expiresAt = new Date(
+      currentTime.getTime() + maxAgeSeconds * 1000,
+    ).toISOString();
 
-    await this.db
-      .update(userAccounts)
-      .set({ passwordHash: newHash, updatedAt: nowIso })
-      .where(eq(userAccounts.id, userId));
+    // Transactional password update + old-session invalidation + new-session creation
+    await this.client.batch(
+      [
+        {
+          sql: "UPDATE user_accounts SET password_hash = ?, updated_at = ? WHERE id = ?",
+          args: [newHash, nowIso, userId],
+        },
+        {
+          sql: "DELETE FROM auth_sessions WHERE user_id = ?",
+          args: [userId],
+        },
+        {
+          sql: "INSERT INTO auth_sessions (id, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)",
+          args: [tokenHash, userId, expiresAt, nowIso],
+        },
+      ],
+      "write",
+    );
 
-    // Invalidate all existing sessions and issue a fresh session
-    await this.db.delete(authSessions).where(eq(authSessions.userId, userId));
-    return this.createSession(userId);
+    return { token, maxAgeSeconds };
   }
 
   private async createSession(
     userId: string,
   ): Promise<{ token: string; maxAgeSeconds: number }> {
     const currentTime = this.now();
-    // Opportunistic cleanup of expired sessions
     await this.db
       .delete(authSessions)
       .where(lt(authSessions.expiresAt, currentTime.toISOString()));

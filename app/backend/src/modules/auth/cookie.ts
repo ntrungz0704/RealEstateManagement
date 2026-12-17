@@ -9,9 +9,13 @@ export function parseCookieHeader(
     const idx = part.indexOf("=");
     if (idx <= 0) continue;
     const key = part.slice(0, idx).trim();
-    const val = part.slice(idx + 1).trim();
-    if (key) {
-      result[key] = decodeURIComponent(val);
+    const rawVal = part.slice(idx + 1).trim();
+    if (!key) continue;
+    try {
+      result[key] = decodeURIComponent(rawVal);
+    } catch {
+      // R-05: Safely preserve malformed percent-encoded cookie values without throwing 500
+      result[key] = rawVal;
     }
   }
   return result;

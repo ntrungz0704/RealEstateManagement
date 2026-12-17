@@ -1,8 +1,8 @@
 import type { Client } from "@libsql/client";
 
 /**
- * Applies PBI-001 authentication tables idempotently.
- * Safe to run on both a clean database and an existing Wave 0 database.
+ * Applies PBI-001 authentication tables and DB-level single-user invariant idempotently.
+ * Safe to run on clean, existing Wave 0, and existing PBI-001 databases (containing 0 or 1 user).
  */
 export async function applyAuthMigrations(client: Client): Promise<void> {
   await client.execute(`
@@ -16,6 +16,11 @@ export async function applyAuthMigrations(client: Client): Promise<void> {
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     )
+  `);
+
+  // R-01: Database-level single-user invariant (at most 1 row can exist in user_accounts)
+  await client.execute(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_user_accounts_single_row ON user_accounts((1))
   `);
 
   await client.execute(`
