@@ -1,4 +1,4 @@
-# DATA DICTIONARY — Từ điển dữ liệu (MVP Scope — Synchronized v2.0)
+# DATA DICTIONARY — Từ điển dữ liệu (MVP Scope — Synchronized v2.1)
 
 > **Phiên bản:** v2.1  
 > **Ngày cập nhật:** 2026-12-17  

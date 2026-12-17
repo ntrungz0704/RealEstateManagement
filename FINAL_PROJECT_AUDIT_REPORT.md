@@ -118,7 +118,7 @@
 | 1. **Product Discovery readiness** | **READY** | Toàn bộ `OQ-01`–`OQ-10` và `OQ-MATCH-01/02` đã `RESOLVED` và hợp nhất vào `DISCOVERY_DECISIONS.md` v2.0. |
 | 2. **PRD readiness** | **READY** | `PRD.md`, `MVP_SCOPE.md`, `BUSINESS_RULES.md` v2.0 nhất quán 100%, không còn mâu thuẫn phạm vi. |
 | 3. **UX readiness** | **READY** | Đầy đủ 12 UX Patterns, 27 màn hình, 5 bộ wireframe low-fi (đã bỏ điểm % Matching) & Design System 19 components. |
-| 4. **Data Architecture readiness** | **READY** | `DOMAIN_MODEL.md`, `ERD.md` và `DATA_DICTIONARY.md` v2.0 đã đồng bộ 100% tên thực thể, 2 chiều trạng thái độc lập, `PropertyTypeConfig`, `PropertyMedia`, `ViewingAppointment`, `Task`, `Reminder`. |
+| 4. **Data Architecture readiness** | **READY** | `DOMAIN_MODEL.md` v2.1, `ERD.md` v2.1 và `DATA_DICTIONARY.md` v2.1 đã đồng bộ 100% tên thực thể, 2 chiều trạng thái độc lập, `SourceRecord.PropertyId` nullable (`0..1:N`), tham chiếu đa hình `Notification.(ReferenceType, ReferenceId)`, `PropertyTypeConfig`, `PropertyMedia`, `ViewingAppointment`, `Task`, `Reminder`. |
 | 5. **Functional Specification readiness** | **READY WITH LIMITATIONS** | Đầy đủ cho Property, Source, CRM, Matching (NO SCORING); còn `TQ-01` (ngưỡng Duplicate) & `TQ-02` (danh sách adapter Crawler) cần chốt trước Wave 2. |
 | 6. **Technical Architecture readiness** | **READY** | Approved Tech Stack (React/Fastify/SQLite WAL+FTS5/Drizzle ORM/ExcelJS/PapaParse/Cheerio/Playwright) đã đồng bộ xuyên suốt. |
 | 7. **Implementation readiness** | **READY WITH LIMITATIONS** | Wave 1 (`PBI-001`–`PBI-006`) sẵn sàng khởi động ngay sau khi Project Owner ký duyệt bộ tài liệu; Wave 2 cần chốt thêm `TQ-01` & `TQ-02`. |
