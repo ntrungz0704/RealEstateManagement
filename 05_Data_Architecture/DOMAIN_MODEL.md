@@ -2,7 +2,7 @@
 
 > **Phiên bản:** v2.1  
 > **Ngày cập nhật:** 2026-12-17  
-> **Trạng thái:** Confirmed (Đồng bộ 3 chiều với [ERD.md](./ERD.md) v2.0 và [DATA_DICTIONARY.md](./DATA_DICTIONARY.md) v2.0)
+> **Trạng thái:** Confirmed (Đồng bộ 3 chiều với [ERD.md](./ERD.md) v2.1 và [DATA_DICTIONARY.md](./DATA_DICTIONARY.md) v2.1)
 
 ---
 
@@ -85,7 +85,7 @@
 - `PropertyVerification.PropertyId` → `Property.Id` (`N:1`, required).
 - `PropertyHistory.PropertyId` → `Property.Id` (`N:1`, required).
 - `SourceRecord.SourceId` → `PropertySource.Id` (`N:1`, required).
-- `SourceRecord.PropertyId` → `Property.Id` (`N:1`, nullable khi đang `PENDING_REVIEW` hoặc `REJECTED`).
+- `SourceRecord.PropertyId` → `Property.Id` (`N:0..1`, nullable khi đang `PENDING_REVIEW` hoặc `REJECTED`).
 - `CrawlJob.SourceId` → `PropertySource.Id` (`N:1`, required).
 - `CrawlResult.CrawlJobId` → `CrawlJob.Id` (`N:1`, required); `CrawlResult.SourceRecordId` → `SourceRecord.Id` (`0..1:0..1`, nullable).
 - `SourceChangeLog.SourceRecordId` → `SourceRecord.Id` (`N:1`, required).
@@ -99,6 +99,7 @@
 - `Shortlist.CustomerId` → `Customer.Id` (`N:1`, nullable).
 - `ShortlistItem.ShortlistId` → `Shortlist.Id` (`N:1`, required); `ShortlistItem.PropertyId` → `Property.Id` (`N:1`, required).
 - `Favorite.PropertyId` → `Property.Id` (`0..1:1`, required, unique).
+- **Tham chiếu đa hình (Polymorphic Reference — không phải FK quan hệ):** `Notification.(ReferenceType, ReferenceId)` trỏ logic tới `Reminder`, `SourceChangeLog`, `SourceRecord` hoặc `BackupRecord` (tầng ứng dụng kiểm soát tham chiếu, không tạo cột `ReminderId` hay FK vật lý).
 
 ### 3. Ràng buộc duy nhất (Unique Constraints)
 - `PropertyLocation.PropertyId`: Unique (`1:1`).

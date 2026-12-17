@@ -1,8 +1,8 @@
 # DATA DICTIONARY — Từ điển dữ liệu (MVP Scope — Synchronized v2.0)
 
-> **Phiên bản:** v2.0  
+> **Phiên bản:** v2.1  
 > **Ngày cập nhật:** 2026-12-17  
-> **Trạng thái:** Confirmed (Đồng bộ 100% với [DOMAIN_MODEL.md](./DOMAIN_MODEL.md) v2.0 và [ERD.md](./ERD.md) v2.0; lưu trữ bằng SQLite + Drizzle ORM cho metadata và thư mục cục bộ tách biệt cho file ảnh/tài liệu)
+> **Trạng thái:** Confirmed (Đồng bộ 3 chiều với [DOMAIN_MODEL.md](./DOMAIN_MODEL.md) v2.1 và [ERD.md](./ERD.md) v2.1; lưu trữ bằng SQLite + Drizzle ORM cho metadata và thư mục cục bộ tách biệt cho file ảnh/tài liệu)
 
 ---
 
@@ -216,7 +216,7 @@
 
 ### 4.2. `UserAccount`, `Notification`, `BackupRecord` & `SystemSetting`
 - **`UserAccount`:** `Id` (UUID, PK), `Username` (String, Unique, Req), `PasswordHash` (String, Req — Argon2id/bcrypt), `LastLoginAt` (DateTime), `UpdatedAt` (DateTime).
-- **`Notification`:** `Id` (UUID, PK), `NotificationType` (Enum: `CRAWLER_CHANGE`, `DUPLICATE_PENDING`, `REMINDER_DUE`, `BACKUP_STATUS`), `Title` (String, Req), `Message` (Text), `ReferenceType` (String), `ReferenceId` (UUID), `IsRead` (Boolean, Default `false`), `CreatedAt` (DateTime).
+- **`Notification`:** `Id` (UUID, PK), `NotificationType` (Enum: `CRAWLER_CHANGE`, `DUPLICATE_PENDING`, `REMINDER_DUE`, `BACKUP_STATUS`), `Title` (String, Req), `Message` (Text), `ReferenceType` (String — *polymorphic logical reference, không phải FK vật lý*), `ReferenceId` (UUID — *trỏ tới `Reminder`/`SourceChangeLog`/`SourceRecord`/`BackupRecord` tùy `ReferenceType`*), `IsRead` (Boolean, Default `false`), `CreatedAt` (DateTime).
 - **`BackupRecord`:** `Id` (UUID, PK), `BackupType` (Enum: `AUTO_DAILY`, `MANUAL`, `PRE_RESTORE`), `BackupDirPath` (String, Req), `ManifestFilePath` (String, Req), `TotalSizeBytes` (Integer), `ManifestChecksumSha256` (String, Req), `Status` (Enum: `IN_PROGRESS`, `COMPLETED`, `FAILED`), `CreatedAt` (DateTime).
 - **`SystemSetting`:** `Key` (String, PK), `ValueJson` (JSON, Req), `UpdatedAt` (DateTime).
 
@@ -226,5 +226,6 @@
 
 | Phiên bản | Ngày | Nội dung thay đổi |
 |---|---|---|
+| v2.1 | 2026-12-17 | Làm rõ `Notification.(ReferenceType, ReferenceId)` là tham chiếu đa hình (không phải FK vật lý) và cập nhật tham chiếu đồng bộ `DOMAIN_MODEL.md` v2.1 & `ERD.md` v2.1. |
 | v2.0 | 2026-12-17 | Đồng bộ hoàn toàn với `DOMAIN_MODEL.md` v2.0 và `ERD.md` v2.0: xóa `Property.Status`/`OverallVerificationStatus`, thêm bảng đầy đủ cho `PropertyTypeConfig`, `PropertyMedia`, `ViewingAppointment`, `Task`, `Reminder` và cập nhật 6 nhóm `PropertyVerification`. |
 | v1.0 | 2026-12-17 | Bản từ điển dữ liệu ban đầu. |

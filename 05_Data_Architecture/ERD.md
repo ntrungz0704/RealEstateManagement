@@ -1,8 +1,8 @@
 # ERD — Sơ đồ thực thể quan hệ (Entity Relationship Diagram)
 
-> **Phiên bản:** v2.0  
+> **Phiên bản:** v2.1  
 > **Ngày cập nhật:** 2026-12-17  
-> **Trạng thái:** Confirmed (Đồng bộ 100% với [DOMAIN_MODEL.md](./DOMAIN_MODEL.md) v2.0 và [DATA_DICTIONARY.md](./DATA_DICTIONARY.md) v2.0 — đã cập nhật 2 chiều trạng thái độc lập, `PROPERTY_TYPE_CONFIG`, `PROPERTY_MEDIA`, `VIEWING_APPOINTMENT` và `TASK`)
+> **Trạng thái:** Confirmed (Đồng bộ 3 chiều với [DOMAIN_MODEL.md](./DOMAIN_MODEL.md) v2.1 và [DATA_DICTIONARY.md](./DATA_DICTIONARY.md) v2.1 — đã sửa cardinality `PROPERTY |o--o{ SOURCE_RECORD` và tách `NOTIFICATION` thành tham chiếu đa hình không phải FK trực tiếp)
 
 ---
 
@@ -16,7 +16,7 @@ erDiagram
     CRAWL_JOB ||--o{ CRAWL_RESULT : "ghi nhan"
     CRAWL_RESULT |o--o| SOURCE_RECORD : "tao ra"
     SOURCE_RECORD ||--o{ SOURCE_CHANGE_LOG : "phat hien bien dong"
-    PROPERTY ||--o{ SOURCE_RECORD : "lien ket (1:N)"
+    PROPERTY |o--o{ SOURCE_RECORD : "lien ket (0..1:N)"
 
     PROPERTY ||--|| PROPERTY_LOCATION : "co vi tri"
     PROPERTY ||--o{ PROPERTY_FEATURE : "co custom fields"
@@ -187,7 +187,6 @@ erDiagram
     TASK |o--o{ REMINDER : "co nhac viec"
     CUSTOMER |o--o{ REMINDER : "nhac viec"
     PROPERTY |o--o{ REMINDER : "nhac viec"
-    REMINDER |o--o{ NOTIFICATION : "tao thong bao"
 
     CUSTOMER {
         uuid Id PK
@@ -306,26 +305,16 @@ erDiagram
         boolean IsCompleted
         datetime CreatedAt
     }
-
-    NOTIFICATION {
-        uuid Id PK
-        enum NotificationType
-        string Title
-        text Message
-        string ReferenceType
-        uuid ReferenceId
-        boolean IsRead
-        datetime CreatedAt
-    }
 ```
 
 ---
 
-## 3. Các thực thể Hệ thống độc lập (Standalone Supporting Entities)
+## 3. Các thực thể Hệ thống độc lập & Tham chiếu đa hình (Standalone & Polymorphic Entities)
 
 - `USER_ACCOUNT` (`Id` PK, `Username` UK, `PasswordHash`, `LastLoginAt`, `UpdatedAt`)
 - `SYSTEM_SETTING` (`Key` PK, `ValueJson`, `UpdatedAt`)
 - `BACKUP_RECORD` (`Id` PK, `BackupType`, `BackupDirPath`, `ManifestFilePath`, `TotalSizeBytes`, `ManifestChecksumSha256`, `Status`, `CreatedAt`)
+- `NOTIFICATION` (`Id` PK, `NotificationType`, `Title`, `Message`, `ReferenceType`, `ReferenceId`, `IsRead`, `CreatedAt`) — *Sử dụng cặp `(ReferenceType, ReferenceId)` làm **tham chiếu logic đa hình (polymorphic reference)** tới `Reminder`, `SourceChangeLog`, `SourceRecord` hoặc `BackupRecord`; **không** dùng khóa ngoại (FK) quan hệ trực tiếp.*
 
 ---
 
@@ -333,5 +322,6 @@ erDiagram
 
 | Phiên bản | Ngày | Nội dung thay đổi |
 |---|---|---|
+| v2.1 | 2026-12-17 | Sửa cardinality `PROPERTY |o--o{ SOURCE_RECORD` phản ánh `SourceRecord.PropertyId` nullable; bỏ quan hệ FK sai `REMINDER |o--o{ NOTIFICATION` và chuyển `NOTIFICATION` sang nhóm tham chiếu đa hình; cập nhật tham chiếu header tới `DOMAIN_MODEL.md` v2.1 & `DATA_DICTIONARY.md` v2.1. |
 | v2.0 | 2026-12-17 | Đồng bộ hoàn toàn ERD với `DOMAIN_MODEL.md` v2.0: thay `Status`/`OverallVerificationStatus` bằng `AvailabilityStatus` (6 trạng thái) & `VerificationStatus` (4 trạng thái); bổ sung đầy đủ thực thể và quan hệ cho `PROPERTY_TYPE_CONFIG`, `PROPERTY_MEDIA`, `VIEWING_APPOINTMENT`, `TASK`. |
 | v1.0 | 2026-12-17 | Thiết kế sơ đồ ERD ban đầu bằng Mermaid. |
