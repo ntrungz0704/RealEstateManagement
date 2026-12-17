@@ -88,6 +88,26 @@ export interface PropertyVerificationDetail {
   groups: PropertyVerificationItem[];
 }
 
+export interface PropertyHistoryItem {
+  id: string;
+  propertyId: string;
+  fieldName: string;
+  oldValue: string | null;
+  newValue: string | null;
+  changeReason: string | null;
+  changedAt: string;
+}
+
+export interface PropertyHistoryListResponse {
+  items: PropertyHistoryItem[];
+  pagination: {
+    page: number;
+    pageSize: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
 export const TRANSACTION_TYPE_LABELS: Record<TransactionType, string> = {
   SALE: "Bán",
   RENT: "Cho thuê",
@@ -355,6 +375,20 @@ export async function updateOverallPropertyVerification(
       method: "PATCH",
       body: JSON.stringify(payload),
     },
+  );
+  return res.data;
+}
+
+export async function listPropertyHistory(
+  propertyId: string,
+  page = 1,
+  pageSize = 20,
+): Promise<PropertyHistoryListResponse> {
+  const res = await apiFetch<{
+    ok: boolean;
+    data: PropertyHistoryListResponse;
+  }>(
+    `/api/v1/properties/${propertyId}/history?page=${page}&pageSize=${pageSize}`,
   );
   return res.data;
 }

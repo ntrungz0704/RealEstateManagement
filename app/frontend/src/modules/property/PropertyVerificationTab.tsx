@@ -178,9 +178,14 @@ export function PropertyVerificationTab({
         ["property-verification", propertyId],
         updatedDetail,
       );
-      await queryClient.invalidateQueries({
-        queryKey: ["property-verification", propertyId],
-      });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ["property-verification", propertyId],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["property-history", propertyId],
+        }),
+      ]);
     },
     onError: (err, variables) => {
       submittingGroupRef.current = null;
@@ -219,6 +224,9 @@ export function PropertyVerificationTab({
         }),
         queryClient.invalidateQueries({
           queryKey: ["property", propertyId],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["property-history", propertyId],
         }),
       ]);
     },

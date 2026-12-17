@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   FileText,
+  History,
   Pencil,
   ShieldCheck,
   Trash2,
@@ -28,13 +29,14 @@ import {
   type VerificationStatus,
 } from "./property.api";
 import { PropertyFormDrawer } from "./PropertyFormDrawer";
+import { PropertyHistoryTab } from "./PropertyHistoryTab";
 import { PropertyVerificationTab } from "./PropertyVerificationTab";
 
 interface PropertyDetailPageProps {
   onSessionExpired: () => void;
 }
 
-type DetailTab = "info" | "verification";
+type DetailTab = "info" | "verification" | "history";
 
 function isUnauthorized(err: unknown): boolean {
   if (err instanceof PropertyApiError && err.status === 401) {
@@ -127,12 +129,18 @@ export function PropertyDetailPage({
           queryClient.invalidateQueries({
             queryKey: ["property-verification", property.id],
           }),
+          queryClient.invalidateQueries({
+            queryKey: ["property-history", property.id],
+          }),
         ]);
       } else {
         const updated = await updateProperty(property.id, {
           availabilityStatus: value as AvailabilityStatus,
         });
         queryClient.setQueryData(["property", property.id], updated);
+        await queryClient.invalidateQueries({
+          queryKey: ["property-history", property.id],
+        });
       }
     } catch (err) {
       if (isUnauthorized(err)) {
@@ -153,9 +161,14 @@ export function PropertyDetailPage({
       for (const file of Array.from(e.target.files)) {
         await uploadPropertyMedia(property.id, file, "GENERAL", false);
       }
-      await queryClient.invalidateQueries({
-        queryKey: ["property-media", property.id],
-      });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ["property-media", property.id],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["property-history", property.id],
+        }),
+      ]);
     } catch (err) {
       setMediaError(err instanceof Error ? err.message : "Tải tệp thất bại.");
     } finally {
@@ -170,9 +183,14 @@ export function PropertyDetailPage({
     setMediaError(null);
     try {
       await deletePropertyMedia(property.id, mediaId);
-      await queryClient.invalidateQueries({
-        queryKey: ["property-media", property.id],
-      });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ["property-media", property.id],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["property-history", property.id],
+        }),
+      ]);
     } catch (err) {
       setMediaError(err instanceof Error ? err.message : "Xóa tệp thất bại.");
     }
@@ -312,6 +330,20 @@ export function PropertyDetailPage({
             >
               <ShieldCheck className="h-4 w-4" />
               Xác minh{verifiedBadgeText}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "history"}
+              onClick={() => handleTabChange("history")}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-sm font-medium transition-colors ${
+                activeTab === "history"
+                  ? "bg-slate-900 text-white"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              }`}
+            >
+              <History className="h-4 w-4" />
+              Lịch sử thay đổi
             </button>
           </div>
 
@@ -480,6 +512,13 @@ export function PropertyDetailPage({
               propertyId={property.id}
               onSessionExpired={onSessionExpired}
               onDirtyChange={setVerificationDirty}
+            />
+          )}
+
+          {activeTab === "history" && (
+            <PropertyHistoryTab
+              propertyId={property.id}
+              onSessionExpired={onSessionExpired}
             />
           )}
         </div>

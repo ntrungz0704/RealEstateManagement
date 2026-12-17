@@ -15,6 +15,8 @@ import {
 import { registerErrorHandler } from "./core/errors/errorHandler.js";
 import { registerAuthRoutes } from "./modules/auth/auth.routes.js";
 import { registerSearchRoutes } from "./modules/search/search.routes.js";
+import { registerHistoryRoutes } from "./modules/property/history.routes.js";
+import { HistoryService } from "./modules/property/history.service.js";
 import { registerMediaRoutes } from "./modules/property/media.routes.js";
 import { MediaService } from "./modules/property/media.service.js";
 import { registerPropertyRoutes } from "./modules/property/property.routes.js";
@@ -88,6 +90,7 @@ export async function buildApp(
 
   const sourceService = new SourceService(dbConn.db);
   const propertyService = new PropertyService(dbConn.db);
+  const historyService = new HistoryService(dbConn.db);
   const verificationService = new VerificationService(dbConn.db, options.clock);
   const mediaService = new MediaService(dbConn.db, {
     dataDir: env.DATA_DIR,
@@ -108,6 +111,7 @@ export async function buildApp(
   registerSearchRoutes(app, authService);
   registerSourceRoutes(app, authService, sourceService);
   registerPropertyRoutes(app, authService, propertyService);
+  registerHistoryRoutes(app, authService, historyService);
   registerVerificationRoutes(app, authService, verificationService);
   registerMediaRoutes(app, authService, mediaService);
 

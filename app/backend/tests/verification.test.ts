@@ -383,27 +383,28 @@ describe("PBI-005 Property Verification (6 groups, 4 statuses, VerifiedAt, Prope
     expect(overallRes.statusCode).toBe(200);
     expect(overallRes.json().data.verificationStatus).toBe("IN_PROGRESS");
 
-    // 6. Inspect PropertyHistory entries
+    // 6. Inspect PropertyHistory entries (includes PropertyCreated + 4 verification events)
     const historyRows = await db
       .select()
       .from(propertyHistory)
       .where(eq(propertyHistory.propertyId, propertyId));
-    expect(historyRows).toHaveLength(5);
-    expect(historyRows[0]?.fieldName).toBe("VerificationGroup:LEGAL_STATUS");
-    expect(JSON.parse(historyRows[0]!.oldValue!)).toEqual({
+    expect(historyRows).toHaveLength(6);
+    expect(historyRows[0]?.fieldName).toBe("PropertyCreated");
+    expect(historyRows[1]?.fieldName).toBe("VerificationGroup:LEGAL_STATUS");
+    expect(JSON.parse(historyRows[1]!.oldValue!)).toEqual({
       status: "UNVERIFIED",
       note: "",
     });
-    expect(JSON.parse(historyRows[0]!.newValue!)).toEqual({
+    expect(JSON.parse(historyRows[1]!.newValue!)).toEqual({
       status: "VERIFIED",
       note: "Đã đối chiếu sổ hồng bản gốc tại văn phòng công chứng",
     });
-    expect(historyRows[0]?.changeReason).toBe("Kiểm tra pháp lý đợt 1");
-    expect(historyRows[0]?.changedAt).toBe("2026-12-18T10:00:00.000Z");
+    expect(historyRows[1]?.changeReason).toBe("Kiểm tra pháp lý đợt 1");
+    expect(historyRows[1]?.changedAt).toBe("2026-12-18T10:00:00.000Z");
 
-    expect(historyRows[4]?.fieldName).toBe("VerificationStatus");
-    expect(historyRows[4]?.oldValue).toBe("UNVERIFIED");
-    expect(historyRows[4]?.newValue).toBe("IN_PROGRESS");
+    expect(historyRows[5]?.fieldName).toBe("VerificationStatus");
+    expect(historyRows[5]?.oldValue).toBe("UNVERIFIED");
+    expect(historyRows[5]?.newValue).toBe("IN_PROGRESS");
   });
 
   it("handles IN_PROGRESS -> VERIFIED, note-only on UNVERIFIED, no-op without duplicate history, and rejects invalid reverify", async () => {

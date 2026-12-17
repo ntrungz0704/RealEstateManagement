@@ -1,14 +1,16 @@
 import crypto from "node:crypto";
 import path from "node:path";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import type * as schema from "../../core/db/schema.js";
 import {
   mediaDeletionTasks,
   properties,
+  propertyHistory,
   propertyMedia,
   type PropertyMediaRow,
 } from "../../core/db/schema.js";
+import { withDbTransaction } from "../../core/db/transaction.js";
 import {
   commitStagedMediaDeletion,
   computeDeterministicStagedPath,
@@ -199,7 +201,23 @@ export class MediaService {
     };
 
     try {
-      await this.db.insert(propertyMedia).values(newRow);
+      await withDbTransaction(this.db, async () => {
+        await this.db.insert(propertyMedia).values(newRow);
+        await this.db.insert(propertyHistory).values({
+          id: crypto.randomUUID(),
+          propertyId,
+          fieldName: "MediaAdded",
+          oldValue: null,
+          newValue: JSON.stringify({
+            mediaId: newRow.id,
+            mediaType: newRow.mediaType,
+            fileName: newRow.fileName,
+            category: newRow.category,
+          }),
+          changeReason: null,
+          changedAt: nowIso,
+        });
+      });
     } catch (err) {
       try {
         deleteContainedMediaFile(
@@ -327,10 +345,9 @@ export class MediaService {
       throw stageErr;
     }
 
-    // State 3: Atomically delete property_media row and transition task to PENDING_CLEANUP
+    // State 3: Atomically delete property_media row, write MediaRemoved history, and transition task to PENDING_CLEANUP
     try {
-      await this.db.run(sql.raw("BEGIN IMMEDIATE"));
-      try {
+      await withDbTransaction(this.db, async () => {
         await this.db
           .delete(propertyMedia)
           .where(
@@ -340,6 +357,21 @@ export class MediaService {
             ),
           );
 
+        await this.db.insert(propertyHistory).values({
+          id: crypto.randomUUID(),
+          propertyId,
+          fieldName: "MediaRemoved",
+          oldValue: JSON.stringify({
+            mediaId: row.id,
+            mediaType: row.mediaType,
+            fileName: row.fileName,
+            category: row.category,
+          }),
+          newValue: null,
+          changeReason: null,
+          changedAt: new Date().toISOString(),
+        });
+
         await this.db
           .update(mediaDeletionTasks)
           .set({
@@ -347,16 +379,7 @@ export class MediaService {
             updatedAt: new Date().toISOString(),
           })
           .where(eq(mediaDeletionTasks.id, taskId));
-
-        await this.db.run(sql.raw("COMMIT"));
-      } catch (txErr) {
-        try {
-          await this.db.run(sql.raw("ROLLBACK"));
-        } catch {
-          // Ignore rollback error
-        }
-        throw txErr;
-      }
+      });
     } catch (dbErr) {
       if (stagedPath) {
         try {

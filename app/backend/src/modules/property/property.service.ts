@@ -96,6 +96,67 @@ export interface UpdatePropertyInput {
   notes?: string;
   location?: PropertyLocationInput | null;
   customFields?: PropertyCustomFieldInput[];
+  changeReason?: string;
+}
+
+export type PropertyServiceHistoryWriter = (
+  db: LibSQLDatabase<typeof schema>,
+  entry: {
+    id: string;
+    propertyId: string;
+    fieldName: string;
+    oldValue: string | null;
+    newValue: string | null;
+    changeReason: string | null;
+    changedAt: string;
+  },
+) => Promise<void>;
+
+const defaultPropertyHistoryWriter: PropertyServiceHistoryWriter = async (
+  db,
+  entry,
+) => {
+  await db.insert(propertyHistory).values(entry);
+};
+
+function serializeLocationForHistory(
+  loc:
+    | {
+        province?: string | null;
+        district?: string | null;
+        ward?: string | null;
+        street?: string | null;
+        fullAddress?: string | null;
+        latitude?: number | null;
+        longitude?: number | null;
+      }
+    | null
+    | undefined,
+): string | null {
+  if (!loc) return null;
+  const normalized = {
+    province: loc.province ?? null,
+    district: loc.district ?? null,
+    ward: loc.ward ?? null,
+    street: loc.street ?? null,
+    fullAddress: loc.fullAddress ?? null,
+    latitude: loc.latitude ?? null,
+    longitude: loc.longitude ?? null,
+  };
+  if (Object.values(normalized).every((v) => v === null)) {
+    return null;
+  }
+  return JSON.stringify(normalized);
+}
+
+function serializeCustomFieldsForHistory(
+  fields: Array<{ fieldKey: string; fieldValue: string | null }>,
+): string | null {
+  if (fields.length === 0) return null;
+  const sorted = [...fields]
+    .map((f) => ({ fieldKey: f.fieldKey, fieldValue: f.fieldValue }))
+    .sort((a, b) => a.fieldKey.localeCompare(b.fieldKey));
+  return JSON.stringify(sorted);
 }
 
 export interface PublicPropertyDto {
@@ -236,7 +297,10 @@ function validateCustomFieldValue(
 }
 
 export class PropertyService {
-  constructor(private readonly db: LibSQLDatabase<typeof schema>) {}
+  constructor(
+    private readonly db: LibSQLDatabase<typeof schema>,
+    private readonly historyWriter: PropertyServiceHistoryWriter = defaultPropertyHistoryWriter,
+  ) {}
 
   private async withTransaction<T>(fn: () => Promise<T>): Promise<T> {
     return withDbTransaction(this.db, fn);
@@ -539,6 +603,25 @@ export class PropertyService {
         })),
       );
 
+      await this.historyWriter(this.db, {
+        id: crypto.randomUUID(),
+        propertyId: id,
+        fieldName: "PropertyCreated",
+        oldValue: null,
+        newValue: JSON.stringify({
+          code,
+          title: newRow.title,
+          transactionType: newRow.transactionType,
+          propertyTypeCode: newRow.propertyTypeCode,
+          priceVnd: newRow.priceVnd,
+          areaSqm: newRow.areaSqm,
+          availabilityStatus: newRow.availabilityStatus,
+          verificationStatus: newRow.verificationStatus,
+        }),
+        changeReason: null,
+        changedAt: nowIso,
+      });
+
       return toPublicPropertyDto(newRow, locRow, featRows);
     });
   }
@@ -605,24 +688,86 @@ export class PropertyService {
         updatedAt: nowIso,
       };
 
-      await this.db
-        .update(properties)
-        .set(updatedFields)
-        .where(and(eq(properties.id, id), isNull(properties.deletedAt)));
+      const changeReason = input.changeReason ?? null;
+      const historyEntries: Array<{
+        id: string;
+        propertyId: string;
+        fieldName: string;
+        oldValue: string | null;
+        newValue: string | null;
+        changeReason: string | null;
+        changedAt: string;
+      }> = [];
 
-      if (updatedFields.verificationStatus !== txExisting.verificationStatus) {
-        await this.db.insert(propertyHistory).values({
-          id: crypto.randomUUID(),
-          propertyId: id,
-          fieldName: "VerificationStatus",
-          oldValue: txExisting.verificationStatus,
-          newValue: updatedFields.verificationStatus,
-          changeReason: null,
-          changedAt: nowIso,
-        });
-      }
+      const pushIfChanged = (
+        fieldName: string,
+        oldVal: string | number | null | undefined,
+        newVal: string | number | null | undefined,
+      ) => {
+        const oldStr =
+          oldVal === null || oldVal === undefined ? null : String(oldVal);
+        const newStr =
+          newVal === null || newVal === undefined ? null : String(newVal);
+        if (oldStr !== newStr) {
+          historyEntries.push({
+            id: crypto.randomUUID(),
+            propertyId: id,
+            fieldName,
+            oldValue: oldStr,
+            newValue: newStr,
+            changeReason,
+            changedAt: nowIso,
+          });
+        }
+      };
+
+      pushIfChanged("Title", txExisting.title, updatedFields.title);
+      pushIfChanged(
+        "TransactionType",
+        txExisting.transactionType,
+        updatedFields.transactionType,
+      );
+      pushIfChanged(
+        "PropertyTypeCode",
+        txExisting.propertyTypeCode,
+        updatedFields.propertyTypeCode,
+      );
+      pushIfChanged("PriceVnd", txExisting.priceVnd, updatedFields.priceVnd);
+      pushIfChanged("AreaSqm", txExisting.areaSqm, updatedFields.areaSqm);
+      pushIfChanged(
+        "AvailabilityStatus",
+        txExisting.availabilityStatus,
+        updatedFields.availabilityStatus,
+      );
+      pushIfChanged(
+        "VerificationStatus",
+        txExisting.verificationStatus,
+        updatedFields.verificationStatus,
+      );
+      pushIfChanged("SourceId", txExisting.sourceId, updatedFields.sourceId);
+      pushIfChanged("Notes", txExisting.notes, updatedFields.notes);
 
       if (input.location !== undefined) {
+        const existingLocRows = await this.db
+          .select()
+          .from(propertyLocations)
+          .where(eq(propertyLocations.propertyId, id))
+          .limit(1);
+        const oldLocSerialized = serializeLocationForHistory(
+          existingLocRows[0] ?? null,
+        );
+        const newLocSerialized = serializeLocationForHistory(input.location);
+        if (oldLocSerialized !== newLocSerialized) {
+          historyEntries.push({
+            id: crypto.randomUUID(),
+            propertyId: id,
+            fieldName: "Location",
+            oldValue: oldLocSerialized,
+            newValue: newLocSerialized,
+            changeReason,
+            changedAt: nowIso,
+          });
+        }
         await this.db
           .delete(propertyLocations)
           .where(eq(propertyLocations.propertyId, id));
@@ -642,10 +787,29 @@ export class PropertyService {
       }
 
       if (input.customFields !== undefined) {
+        const existingFeatures = await this.db
+          .select()
+          .from(propertyFeatures)
+          .where(eq(propertyFeatures.propertyId, id));
         const validatedFeatures = this.resolveAndValidateCustomFields(
           nextTypeCode,
           input.customFields,
         );
+        const oldCfSerialized =
+          serializeCustomFieldsForHistory(existingFeatures);
+        const newCfSerialized =
+          serializeCustomFieldsForHistory(validatedFeatures);
+        if (oldCfSerialized !== newCfSerialized) {
+          historyEntries.push({
+            id: crypto.randomUUID(),
+            propertyId: id,
+            fieldName: "CustomFields",
+            oldValue: oldCfSerialized,
+            newValue: newCfSerialized,
+            changeReason,
+            changedAt: nowIso,
+          });
+        }
         await this.db
           .delete(propertyFeatures)
           .where(eq(propertyFeatures.propertyId, id));
@@ -687,6 +851,21 @@ export class PropertyService {
           compatibleInputs,
         );
 
+        const oldCfSerialized =
+          serializeCustomFieldsForHistory(existingFeatures);
+        const newCfSerialized = serializeCustomFieldsForHistory(revalidated);
+        if (oldCfSerialized !== newCfSerialized) {
+          historyEntries.push({
+            id: crypto.randomUUID(),
+            propertyId: id,
+            fieldName: "CustomFields",
+            oldValue: oldCfSerialized,
+            newValue: newCfSerialized,
+            changeReason,
+            changedAt: nowIso,
+          });
+        }
+
         await this.db
           .delete(propertyFeatures)
           .where(eq(propertyFeatures.propertyId, id));
@@ -701,6 +880,17 @@ export class PropertyService {
               valueType: f.valueType,
             })),
           );
+        }
+      }
+
+      if (historyEntries.length > 0) {
+        await this.db
+          .update(properties)
+          .set(updatedFields)
+          .where(and(eq(properties.id, id), isNull(properties.deletedAt)));
+
+        for (const entry of historyEntries) {
+          await this.historyWriter(this.db, entry);
         }
       }
     });

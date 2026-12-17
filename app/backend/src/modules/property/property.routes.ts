@@ -98,6 +98,11 @@ const updatePropertySchema = z
     notes: z.string().max(10000).optional(),
     location: locationSchema,
     customFields: z.array(customFieldSchema).optional(),
+    changeReason: z
+      .string()
+      .trim()
+      .max(255, "Lý do thay đổi tối đa 255 ký tự.")
+      .optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: "Cần ít nhất một trường để cập nhật.",
