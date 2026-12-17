@@ -309,6 +309,7 @@ function validateCustomFieldValue(
 
 export interface ListPropertiesInput {
   keyword?: string;
+  ftsQuery?: string;
   transactionType?: TransactionType;
   propertyTypeCode?: string;
   province?: string;
@@ -325,6 +326,20 @@ export interface ListPropertiesInput {
   sortOrder?: "asc" | "desc";
   page?: number;
   pageSize?: number;
+}
+
+function sanitizeFts5Query(raw: string): string | null {
+  const tokens = raw
+    .trim()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length > 0 && !/^(AND|OR|NOT|NEAR)$/i.test(t));
+
+  if (tokens.length === 0) {
+    return null;
+  }
+  return tokens.map((t) => `"${t}"`).join(" ");
 }
 
 export class PropertyService {
@@ -555,6 +570,24 @@ export class PropertyService {
       }
     }
 
+    if (filters.ftsQuery && filters.ftsQuery.trim() !== "") {
+      const ftsMatch = sanitizeFts5Query(filters.ftsQuery);
+      if (!ftsMatch) {
+        return {
+          items: [],
+          pagination: {
+            page: safePage,
+            pageSize: safePageSize,
+            total: 0,
+            totalPages: 1,
+          },
+        };
+      }
+      conditions.push(
+        sql`${properties.id} IN (SELECT property_id FROM properties_fts WHERE properties_fts MATCH ${ftsMatch})`,
+      );
+    }
+
     const whereClause = and(...conditions);
 
     const sortColMap = {
@@ -644,6 +677,40 @@ export class PropertyService {
     ]);
 
     return toPublicPropertyDto(row, locRows[0] ?? null, featRows);
+  }
+
+  private async syncPropertyFts(propertyId: string): Promise<void> {
+    await this.db.run(
+      sql`DELETE FROM properties_fts WHERE property_id = ${propertyId}`,
+    );
+    const propRows = await this.db
+      .select()
+      .from(properties)
+      .where(and(eq(properties.id, propertyId), isNull(properties.deletedAt)))
+      .limit(1);
+    const prop = propRows[0];
+    if (!prop) {
+      return;
+    }
+    const locRows = await this.db
+      .select()
+      .from(propertyLocations)
+      .where(eq(propertyLocations.propertyId, propertyId))
+      .limit(1);
+    const loc = locRows[0];
+    await this.db.run(sql`
+      INSERT INTO properties_fts (
+        property_id, code, title, notes, full_address, district, province
+      ) VALUES (
+        ${prop.id},
+        ${prop.code},
+        ${prop.title},
+        ${prop.notes},
+        ${loc?.fullAddress ?? ""},
+        ${loc?.district ?? ""},
+        ${loc?.province ?? ""}
+      )
+    `);
   }
 
   async createProperty(input: CreatePropertyInput): Promise<PublicPropertyDto> {
@@ -739,6 +806,8 @@ export class PropertyService {
         changeReason: null,
         changedAt: nowIso,
       });
+
+      await this.syncPropertyFts(id);
 
       return toPublicPropertyDto(newRow, locRow, featRows);
     });
@@ -1010,6 +1079,7 @@ export class PropertyService {
         for (const entry of historyEntries) {
           await this.historyWriter(this.db, entry);
         }
+        await this.syncPropertyFts(id);
       }
     });
 
@@ -1036,5 +1106,6 @@ export class PropertyService {
       .update(properties)
       .set({ deletedAt: nowIso, updatedAt: nowIso })
       .where(and(eq(properties.id, id), isNull(properties.deletedAt)));
+    await this.syncPropertyFts(id);
   }
 }

@@ -368,6 +368,50 @@ export async function applyPropertyMigrations(client: Client): Promise<void> {
     ON property_locations(province, district, ward)
   `);
 
+  // PBI-008: FTS5 virtual table for full-text fallback search
+  await client.execute(`
+    CREATE VIRTUAL TABLE IF NOT EXISTS properties_fts USING fts5(
+      property_id UNINDEXED,
+      code,
+      title,
+      notes,
+      full_address,
+      district,
+      province,
+      tokenize = 'unicode61'
+    )
+  `);
+
+  const missingFtsRows = await client.execute(`
+    SELECT p.id, p.code, p.title, p.notes,
+           COALESCE(l.full_address, '') AS full_address,
+           COALESCE(l.district, '') AS district,
+           COALESCE(l.province, '') AS province
+    FROM properties p
+    LEFT JOIN property_locations l ON l.property_id = p.id
+    WHERE p.deleted_at IS NULL
+      AND p.id NOT IN (SELECT property_id FROM properties_fts)
+  `);
+
+  for (const row of missingFtsRows.rows) {
+    await client.execute({
+      sql: `
+        INSERT INTO properties_fts (
+          property_id, code, title, notes, full_address, district, province
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+      `,
+      args: [
+        String(row.id),
+        String(row.code),
+        String(row.title),
+        String(row.notes ?? ""),
+        String(row.full_address ?? ""),
+        String(row.district ?? ""),
+        String(row.province ?? ""),
+      ],
+    });
+  }
+
   // Idempotent backfill for existing properties lacking any of the 6 verification groups
   const existingProps = await client.execute(`SELECT id FROM properties`);
   for (const propRow of existingProps.rows) {

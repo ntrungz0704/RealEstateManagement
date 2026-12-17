@@ -19,6 +19,8 @@ import { registerHistoryRoutes } from "./modules/property/history.routes.js";
 import { HistoryService } from "./modules/property/history.service.js";
 import { registerMediaRoutes } from "./modules/property/media.routes.js";
 import { MediaService } from "./modules/property/media.service.js";
+import { registerNaturalLanguageSearchRoutes } from "./modules/property/naturalLanguageSearch.routes.js";
+import { NaturalLanguageSearchService } from "./modules/property/naturalLanguageSearch.service.js";
 import { registerPropertyRoutes } from "./modules/property/property.routes.js";
 import { PropertyService } from "./modules/property/property.service.js";
 import { registerVerificationRoutes } from "./modules/property/verification.routes.js";
@@ -91,6 +93,7 @@ export async function buildApp(
   const sourceService = new SourceService(dbConn.db);
   const propertyService = new PropertyService(dbConn.db);
   const historyService = new HistoryService(dbConn.db);
+  const nlSearchService = new NaturalLanguageSearchService(dbConn.db);
   const verificationService = new VerificationService(dbConn.db, options.clock);
   const mediaService = new MediaService(dbConn.db, {
     dataDir: env.DATA_DIR,
@@ -111,6 +114,7 @@ export async function buildApp(
   registerSearchRoutes(app, authService);
   registerSourceRoutes(app, authService, sourceService);
   registerPropertyRoutes(app, authService, propertyService);
+  registerNaturalLanguageSearchRoutes(app, authService, nlSearchService);
   registerHistoryRoutes(app, authService, historyService);
   registerVerificationRoutes(app, authService, verificationService);
   registerMediaRoutes(app, authService, mediaService);

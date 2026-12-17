@@ -29,6 +29,7 @@ import {
   type TransactionType,
   type VerificationStatus,
 } from "./property.api";
+import { NaturalLanguageSearchBar } from "./NaturalLanguageSearchBar";
 import { PropertyFormDrawer } from "./PropertyFormDrawer";
 
 interface PropertyListPageProps {
@@ -71,6 +72,7 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
     const page = Number.isInteger(pageRaw) && pageRaw >= 1 ? pageRaw : 1;
     return {
       keyword: searchParams.get("keyword") ?? undefined,
+      ftsQuery: searchParams.get("ftsQuery") ?? undefined,
       transactionType:
         (searchParams.get("transactionType") as TransactionType) || undefined,
       propertyTypeCode: searchParams.get("propertyTypeCode") || undefined,
@@ -167,6 +169,11 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
     activeChips.push({
       key: "keyword",
       label: `Từ khóa: "${filters.keyword}"`,
+    });
+  if (filters.ftsQuery)
+    activeChips.push({
+      key: "ftsQuery",
+      label: `Toàn văn (FTS5): "${filters.ftsQuery}"`,
     });
   if (filters.transactionType)
     activeChips.push({
@@ -271,6 +278,32 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
           Thêm bất động sản
         </button>
       </div>
+
+      <NaturalLanguageSearchBar
+        onSessionExpired={onSessionExpired}
+        onConfirmSearch={(nlFilters, ftsQuery) => {
+          const next = new URLSearchParams();
+          if (nlFilters.transactionType)
+            next.set("transactionType", nlFilters.transactionType);
+          if (nlFilters.propertyTypeCode)
+            next.set("propertyTypeCode", nlFilters.propertyTypeCode);
+          if (nlFilters.district) next.set("district", nlFilters.district);
+          if (nlFilters.minPrice !== undefined)
+            next.set("minPrice", String(nlFilters.minPrice));
+          if (nlFilters.maxPrice !== undefined)
+            next.set("maxPrice", String(nlFilters.maxPrice));
+          if (nlFilters.minArea !== undefined)
+            next.set("minArea", String(nlFilters.minArea));
+          if (nlFilters.maxArea !== undefined)
+            next.set("maxArea", String(nlFilters.maxArea));
+          if (nlFilters.availabilityStatus)
+            next.set("availabilityStatus", nlFilters.availabilityStatus);
+          if (nlFilters.verificationStatus)
+            next.set("verificationStatus", nlFilters.verificationStatus);
+          if (ftsQuery) next.set("ftsQuery", ftsQuery);
+          setSearchParams(next);
+        }}
+      />
 
       <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-4">
         <form

@@ -244,6 +244,7 @@ export type SortOrder = "asc" | "desc";
 
 export interface PropertySearchFilters {
   keyword?: string;
+  ftsQuery?: string;
   transactionType?: TransactionType;
   propertyTypeCode?: string;
   province?: string;
@@ -267,6 +268,7 @@ export async function listProperties(
 ): Promise<PropertyListResponse> {
   const params = new URLSearchParams();
   if (filters.keyword) params.set("keyword", filters.keyword);
+  if (filters.ftsQuery) params.set("ftsQuery", filters.ftsQuery);
   if (filters.transactionType)
     params.set("transactionType", filters.transactionType);
   if (filters.propertyTypeCode)
@@ -441,5 +443,39 @@ export async function listPropertyHistory(
   }>(
     `/api/v1/properties/${propertyId}/history?page=${page}&pageSize=${pageSize}`,
   );
+  return res.data;
+}
+
+export type NaturalLanguageParseStatus =
+  "STRUCTURED" | "PARTIAL" | "FALLBACK" | "AMBIGUOUS";
+
+export interface RecognizedTerm {
+  sourceText: string;
+  filterKey: keyof PropertySearchFilters;
+  parsedValue: string | number;
+  displayLabel: string;
+}
+
+export interface NaturalLanguageParseResult {
+  originalQuery: string;
+  normalizedQuery: string;
+  status: NaturalLanguageParseStatus;
+  filters: Partial<PropertySearchFilters>;
+  recognizedTerms: RecognizedTerm[];
+  unrecognizedTerms: string[];
+  warnings: string[];
+  ftsQuery?: string;
+}
+
+export async function parseNaturalLanguageSearch(
+  query: string,
+): Promise<NaturalLanguageParseResult> {
+  const res = await apiFetch<{
+    ok: boolean;
+    data: NaturalLanguageParseResult;
+  }>("/api/v1/properties/search/parse", {
+    method: "POST",
+    body: JSON.stringify({ query }),
+  });
   return res.data;
 }

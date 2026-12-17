@@ -26,6 +26,7 @@ const SORT_ORDERS = ["asc", "desc"] as const;
 const listQuerySchema = z
   .object({
     keyword: z.string().trim().max(200).optional(),
+    ftsQuery: z.string().trim().max(500).optional(),
     transactionType: z.enum(TRANSACTION_TYPES).optional(),
     propertyTypeCode: z.string().trim().min(1).max(64).optional(),
     province: z.string().trim().max(100).optional(),
