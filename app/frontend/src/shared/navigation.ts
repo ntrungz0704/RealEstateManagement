@@ -1,0 +1,107 @@
+import {
+  Building2,
+  DatabaseZap,
+  FolderKanban,
+  LayoutDashboard,
+  Settings,
+  Star,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+import { vi } from "./i18n/vi";
+
+export type NavGroupKey = "workspace" | "supply" | "crm" | "system";
+
+export interface NavItemConfig {
+  id: string;
+  path: string;
+  label: string;
+  group: NavGroupKey;
+  icon: LucideIcon;
+  screenId: string;
+}
+
+/**
+ * Exact 7 MVP Sidebar entries per NAVIGATION.md & SITEMAP.md.
+ * Future Scope (Marketing, Transactions, Documents) is strictly excluded.
+ */
+export const MVP_NAV_ITEMS: NavItemConfig[] = [
+  {
+    id: "dashboard",
+    path: "/",
+    label: vi.navItems.dashboard,
+    group: "workspace",
+    icon: LayoutDashboard,
+    screenId: "DASH-001",
+  },
+  {
+    id: "properties",
+    path: "/properties",
+    label: vi.navItems.properties,
+    group: "supply",
+    icon: Building2,
+    screenId: "PROP-001",
+  },
+  {
+    id: "shortlist",
+    path: "/shortlist",
+    label: vi.navItems.shortlist,
+    group: "supply",
+    icon: Star,
+    screenId: "SHRT-001",
+  },
+  {
+    id: "collection",
+    path: "/collection",
+    label: vi.navItems.collection,
+    group: "supply",
+    icon: DatabaseZap,
+    screenId: "COLL-001",
+  },
+  {
+    id: "sources",
+    path: "/sources",
+    label: vi.navItems.sources,
+    group: "supply",
+    icon: FolderKanban,
+    screenId: "SRC-001",
+  },
+  {
+    id: "customers",
+    path: "/customers",
+    label: vi.navItems.customers,
+    group: "crm",
+    icon: Users,
+    screenId: "CRM-001",
+  },
+  {
+    id: "settings",
+    path: "/settings",
+    label: vi.navItems.settings,
+    group: "system",
+    icon: Settings,
+    screenId: "SET-001",
+  },
+];
+
+export interface BreadcrumbSegment {
+  label: string;
+  path?: string;
+}
+
+export function getBreadcrumbsForPath(pathname: string): BreadcrumbSegment[] {
+  if (pathname === "/settings/account") {
+    return [
+      { label: vi.navItems.settings, path: "/settings" },
+      { label: vi.navItems.account },
+    ];
+  }
+
+  const matched = MVP_NAV_ITEMS.find((item) =>
+    item.path === "/" ? pathname === "/" : pathname.startsWith(item.path),
+  );
+  if (matched) {
+    return [{ label: matched.label }];
+  }
+  return [{ label: vi.navItems.dashboard, path: "/" }];
+}

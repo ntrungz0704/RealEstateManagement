@@ -9,6 +9,7 @@ import {
 } from "./core/db/sqlite.js";
 import { registerErrorHandler } from "./core/errors/errorHandler.js";
 import { registerAuthRoutes } from "./modules/auth/auth.routes.js";
+import { registerSearchRoutes } from "./modules/search/search.routes.js";
 import {
   AuthService,
   type AuthCryptoDeps,
@@ -63,6 +64,7 @@ export async function buildApp(
   );
 
   registerAuthRoutes(app, authService);
+  registerSearchRoutes(app, authService);
 
   app.addHook("onClose", async () => {
     dbConn.close();
