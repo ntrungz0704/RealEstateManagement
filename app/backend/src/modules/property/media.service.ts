@@ -9,9 +9,12 @@ import {
   type PropertyMediaRow,
 } from "../../core/db/schema.js";
 import {
+  commitStagedMediaDeletion,
   deleteContainedMediaFile,
   MediaSecurityError,
   readContainedMediaFile,
+  restoreStagedMediaFile,
+  stageMediaFileForDeletion,
   validateFileContentAndExtension,
   writeMediaFileSafely,
 } from "./mediaStorage.js";
@@ -235,25 +238,41 @@ export class MediaService {
       );
     }
 
-    await this.db
-      .delete(propertyMedia)
-      .where(
-        and(
-          eq(propertyMedia.id, mediaId),
-          eq(propertyMedia.propertyId, propertyId),
-        ),
-      );
+    const stagedPath = stageMediaFileForDeletion(
+      this.storageRoot,
+      row.relativeFilePath,
+    );
 
     try {
-      deleteContainedMediaFile(this.storageRoot, row.relativeFilePath);
-    } catch (err) {
-      if (
-        err instanceof MediaSecurityError &&
-        err.code === "MEDIA_FILE_NOT_FOUND"
-      ) {
-        return;
+      await this.db
+        .delete(propertyMedia)
+        .where(
+          and(
+            eq(propertyMedia.id, mediaId),
+            eq(propertyMedia.propertyId, propertyId),
+          ),
+        );
+    } catch (dbErr) {
+      if (stagedPath) {
+        try {
+          restoreStagedMediaFile(
+            stagedPath,
+            this.storageRoot,
+            row.relativeFilePath,
+          );
+        } catch (restoreErr) {
+          throw new MediaSecurityError(
+            "MEDIA_DELETE_COMPENSATION_FAILED",
+            500,
+            `Xóa metadata thất bại và không thể khôi phục tệp đã tạm chuyển (${stagedPath} -> ${row.relativeFilePath}): ${restoreErr instanceof Error ? restoreErr.message : String(restoreErr)}`,
+          );
+        }
       }
-      throw err;
+      throw dbErr;
+    }
+
+    if (stagedPath) {
+      commitStagedMediaDeletion(stagedPath);
     }
   }
 }

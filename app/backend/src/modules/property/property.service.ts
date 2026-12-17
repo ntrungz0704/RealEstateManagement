@@ -6,6 +6,7 @@ import {
   properties,
   propertyFeatures,
   propertyLocations,
+  propertySequences,
   propertySources,
   propertyTypeConfigs,
   type PropertyFeatureRow,
@@ -231,7 +232,35 @@ function validateCustomFieldValue(
 }
 
 export class PropertyService {
+  private txQueue: Promise<void> = Promise.resolve();
+
   constructor(private readonly db: LibSQLDatabase<typeof schema>) {}
+
+  private async withTransaction<T>(fn: () => Promise<T>): Promise<T> {
+    const prev = this.txQueue;
+    let release!: () => void;
+    this.txQueue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await prev;
+    try {
+      await this.db.run(sql.raw("BEGIN IMMEDIATE"));
+      try {
+        const result = await fn();
+        await this.db.run(sql.raw("COMMIT"));
+        return result;
+      } catch (err) {
+        try {
+          await this.db.run(sql.raw("ROLLBACK"));
+        } catch {
+          // Ignore rollback error if transaction was already aborted
+        }
+        throw err;
+      }
+    } finally {
+      release();
+    }
+  }
 
   async listPropertyTypes() {
     const rows = await this.db
@@ -348,7 +377,19 @@ export class PropertyService {
     return result;
   }
 
-  private async generateNextCode(): Promise<string> {
+  private async allocateNextCode(): Promise<string> {
+    const updated = await this.db
+      .update(propertySequences)
+      .set({ nextVal: sql`${propertySequences.nextVal} + 1` })
+      .where(eq(propertySequences.name, "BDS"))
+      .returning({ allocated: sql<number>`${propertySequences.nextVal} - 1` });
+
+    const allocated = Number(updated[0]?.allocated ?? 0);
+    if (allocated > 0) {
+      return `BDS-${String(allocated).padStart(4, "0")}`;
+    }
+
+    // Fallback initialization if sequence row was missing
     const res = await this.db
       .select({
         maxNum: sql<number>`COALESCE(MAX(CAST(SUBSTR(${properties.code}, 5) AS INTEGER)), 0)`,
@@ -356,6 +397,13 @@ export class PropertyService {
       .from(properties)
       .where(sql`${properties.code} LIKE 'BDS-%'`);
     const nextNum = Number(res[0]?.maxNum ?? 0) + 1;
+    await this.db
+      .insert(propertySequences)
+      .values({ name: "BDS", nextVal: nextNum + 1 })
+      .onConflictDoUpdate({
+        target: propertySequences.name,
+        set: { nextVal: nextNum + 1 },
+      });
     return `BDS-${String(nextNum).padStart(4, "0")}`;
   }
 
@@ -447,59 +495,61 @@ export class PropertyService {
       input.customFields ?? [],
     );
 
-    const nowIso = new Date().toISOString();
-    const id = crypto.randomUUID();
-    const code = await this.generateNextCode();
+    return this.withTransaction(async () => {
+      const nowIso = new Date().toISOString();
+      const id = crypto.randomUUID();
+      const code = await this.allocateNextCode();
 
-    const newRow: PropertyRow = {
-      id,
-      code,
-      title: input.title.trim(),
-      transactionType: input.transactionType,
-      propertyTypeCode: input.propertyTypeCode,
-      priceVnd: input.priceVnd ?? null,
-      areaSqm: input.areaSqm ?? null,
-      availabilityStatus: input.availabilityStatus ?? "NEWLY_COLLECTED",
-      verificationStatus: input.verificationStatus ?? "UNVERIFIED",
-      sourceId: input.sourceId ?? null,
-      notes: input.notes ?? "",
-      createdAt: nowIso,
-      updatedAt: nowIso,
-      deletedAt: null,
-    };
+      const newRow: PropertyRow = {
+        id,
+        code,
+        title: input.title.trim(),
+        transactionType: input.transactionType,
+        propertyTypeCode: input.propertyTypeCode,
+        priceVnd: input.priceVnd ?? null,
+        areaSqm: input.areaSqm ?? null,
+        availabilityStatus: input.availabilityStatus ?? "NEWLY_COLLECTED",
+        verificationStatus: input.verificationStatus ?? "UNVERIFIED",
+        sourceId: input.sourceId ?? null,
+        notes: input.notes ?? "",
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        deletedAt: null,
+      };
 
-    await this.db.insert(properties).values(newRow);
+      await this.db.insert(properties).values(newRow);
 
-    let locRow: PropertyLocationRow | null = null;
-    if (input.location) {
-      locRow = {
+      let locRow: PropertyLocationRow | null = null;
+      if (input.location) {
+        locRow = {
+          id: crypto.randomUUID(),
+          propertyId: id,
+          province: input.location.province ?? null,
+          district: input.location.district ?? null,
+          ward: input.location.ward ?? null,
+          street: input.location.street ?? null,
+          fullAddress: input.location.fullAddress ?? null,
+          latitude: input.location.latitude ?? null,
+          longitude: input.location.longitude ?? null,
+        };
+        await this.db.insert(propertyLocations).values(locRow);
+      }
+
+      const featRows: PropertyFeatureRow[] = validatedFeatures.map((f) => ({
         id: crypto.randomUUID(),
         propertyId: id,
-        province: input.location.province ?? null,
-        district: input.location.district ?? null,
-        ward: input.location.ward ?? null,
-        street: input.location.street ?? null,
-        fullAddress: input.location.fullAddress ?? null,
-        latitude: input.location.latitude ?? null,
-        longitude: input.location.longitude ?? null,
-      };
-      await this.db.insert(propertyLocations).values(locRow);
-    }
+        fieldKey: f.fieldKey,
+        fieldLabel: f.fieldLabel,
+        fieldValue: f.fieldValue,
+        valueType: f.valueType,
+      }));
 
-    const featRows: PropertyFeatureRow[] = validatedFeatures.map((f) => ({
-      id: crypto.randomUUID(),
-      propertyId: id,
-      fieldKey: f.fieldKey,
-      fieldLabel: f.fieldLabel,
-      fieldValue: f.fieldValue,
-      valueType: f.valueType,
-    }));
+      if (featRows.length > 0) {
+        await this.db.insert(propertyFeatures).values(featRows);
+      }
 
-    if (featRows.length > 0) {
-      await this.db.insert(propertyFeatures).values(featRows);
-    }
-
-    return toPublicPropertyDto(newRow, locRow, featRows);
+      return toPublicPropertyDto(newRow, locRow, featRows);
+    });
   }
 
   async updateProperty(
@@ -520,77 +570,137 @@ export class PropertyService {
       );
     }
 
-    const nextTypeCode = input.propertyTypeCode ?? existing.propertyTypeCode;
     if (input.propertyTypeCode !== undefined) {
-      await this.assertValidPropertyType(nextTypeCode);
+      await this.assertValidPropertyType(input.propertyTypeCode);
     }
     if (input.sourceId) {
       await this.assertValidSourceId(input.sourceId);
     }
 
-    const nowIso = new Date().toISOString();
-    const updatedFields = {
-      title: input.title !== undefined ? input.title.trim() : existing.title,
-      transactionType: input.transactionType ?? existing.transactionType,
-      propertyTypeCode: nextTypeCode,
-      priceVnd:
-        input.priceVnd !== undefined ? input.priceVnd : existing.priceVnd,
-      areaSqm: input.areaSqm !== undefined ? input.areaSqm : existing.areaSqm,
-      availabilityStatus:
-        input.availabilityStatus ?? existing.availabilityStatus,
-      verificationStatus:
-        input.verificationStatus ?? existing.verificationStatus,
-      sourceId:
-        input.sourceId !== undefined ? input.sourceId : existing.sourceId,
-      notes: input.notes !== undefined ? input.notes : existing.notes,
-      updatedAt: nowIso,
-    };
-
-    await this.db
-      .update(properties)
-      .set(updatedFields)
-      .where(and(eq(properties.id, id), isNull(properties.deletedAt)));
-
-    if (input.location !== undefined) {
-      await this.db
-        .delete(propertyLocations)
-        .where(eq(propertyLocations.propertyId, id));
-      if (input.location !== null) {
-        await this.db.insert(propertyLocations).values({
-          id: crypto.randomUUID(),
-          propertyId: id,
-          province: input.location.province ?? null,
-          district: input.location.district ?? null,
-          ward: input.location.ward ?? null,
-          street: input.location.street ?? null,
-          fullAddress: input.location.fullAddress ?? null,
-          latitude: input.location.latitude ?? null,
-          longitude: input.location.longitude ?? null,
-        });
-      }
-    }
-
-    if (input.customFields !== undefined) {
-      const validatedFeatures = this.resolveAndValidateCustomFields(
-        nextTypeCode,
-        input.customFields,
-      );
-      await this.db
-        .delete(propertyFeatures)
-        .where(eq(propertyFeatures.propertyId, id));
-      if (validatedFeatures.length > 0) {
-        await this.db.insert(propertyFeatures).values(
-          validatedFeatures.map((f) => ({
-            id: crypto.randomUUID(),
-            propertyId: id,
-            fieldKey: f.fieldKey,
-            fieldLabel: f.fieldLabel,
-            fieldValue: f.fieldValue,
-            valueType: f.valueType,
-          })),
+    await this.withTransaction(async () => {
+      const txExistingRows = await this.db
+        .select()
+        .from(properties)
+        .where(and(eq(properties.id, id), isNull(properties.deletedAt)))
+        .limit(1);
+      const txExisting = txExistingRows[0];
+      if (!txExisting) {
+        throw new PropertyError(
+          "PROPERTY_NOT_FOUND",
+          404,
+          "Không tìm thấy hồ sơ bất động sản.",
         );
       }
-    }
+
+      const nextTypeCode =
+        input.propertyTypeCode ?? txExisting.propertyTypeCode;
+      const nowIso = new Date().toISOString();
+      const updatedFields = {
+        title:
+          input.title !== undefined ? input.title.trim() : txExisting.title,
+        transactionType: input.transactionType ?? txExisting.transactionType,
+        propertyTypeCode: nextTypeCode,
+        priceVnd:
+          input.priceVnd !== undefined ? input.priceVnd : txExisting.priceVnd,
+        areaSqm:
+          input.areaSqm !== undefined ? input.areaSqm : txExisting.areaSqm,
+        availabilityStatus:
+          input.availabilityStatus ?? txExisting.availabilityStatus,
+        verificationStatus:
+          input.verificationStatus ?? txExisting.verificationStatus,
+        sourceId:
+          input.sourceId !== undefined ? input.sourceId : txExisting.sourceId,
+        notes: input.notes !== undefined ? input.notes : txExisting.notes,
+        updatedAt: nowIso,
+      };
+
+      await this.db
+        .update(properties)
+        .set(updatedFields)
+        .where(and(eq(properties.id, id), isNull(properties.deletedAt)));
+
+      if (input.location !== undefined) {
+        await this.db
+          .delete(propertyLocations)
+          .where(eq(propertyLocations.propertyId, id));
+        if (input.location !== null) {
+          await this.db.insert(propertyLocations).values({
+            id: crypto.randomUUID(),
+            propertyId: id,
+            province: input.location.province ?? null,
+            district: input.location.district ?? null,
+            ward: input.location.ward ?? null,
+            street: input.location.street ?? null,
+            fullAddress: input.location.fullAddress ?? null,
+            latitude: input.location.latitude ?? null,
+            longitude: input.location.longitude ?? null,
+          });
+        }
+      }
+
+      if (input.customFields !== undefined) {
+        const validatedFeatures = this.resolveAndValidateCustomFields(
+          nextTypeCode,
+          input.customFields,
+        );
+        await this.db
+          .delete(propertyFeatures)
+          .where(eq(propertyFeatures.propertyId, id));
+        if (validatedFeatures.length > 0) {
+          await this.db.insert(propertyFeatures).values(
+            validatedFeatures.map((f) => ({
+              id: crypto.randomUUID(),
+              propertyId: id,
+              fieldKey: f.fieldKey,
+              fieldLabel: f.fieldLabel,
+              fieldValue: f.fieldValue,
+              valueType: f.valueType,
+            })),
+          );
+        }
+      } else if (nextTypeCode !== txExisting.propertyTypeCode) {
+        // DEF-04: Type changed & customFields omitted -> retain only compatible fields & revalidate
+        const existingFeatures = await this.db
+          .select()
+          .from(propertyFeatures)
+          .where(eq(propertyFeatures.propertyId, id));
+
+        const nextTypeDef =
+          getPropertyTypeDefinition(nextTypeCode) ??
+          DEFAULT_PROPERTY_TYPES.find((t) => t.code === nextTypeCode);
+        const allowedMap = new Map(
+          (nextTypeDef?.customFields ?? []).map((f) => [f.fieldKey, f]),
+        );
+
+        const compatibleInputs: PropertyCustomFieldInput[] = existingFeatures
+          .filter((f) => allowedMap.has(f.fieldKey))
+          .map((f) => ({
+            fieldKey: f.fieldKey,
+            fieldValue: f.fieldValue,
+          }));
+
+        const revalidated = this.resolveAndValidateCustomFields(
+          nextTypeCode,
+          compatibleInputs,
+        );
+
+        await this.db
+          .delete(propertyFeatures)
+          .where(eq(propertyFeatures.propertyId, id));
+        if (revalidated.length > 0) {
+          await this.db.insert(propertyFeatures).values(
+            revalidated.map((f) => ({
+              id: crypto.randomUUID(),
+              propertyId: id,
+              fieldKey: f.fieldKey,
+              fieldLabel: f.fieldLabel,
+              fieldValue: f.fieldValue,
+              valueType: f.valueType,
+            })),
+          );
+        }
+      }
+    });
 
     return this.getPropertyById(id);
   }

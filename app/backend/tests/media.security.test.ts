@@ -6,8 +6,12 @@ import { buildApp, type BuiltApp } from "../src/app.js";
 import { loadEnv } from "../src/core/config/env.js";
 import {
   MediaSecurityError,
+  commitStagedMediaDeletion,
+  ensureVerifiedStorageRoot,
   readContainedMediaFile,
   resolveContainedMediaPath,
+  restoreStagedMediaFile,
+  stageMediaFileForDeletion,
   validateFileContentAndExtension,
   writeMediaFileSafely,
 } from "../src/modules/property/mediaStorage.js";
@@ -80,7 +84,7 @@ describe("PBI-004 Media Storage Security & Containment", () => {
     ).toThrow();
   });
 
-  it("rejects symlink pointing outside storage root (when OS allows symlink creation)", () => {
+  it("DEF-06: rejects symlink pointing outside storage root (explicitly skipped if OS disallows symlinks)", (ctx) => {
     const root = makeTempDir("rem-root-");
     const outside = makeTempDir("rem-outside-");
     const outsideFile = path.join(outside, "secret.txt");
@@ -90,7 +94,7 @@ describe("PBI-004 Media Storage Security & Containment", () => {
     try {
       fs.symlinkSync(outside, symlinkPath, "junction");
     } catch {
-      // Windows without Developer Mode / Admin may disallow symlinks
+      ctx.skip("OS/environment does not permit symlink creation");
       return;
     }
 
@@ -100,6 +104,50 @@ describe("PBI-004 Media Storage Security & Containment", () => {
     expect(() =>
       readContainedMediaFile(root, "escape-link/secret.txt"),
     ).toThrow(MediaSecurityError);
+  });
+
+  it("DEF-05 & DEF-06: rejects dangling symlinks and symlinked storage root", (ctx) => {
+    const parent = makeTempDir("rem-parent-");
+    const root = path.join(parent, "media-root");
+    fs.mkdirSync(root);
+
+    const danglingLink = path.join(root, "dangling.png");
+    const symlinkRoot = path.join(parent, "symlink-root");
+    try {
+      fs.symlinkSync(path.join(parent, "does-not-exist.png"), danglingLink);
+      fs.symlinkSync(root, symlinkRoot, "junction");
+    } catch {
+      ctx.skip("OS/environment does not permit symlink creation");
+      return;
+    }
+
+    expect(() => resolveContainedMediaPath(root, "dangling.png")).toThrow(
+      MediaSecurityError,
+    );
+    expect(() => ensureVerifiedStorageRoot(symlinkRoot)).toThrow(
+      MediaSecurityError,
+    );
+  });
+
+  it("DEF-02: supports staged deletion, commit, and restoration on DB failure", () => {
+    const root = makeTempDir("rem-stage-");
+    writeMediaFileSafely(root, "prop-1/img.png", PNG_MAGIC);
+
+    const staged = stageMediaFileForDeletion(root, "prop-1/img.png");
+    expect(staged).not.toBeNull();
+    expect(() => readContainedMediaFile(root, "prop-1/img.png")).toThrow(
+      MediaSecurityError,
+    );
+
+    // Simulate DB failure -> restore staged file
+    restoreStagedMediaFile(staged!, root, "prop-1/img.png");
+    const restored = readContainedMediaFile(root, "prop-1/img.png");
+    expect(restored.equals(PNG_MAGIC)).toBe(true);
+
+    // Stage again and commit
+    const staged2 = stageMediaFileForDeletion(root, "prop-1/img.png");
+    commitStagedMediaDeletion(staged2!);
+    expect(stageMediaFileForDeletion(root, "prop-1/img.png")).toBeNull();
   });
 
   it("rejects invalid MIME/content, extension mismatches, and duplicate storage filenames", () => {

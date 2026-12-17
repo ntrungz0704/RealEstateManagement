@@ -117,6 +117,11 @@ export const propertyMedia = sqliteTable("property_media", {
   uploadedAt: text("uploaded_at").notNull(),
 });
 
+export const propertySequences = sqliteTable("property_sequences", {
+  name: text("name").primaryKey(),
+  nextVal: integer("next_val").notNull().default(1),
+});
+
 export type PropertyTypeConfigRow = typeof propertyTypeConfigs.$inferSelect;
 export type PropertyRow = typeof properties.$inferSelect;
 export type PropertyLocationRow = typeof propertyLocations.$inferSelect;

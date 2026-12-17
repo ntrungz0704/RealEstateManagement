@@ -273,4 +273,22 @@ export async function applyPropertyMigrations(client: Client): Promise<void> {
   await client.execute(`
     CREATE INDEX IF NOT EXISTS idx_property_media_property_id ON property_media(property_id)
   `);
+
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS property_sequences (
+      name TEXT PRIMARY KEY,
+      next_val INTEGER NOT NULL DEFAULT 1
+    )
+  `);
+
+  await client.execute(`
+    INSERT OR IGNORE INTO property_sequences (name, next_val)
+    VALUES (
+      'BDS',
+      COALESCE(
+        (SELECT MAX(CAST(SUBSTR(code, 5) AS INTEGER)) FROM properties WHERE code LIKE 'BDS-%'),
+        0
+      ) + 1
+    )
+  `);
 }

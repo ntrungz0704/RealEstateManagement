@@ -39,7 +39,6 @@ export function validateFileContentAndExtension(
 
   let detected: DetectedFileType | null = null;
 
-  // JPEG: FF D8 FF
   if (
     buffer.length >= 3 &&
     buffer[0] === 0xff &&
@@ -51,9 +50,7 @@ export function validateFileContentAndExtension(
       mimeType: "image/jpeg",
       extension: ".jpg",
     };
-  }
-  // PNG: 89 50 4E 47 0D 0A 1A 0A
-  else if (
+  } else if (
     buffer.length >= 8 &&
     buffer[0] === 0x89 &&
     buffer[1] === 0x50 &&
@@ -69,9 +66,7 @@ export function validateFileContentAndExtension(
       mimeType: "image/png",
       extension: ".png",
     };
-  }
-  // WEBP: RIFF....WEBP
-  else if (
+  } else if (
     buffer.length >= 12 &&
     buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
     buffer.subarray(8, 12).toString("ascii") === "WEBP"
@@ -81,9 +76,7 @@ export function validateFileContentAndExtension(
       mimeType: "image/webp",
       extension: ".webp",
     };
-  }
-  // PDF: %PDF-
-  else if (
+  } else if (
     buffer.length >= 5 &&
     buffer.subarray(0, 5).toString("ascii") === "%PDF-"
   ) {
@@ -137,34 +130,82 @@ function isContainedInCanonicalBase(
   return canonicalTarget.startsWith(baseWithSep);
 }
 
+function lstatOrNull(targetPath: string): fs.Stats | null {
+  try {
+    return fs.lstatSync(targetPath);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      return null;
+    }
+    throw err;
+  }
+}
+
+/**
+ * Verifies that `storageRoot` is a real directory (not a symlink, including
+ * dangling symlinks) contained inside `dataDir` when `dataDir` is provided.
+ */
+export function ensureVerifiedStorageRoot(storageRoot: string): string {
+  const resolvedRoot = path.resolve(storageRoot);
+  const parentDir = path.dirname(resolvedRoot);
+  fs.mkdirSync(parentDir, { recursive: true });
+
+  const rootStat = lstatOrNull(resolvedRoot);
+  if (rootStat) {
+    if (rootStat.isSymbolicLink()) {
+      throw new MediaSecurityError(
+        "SYMLINK_NOT_ALLOWED",
+        403,
+        "Thư mục gốc lưu trữ không được phép là liên kết biểu tượng (symlink).",
+      );
+    }
+    if (!rootStat.isDirectory()) {
+      throw new MediaSecurityError(
+        "INVALID_STORAGE_ROOT",
+        500,
+        "Thư mục gốc lưu trữ không hợp lệ.",
+      );
+    }
+  } else {
+    fs.mkdirSync(resolvedRoot, { recursive: true });
+  }
+
+  return fs.realpathSync(resolvedRoot);
+}
+
 /**
  * Resolves and verifies that every existing path segment under `storageRoot`
- * is a real directory/file (not a symlink) and remains strictly inside `canonicalBase`.
- *
- * Note on TOCTOU: Checking `lstatSync` + `realpathSync` immediately before I/O
- * eliminates symlink-escape attacks in normal operation; residual OS-level race
- * conditions between check and open are mitigated by exclusive temp-file creation.
+ * is a real directory/file (not a symlink, including dangling symlinks) and
+ * remains strictly inside `canonicalBase`.
  */
 export function resolveContainedMediaPath(
   storageRoot: string,
   relativePath: string,
 ): { canonicalBase: string; targetPath: string; safeRelativePath: string } {
   const safeRel = normalizeRelativePath(relativePath);
-  fs.mkdirSync(storageRoot, { recursive: true });
-  const canonicalBase = fs.realpathSync(storageRoot);
+  const canonicalBase = ensureVerifiedStorageRoot(storageRoot);
 
   const segments = safeRel.split("/").filter(Boolean);
   let current = canonicalBase;
 
-  for (const seg of segments) {
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i]!;
     current = path.join(current, seg);
-    if (fs.existsSync(current)) {
-      const stat = fs.lstatSync(current);
+    const stat = lstatOrNull(current);
+    if (stat) {
       if (stat.isSymbolicLink()) {
         throw new MediaSecurityError(
           "SYMLINK_NOT_ALLOWED",
           403,
           "Phát hiện liên kết biểu tượng (symlink) không hợp lệ trong thư mục lưu trữ.",
+        );
+      }
+      const isLastSegment = i === segments.length - 1;
+      if (!isLastSegment && !stat.isDirectory()) {
+        throw new MediaSecurityError(
+          "INVALID_MEDIA_PATH",
+          400,
+          "Đường dẫn thư mục cha không hợp lệ.",
         );
       }
       const realCurrent = fs.realpathSync(current);
@@ -196,21 +237,21 @@ export function writeMediaFileSafely(
   const parentDir = path.dirname(targetPath);
   fs.mkdirSync(parentDir, { recursive: true });
 
-  // Re-verify parent directory canonical path after mkdirSync
+  const parentStat = lstatOrNull(parentDir);
+  if (!parentStat || parentStat.isSymbolicLink() || !parentStat.isDirectory()) {
+    throw new MediaSecurityError(
+      "PATH_ESCAPE_DETECTED",
+      403,
+      "Thư mục đích không hợp lệ hoặc là symlink.",
+    );
+  }
+
   const realParent = fs.realpathSync(parentDir);
   if (!isContainedInCanonicalBase(canonicalBase, realParent)) {
     throw new MediaSecurityError(
       "PATH_ESCAPE_DETECTED",
       403,
       "Thư mục đích nằm ngoài phạm vi lưu trữ cho phép.",
-    );
-  }
-
-  if (fs.existsSync(targetPath)) {
-    throw new MediaSecurityError(
-      "FILE_ALREADY_EXISTS",
-      409,
-      "Tệp lưu trữ đã tồn tại.",
     );
   }
 
@@ -227,16 +268,28 @@ export function writeMediaFileSafely(
     } finally {
       fs.closeSync(fd);
     }
-    fs.renameSync(tmpPath, targetPath);
-  } catch (err) {
+
+    // Atomic no-overwrite linkSync: fails with EEXIST if targetPath already exists
     try {
-      if (fs.existsSync(tmpPath)) {
+      fs.linkSync(tmpPath, targetPath);
+    } catch (linkErr) {
+      if ((linkErr as NodeJS.ErrnoException).code === "EEXIST") {
+        throw new MediaSecurityError(
+          "FILE_ALREADY_EXISTS",
+          409,
+          "Tệp lưu trữ đã tồn tại.",
+        );
+      }
+      throw linkErr;
+    }
+  } finally {
+    try {
+      if (lstatOrNull(tmpPath)) {
         fs.unlinkSync(tmpPath);
       }
     } catch {
-      // Ignore cleanup error
+      // Ignore temp cleanup error
     }
-    throw err;
   }
 
   const checksumSha256 = crypto
@@ -252,38 +305,86 @@ export function readContainedMediaFile(
   relativePath: string,
 ): Buffer {
   const { targetPath } = resolveContainedMediaPath(storageRoot, relativePath);
-  if (!fs.existsSync(targetPath)) {
+  const stat = lstatOrNull(targetPath);
+  if (!stat) {
     throw new MediaSecurityError(
       "MEDIA_FILE_NOT_FOUND",
       404,
       "Không tìm thấy tệp phương tiện trên hệ thống.",
     );
   }
-  const stat = fs.lstatSync(targetPath);
   if (stat.isSymbolicLink() || !stat.isFile()) {
     throw new MediaSecurityError(
-      "INVALID_MEDIA_FILE",
+      "SYMLINK_NOT_ALLOWED",
       403,
-      "Tệp phương tiện không hợp lệ.",
+      "Tệp phương tiện không hợp lệ hoặc là symlink.",
     );
   }
-  return fs.readFileSync(targetPath);
+
+  const fd = fs.openSync(targetPath, "r");
+  try {
+    const fstat = fs.fstatSync(fd);
+    if (!fstat.isFile()) {
+      throw new MediaSecurityError(
+        "INVALID_MEDIA_FILE",
+        403,
+        "Tệp phương tiện không phải tệp thông thường.",
+      );
+    }
+    return fs.readFileSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+export function stageMediaFileForDeletion(
+  storageRoot: string,
+  relativePath: string,
+): string | null {
+  const { canonicalBase, targetPath } = resolveContainedMediaPath(
+    storageRoot,
+    relativePath,
+  );
+  const stat = lstatOrNull(targetPath);
+  if (!stat) {
+    return null;
+  }
+  if (stat.isSymbolicLink() || !stat.isFile()) {
+    throw new MediaSecurityError(
+      "SYMLINK_NOT_ALLOWED",
+      403,
+      "Không được phép xóa liên kết biểu tượng.",
+    );
+  }
+
+  const stagedPath = path.join(canonicalBase, `.del-${crypto.randomUUID()}`);
+  fs.renameSync(targetPath, stagedPath);
+  return stagedPath;
+}
+
+export function commitStagedMediaDeletion(stagedPath: string): void {
+  if (lstatOrNull(stagedPath)) {
+    fs.unlinkSync(stagedPath);
+  }
+}
+
+export function restoreStagedMediaFile(
+  stagedPath: string,
+  storageRoot: string,
+  relativePath: string,
+): void {
+  const { targetPath } = resolveContainedMediaPath(storageRoot, relativePath);
+  if (lstatOrNull(stagedPath)) {
+    fs.renameSync(stagedPath, targetPath);
+  }
 }
 
 export function deleteContainedMediaFile(
   storageRoot: string,
   relativePath: string,
 ): void {
-  const { targetPath } = resolveContainedMediaPath(storageRoot, relativePath);
-  if (fs.existsSync(targetPath)) {
-    const stat = fs.lstatSync(targetPath);
-    if (stat.isSymbolicLink()) {
-      throw new MediaSecurityError(
-        "SYMLINK_NOT_ALLOWED",
-        403,
-        "Không được phép xóa liên kết biểu tượng.",
-      );
-    }
-    fs.unlinkSync(targetPath);
+  const staged = stageMediaFileForDeletion(storageRoot, relativePath);
+  if (staged) {
+    commitStagedMediaDeletion(staged);
   }
 }
