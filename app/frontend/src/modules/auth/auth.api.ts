@@ -1,0 +1,76 @@
+export interface AuthUser {
+  id: string;
+  username: string;
+  lastLoginAt: string | null;
+}
+
+export interface AuthStatusResponse {
+  isInitialized: boolean;
+  authenticated: boolean;
+  user?: AuthUser;
+}
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
+
+async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${url}`, {
+    ...init,
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      ...(init?.headers ?? {}),
+    },
+  });
+
+  const payload = (await res.json()) as {
+    data?: T;
+    error?: { message?: string };
+  };
+  if (!res.ok) {
+    throw new Error(
+      payload.error?.message ?? `Lỗi yêu cầu (HTTP ${res.status})`,
+    );
+  }
+  return payload.data as T;
+}
+
+export function getAuthStatus(): Promise<AuthStatusResponse> {
+  return requestJson<AuthStatusResponse>("/api/v1/auth/status");
+}
+
+export function setupAccount(
+  username: string,
+  password: string,
+): Promise<{ user: AuthUser }> {
+  return requestJson<{ user: AuthUser }>("/api/v1/auth/setup", {
+    method: "POST",
+    body: JSON.stringify({ username, password }),
+  });
+}
+
+export function loginAccount(
+  username: string,
+  password: string,
+): Promise<{ user: AuthUser }> {
+  return requestJson<{ user: AuthUser }>("/api/v1/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ username, password }),
+  });
+}
+
+export function logoutAccount(): Promise<{ loggedOut: boolean }> {
+  return requestJson<{ loggedOut: boolean }>("/api/v1/auth/logout", {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function changePassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<{ updated: boolean }> {
+  return requestJson<{ updated: boolean }>("/api/v1/auth/password", {
+    method: "PUT",
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+}

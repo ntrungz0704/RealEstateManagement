@@ -1,22 +1,27 @@
 import cors from "@fastify/cors";
 import Fastify, { type FastifyInstance } from "fastify";
 import { loadEnv, type AppEnv } from "./core/config/env.js";
+import { applyAuthMigrations } from "./core/db/migrate.js";
 import {
   checkSqliteHealth,
   createSqliteConnection,
   type SqliteConnection,
 } from "./core/db/sqlite.js";
 import { registerErrorHandler } from "./core/errors/errorHandler.js";
+import { registerAuthRoutes } from "./modules/auth/auth.routes.js";
+import { AuthService } from "./modules/auth/auth.service.js";
 
 export interface BuildAppOptions {
   env?: AppEnv;
   logger?: boolean;
+  clock?: () => Date;
 }
 
 export interface BuiltApp {
   app: FastifyInstance;
   dbConn: SqliteConnection;
   env: AppEnv;
+  authService: AuthService;
 }
 
 export async function buildApp(
@@ -38,6 +43,19 @@ export async function buildApp(
     env.DATABASE_PATH,
     env.SQLITE_BUSY_TIMEOUT_MS,
   );
+  await applyAuthMigrations(dbConn.client);
+
+  const authService = new AuthService(
+    dbConn.db,
+    {
+      sessionTimeoutHours: env.SESSION_TIMEOUT_HOURS,
+      loginMaxAttempts: env.LOGIN_MAX_ATTEMPTS,
+      loginLockoutMinutes: env.LOGIN_LOCKOUT_MINUTES,
+    },
+    options.clock,
+  );
+
+  registerAuthRoutes(app, authService);
 
   app.addHook("onClose", async () => {
     dbConn.close();
@@ -56,5 +74,5 @@ export async function buildApp(
     };
   });
 
-  return { app, dbConn, env };
+  return { app, dbConn, env, authService };
 }

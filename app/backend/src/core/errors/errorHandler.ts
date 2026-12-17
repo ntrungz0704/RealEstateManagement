@@ -1,8 +1,9 @@
 import type { FastifyError, FastifyReply, FastifyRequest } from "fastify";
 import { ZodError } from "zod";
+import { AuthError } from "../../modules/auth/auth.service.js";
 
 export function registerErrorHandler(
-  error: FastifyError | ZodError,
+  error: FastifyError | ZodError | AuthError,
   _request: FastifyRequest,
   reply: FastifyReply,
 ): void {
@@ -12,6 +13,16 @@ export function registerErrorHandler(
         code: "VALIDATION_ERROR",
         message: "Dữ liệu đầu vào không hợp lệ.",
         details: error.flatten().fieldErrors,
+      },
+    });
+    return;
+  }
+
+  if (error instanceof AuthError) {
+    void reply.status(error.statusCode).send({
+      error: {
+        code: error.code,
+        message: error.message,
       },
     });
     return;
