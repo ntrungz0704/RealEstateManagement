@@ -1,0 +1,33 @@
+import type { FastifyError, FastifyReply, FastifyRequest } from "fastify";
+import { ZodError } from "zod";
+
+export function registerErrorHandler(
+  error: FastifyError | ZodError,
+  _request: FastifyRequest,
+  reply: FastifyReply,
+): void {
+  if (error instanceof ZodError) {
+    void reply.status(400).send({
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "Dữ liệu đầu vào không hợp lệ.",
+        details: error.flatten().fieldErrors,
+      },
+    });
+    return;
+  }
+
+  const statusCode =
+    error.statusCode && error.statusCode >= 400 ? error.statusCode : 500;
+  void reply.status(statusCode).send({
+    error: {
+      code:
+        error.code ??
+        (statusCode === 500 ? "INTERNAL_SERVER_ERROR" : "REQUEST_ERROR"),
+      message:
+        statusCode === 500
+          ? "Đã xảy ra lỗi hệ thống cục bộ. Vui lòng thử lại."
+          : error.message,
+    },
+  });
+}

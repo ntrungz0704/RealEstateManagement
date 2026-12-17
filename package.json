@@ -1,0 +1,25 @@
+{
+  "name": "real-estate-management",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Real Estate CRM & Property Source Management — Local-first Modular Monolith",
+  "workspaces": [
+    "app/backend",
+    "app/frontend"
+  ],
+  "scripts": {
+    "dev:backend": "npm run dev --workspace=app/backend",
+    "dev:frontend": "npm run dev --workspace=app/frontend",
+    "build": "npm run build --workspace=app/backend && npm run build --workspace=app/frontend",
+    "build:backend": "npm run build --workspace=app/backend",
+    "build:frontend": "npm run build --workspace=app/frontend",
+    "typecheck": "npm run typecheck --workspace=app/backend && npm run typecheck --workspace=app/frontend",
+    "test": "npm run test --workspace=app/backend && npm run test --workspace=app/frontend",
+    "lint": "npm run lint --workspace=app/backend && npm run lint --workspace=app/frontend",
+    "format:check": "prettier --check \"app/**/*.{ts,tsx,css,json}\""
+  },
+  "devDependencies": {
+    "prettier": "^3.5.3",
+    "typescript": "^5.8.2"
+  }
+}

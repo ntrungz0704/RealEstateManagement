@@ -8,7 +8,9 @@
 
 ## 1. Acceptance Criteria (Given / When / Then — Nhóm tiêu chí nghiệm thu cốt lõi)
 
-- **`AC-001` (Auth):** **Given** người dùng chưa đăng nhập, **When** truy cập bất kỳ màn hình nội bộ nào, **Then** hệ thống chuyển hướng về `AUTH-001`; chỉ cho phép truy cập sau khi nhập đúng mật khẩu đã được băm an toàn.
+- **`AC-001` (Auth):** **Given** người dùng chưa đăng nhập, **When** truy cập bất kỳ màn hình nội bộ nào, **Then** hệ thống chuyển hướng về `AUTH-001`; chỉ cho phép truy cập sau khi nhập đúng mật khẩu đã được băm an toàn (session timeout 24 giờ, khóa tạm 15 phút sau 5 lần đăng nhập sai theo Q1).
+- **`AC-002` (App Shell & Navigation):** **Given** người dùng đã đăng nhập, **When** truy cập ứng dụng trên desktop, **Then** Sidebar hiển thị đúng 7 mục MVP (không hiển thị Marketing/Transaction/Documents), Topbar hiển thị Breadcrumb, Quick Actions và phím tắt `Ctrl+K` / `Cmd+K` mở Global Search.
+- **`AC-003` (Source Profile CRUD):** **Given** người dùng ở `SRC-001`, **When** tạo mới hoặc chỉnh sửa một `PropertySource` với `TrustScore` từ `1–5` rồi lưu, **Then** hồ sơ nguồn hiển thị trên `SRC-001`/`SRC-002` và xóa mềm (Soft Delete) không làm mất liên kết lịch sử với các `SourceRecord` đã thu thập.
 - **`AC-004` (Property CRUD):** **Given** người dùng mở `PROP-003`, **When** nhập đầy đủ trường bắt buộc, giá `7800000000` và Custom Field rồi lưu, **Then** hồ sơ được lưu, hiển thị giá chuẩn VN (`7.800.000.000 ₫`) và có mặt trên `PROP-001`.
 - **`AC-005` & `AC-006` (Verification & History):** **Given** BĐS đã tồn tại, **When** người dùng cập nhật xác minh nhóm *Pháp lý* hoặc đổi giá bán, **Then** `PropertyHistory` tự động ghi nhận giá trị cũ → mới kèm thời điểm và không thể bị xóa.
 - **`AC-007` & `AC-008` (Search & NL Search):** **Given** kho có nhiều BĐS, **When** người dùng nhập *"nhà phố quận 7 dưới 8 tỷ"*, **Then** hệ thống hiển thị các Filter Chips đã nhận diện và trả về đúng tập BĐS phù hợp; khi quay lại từ `PROP-002` vẫn giữ nguyên bộ lọc.
