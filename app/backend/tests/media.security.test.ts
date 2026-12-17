@@ -2,6 +2,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { createSqliteConnection } from "../src/core/db/sqlite.js";
+import {
+  applyAuthMigrations,
+  applyPropertyMigrations,
+  applySourceMigrations,
+} from "../src/core/db/migrate.js";
+import { mediaDeletionTasks } from "../src/core/db/schema.js";
+import { MediaService } from "../src/modules/property/media.service.js";
+import { PropertyService } from "../src/modules/property/property.service.js";
 import { buildApp, type BuiltApp } from "../src/app.js";
 import { loadEnv } from "../src/core/config/env.js";
 import {
@@ -266,5 +275,76 @@ describe("PBI-004 Media Storage Security & Containment", () => {
       headers: { cookie },
     });
     expect(delRes.statusCode).toBe(200);
+  });
+
+  it("DEF-05B: rejects storageRoot outside trustedDataDir", () => {
+    const dataDir = makeTempDir("rem-trusted-data-");
+    const outsideRoot = makeTempDir("rem-outside-root-");
+
+    expect(() => ensureVerifiedStorageRoot(outsideRoot, dataDir)).toThrow(
+      MediaSecurityError,
+    );
+  });
+
+  it("DEF-02: preserves durable recovery task on unlink failure and recovers idempotently", async () => {
+    const dataDir = makeTempDir("rem-def02-");
+    const dbConn = await createSqliteConnection(":memory:", 5000);
+    await applyAuthMigrations(dbConn.client);
+    await applySourceMigrations(dbConn.client);
+    await applyPropertyMigrations(dbConn.client);
+
+    const propService = new PropertyService(dbConn.db);
+    const prop = await propService.createProperty({
+      title: "DEF-02 Test Property",
+      transactionType: "SALE",
+      propertyTypeCode: "TOWNHOUSE",
+    });
+
+    let failUnlink = true;
+    const mediaService = new MediaService(
+      dbConn.db,
+      { dataDir, maxImageMb: 10, maxPdfMb: 20 },
+      {
+        stageForDeletion: stageMediaFileForDeletion,
+        restoreStaged: restoreStagedMediaFile,
+        commitDeletion: (stagedPath: string) => {
+          if (failUnlink) {
+            throw new Error("Simulated EACCES unlink failure");
+          }
+          commitStagedMediaDeletion(stagedPath);
+        },
+      },
+    );
+
+    const uploaded = await mediaService.uploadMedia(
+      prop.id,
+      PNG_MAGIC,
+      "test.png",
+    );
+
+    // 1. Delete fails at physical unlink -> throws MEDIA_CLEANUP_PENDING
+    await expect(
+      mediaService.deleteMedia(prop.id, uploaded.id),
+    ).rejects.toThrow(MediaSecurityError);
+
+    // 2. Durable recovery task exists in SQLite
+    const tasksBefore = await dbConn.db.select().from(mediaDeletionTasks);
+    expect(tasksBefore).toHaveLength(1);
+    expect(tasksBefore[0]!.status).toBe("PENDING_CLEANUP");
+    expect(tasksBefore[0]!.lastError).toContain("Simulated EACCES");
+
+    // 3. Clear failure and run recoverPendingDeletions()
+    failUnlink = false;
+    const rec1 = await mediaService.recoverPendingDeletions();
+    expect(rec1).toEqual({ recovered: 1, failed: 0 });
+
+    const tasksAfter = await dbConn.db.select().from(mediaDeletionTasks);
+    expect(tasksAfter).toHaveLength(0);
+
+    // 4. Repeated recovery is idempotent
+    const rec2 = await mediaService.recoverPendingDeletions();
+    expect(rec2).toEqual({ recovered: 0, failed: 0 });
+
+    dbConn.close();
   });
 });

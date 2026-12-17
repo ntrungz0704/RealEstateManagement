@@ -1,9 +1,10 @@
 import crypto from "node:crypto";
 import path from "node:path";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import type * as schema from "../../core/db/schema.js";
 import {
+  mediaDeletionTasks,
   properties,
   propertyMedia,
   type PropertyMediaRow,
@@ -58,14 +59,40 @@ export interface MediaServiceConfig {
   maxPdfMb: number;
 }
 
+export interface MediaFsOps {
+  stageForDeletion: (
+    storageRoot: string,
+    relativePath: string,
+    trustedDataDir?: string,
+  ) => string | null;
+  commitDeletion: (stagedPath: string) => void;
+  restoreStaged: (
+    stagedPath: string,
+    storageRoot: string,
+    relativePath: string,
+    trustedDataDir?: string,
+  ) => void;
+}
+
+const DEFAULT_FS_OPS: MediaFsOps = {
+  stageForDeletion: stageMediaFileForDeletion,
+  commitDeletion: commitStagedMediaDeletion,
+  restoreStaged: restoreStagedMediaFile,
+};
+
 export class MediaService {
+  private readonly trustedDataDir: string;
   private readonly storageRoot: string;
+  private readonly fsOps: MediaFsOps;
 
   constructor(
     private readonly db: LibSQLDatabase<typeof schema>,
     private readonly config: MediaServiceConfig,
+    fsOps: MediaFsOps = DEFAULT_FS_OPS,
   ) {
-    this.storageRoot = path.resolve(config.dataDir, "media");
+    this.trustedDataDir = path.resolve(config.dataDir);
+    this.storageRoot = path.resolve(this.trustedDataDir, "media");
+    this.fsOps = fsOps;
   }
 
   getStorageRoot(): string {
@@ -144,6 +171,7 @@ export class MediaService {
       this.storageRoot,
       relativePath,
       fileBuffer,
+      this.trustedDataDir,
     );
 
     const nowIso = new Date().toISOString();
@@ -166,9 +194,12 @@ export class MediaService {
     try {
       await this.db.insert(propertyMedia).values(newRow);
     } catch (err) {
-      // Compensation: remove written file if SQLite persistence fails
       try {
-        deleteContainedMediaFile(this.storageRoot, safeRelativePath);
+        deleteContainedMediaFile(
+          this.storageRoot,
+          safeRelativePath,
+          this.trustedDataDir,
+        );
       } catch {
         // Ignore cleanup error
       }
@@ -207,6 +238,7 @@ export class MediaService {
     const buffer = readContainedMediaFile(
       this.storageRoot,
       row.relativeFilePath,
+      this.trustedDataDir,
     );
     return {
       buffer,
@@ -238,33 +270,62 @@ export class MediaService {
       );
     }
 
-    const stagedPath = stageMediaFileForDeletion(
+    const stagedPath = this.fsOps.stageForDeletion(
       this.storageRoot,
       row.relativeFilePath,
+      this.trustedDataDir,
     );
 
+    const taskId = crypto.randomUUID();
+    const nowIso = new Date().toISOString();
+
     try {
-      await this.db
-        .delete(propertyMedia)
-        .where(
-          and(
-            eq(propertyMedia.id, mediaId),
-            eq(propertyMedia.propertyId, propertyId),
-          ),
-        );
+      await this.db.run(sql.raw("BEGIN IMMEDIATE"));
+      try {
+        await this.db
+          .delete(propertyMedia)
+          .where(
+            and(
+              eq(propertyMedia.id, mediaId),
+              eq(propertyMedia.propertyId, propertyId),
+            ),
+          );
+
+        if (stagedPath) {
+          await this.db.insert(mediaDeletionTasks).values({
+            id: taskId,
+            mediaId,
+            propertyId,
+            stagedPath,
+            status: "PENDING_CLEANUP",
+            lastError: null,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          });
+        }
+        await this.db.run(sql.raw("COMMIT"));
+      } catch (txErr) {
+        try {
+          await this.db.run(sql.raw("ROLLBACK"));
+        } catch {
+          // Ignore rollback error
+        }
+        throw txErr;
+      }
     } catch (dbErr) {
       if (stagedPath) {
         try {
-          restoreStagedMediaFile(
+          this.fsOps.restoreStaged(
             stagedPath,
             this.storageRoot,
             row.relativeFilePath,
+            this.trustedDataDir,
           );
         } catch (restoreErr) {
           throw new MediaSecurityError(
             "MEDIA_DELETE_COMPENSATION_FAILED",
             500,
-            `Xóa metadata thất bại và không thể khôi phục tệp đã tạm chuyển (${stagedPath} -> ${row.relativeFilePath}): ${restoreErr instanceof Error ? restoreErr.message : String(restoreErr)}`,
+            `Xóa metadata thất bại và không thể khôi phục tệp (${stagedPath} -> ${row.relativeFilePath}): ${restoreErr instanceof Error ? restoreErr.message : String(restoreErr)}`,
           );
         }
       }
@@ -272,7 +333,66 @@ export class MediaService {
     }
 
     if (stagedPath) {
-      commitStagedMediaDeletion(stagedPath);
+      try {
+        this.fsOps.commitDeletion(stagedPath);
+        await this.db
+          .delete(mediaDeletionTasks)
+          .where(eq(mediaDeletionTasks.id, taskId));
+      } catch (cleanupErr) {
+        const errMsg =
+          cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr);
+        await this.db
+          .update(mediaDeletionTasks)
+          .set({
+            lastError: errMsg,
+            updatedAt: new Date().toISOString(),
+          })
+          .where(eq(mediaDeletionTasks.id, taskId));
+
+        throw new MediaSecurityError(
+          "MEDIA_CLEANUP_PENDING",
+          500,
+          `Metadata đã được xóa và tệp đã được cách ly, nhưng dọn dẹp tệp vật lý thất bại (đã lưu tác vụ khôi phục ${taskId}): ${errMsg}`,
+        );
+      }
     }
+  }
+
+  /**
+   * Idempotently retries any pending physical media deletions recorded in
+   * `media_deletion_tasks` (e.g. after a previous unlink failure or crash).
+   */
+  async recoverPendingDeletions(): Promise<{
+    recovered: number;
+    failed: number;
+  }> {
+    const tasks = await this.db
+      .select()
+      .from(mediaDeletionTasks)
+      .where(eq(mediaDeletionTasks.status, "PENDING_CLEANUP"));
+
+    let recovered = 0;
+    let failed = 0;
+
+    for (const task of tasks) {
+      try {
+        this.fsOps.commitDeletion(task.stagedPath);
+        await this.db
+          .delete(mediaDeletionTasks)
+          .where(eq(mediaDeletionTasks.id, task.id));
+        recovered++;
+      } catch (err) {
+        failed++;
+        await this.db
+          .update(mediaDeletionTasks)
+          .set({
+            lastError: err instanceof Error ? err.message : String(err),
+            updatedAt: new Date().toISOString(),
+          })
+          .where(eq(mediaDeletionTasks.id, task.id));
+      }
+    }
+
+    return { recovered, failed };
   }
 }

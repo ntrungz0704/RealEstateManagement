@@ -122,6 +122,17 @@ export const propertySequences = sqliteTable("property_sequences", {
   nextVal: integer("next_val").notNull().default(1),
 });
 
+export const mediaDeletionTasks = sqliteTable("media_deletion_tasks", {
+  id: text("id").primaryKey(),
+  mediaId: text("media_id").notNull(),
+  propertyId: text("property_id").notNull(),
+  stagedPath: text("staged_path").notNull(),
+  status: text("status").notNull().default("PENDING_CLEANUP"),
+  lastError: text("last_error"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
 export type PropertyTypeConfigRow = typeof propertyTypeConfigs.$inferSelect;
 export type PropertyRow = typeof properties.$inferSelect;
 export type PropertyLocationRow = typeof propertyLocations.$inferSelect;

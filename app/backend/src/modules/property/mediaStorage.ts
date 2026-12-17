@@ -143,9 +143,38 @@ function lstatOrNull(targetPath: string): fs.Stats | null {
 
 /**
  * Verifies that `storageRoot` is a real directory (not a symlink, including
- * dangling symlinks) contained inside `dataDir` when `dataDir` is provided.
+ * dangling symlinks) and, when `trustedDataDir` is provided, is strictly
+ * contained within the canonical `trustedDataDir`.
  */
-export function ensureVerifiedStorageRoot(storageRoot: string): string {
+export function ensureVerifiedStorageRoot(
+  storageRoot: string,
+  trustedDataDir?: string,
+): string {
+  let canonicalDataDir: string | null = null;
+  if (trustedDataDir !== undefined) {
+    const resolvedDataDir = path.resolve(trustedDataDir);
+    const dataDirStat = lstatOrNull(resolvedDataDir);
+    if (dataDirStat) {
+      if (dataDirStat.isSymbolicLink()) {
+        throw new MediaSecurityError(
+          "SYMLINK_NOT_ALLOWED",
+          403,
+          "Thư mục dữ liệu gốc không được phép là liên kết biểu tượng (symlink).",
+        );
+      }
+      if (!dataDirStat.isDirectory()) {
+        throw new MediaSecurityError(
+          "INVALID_STORAGE_ROOT",
+          500,
+          "Thư mục dữ liệu gốc không hợp lệ.",
+        );
+      }
+    } else {
+      fs.mkdirSync(resolvedDataDir, { recursive: true });
+    }
+    canonicalDataDir = fs.realpathSync(resolvedDataDir);
+  }
+
   const resolvedRoot = path.resolve(storageRoot);
   const parentDir = path.dirname(resolvedRoot);
   fs.mkdirSync(parentDir, { recursive: true });
@@ -170,20 +199,33 @@ export function ensureVerifiedStorageRoot(storageRoot: string): string {
     fs.mkdirSync(resolvedRoot, { recursive: true });
   }
 
-  return fs.realpathSync(resolvedRoot);
+  const canonicalRoot = fs.realpathSync(resolvedRoot);
+  if (
+    canonicalDataDir !== null &&
+    !isContainedInCanonicalBase(canonicalDataDir, canonicalRoot)
+  ) {
+    throw new MediaSecurityError(
+      "PATH_ESCAPE_DETECTED",
+      403,
+      "Thư mục lưu trữ media nằm ngoài thư mục dữ liệu đáng tin cậy.",
+    );
+  }
+
+  return canonicalRoot;
 }
 
 /**
  * Resolves and verifies that every existing path segment under `storageRoot`
  * is a real directory/file (not a symlink, including dangling symlinks) and
- * remains strictly inside `canonicalBase`.
+ * remains strictly inside `canonicalBase` (and `trustedDataDir` if provided).
  */
 export function resolveContainedMediaPath(
   storageRoot: string,
   relativePath: string,
+  trustedDataDir?: string,
 ): { canonicalBase: string; targetPath: string; safeRelativePath: string } {
   const safeRel = normalizeRelativePath(relativePath);
-  const canonicalBase = ensureVerifiedStorageRoot(storageRoot);
+  const canonicalBase = ensureVerifiedStorageRoot(storageRoot, trustedDataDir);
 
   const segments = safeRel.split("/").filter(Boolean);
   let current = canonicalBase;
@@ -230,9 +272,10 @@ export function writeMediaFileSafely(
   storageRoot: string,
   relativePath: string,
   buffer: Buffer,
+  trustedDataDir?: string,
 ): { checksumSha256: string; safeRelativePath: string } {
   const { canonicalBase, targetPath, safeRelativePath } =
-    resolveContainedMediaPath(storageRoot, relativePath);
+    resolveContainedMediaPath(storageRoot, relativePath, trustedDataDir);
 
   const parentDir = path.dirname(targetPath);
   fs.mkdirSync(parentDir, { recursive: true });
@@ -303,8 +346,13 @@ export function writeMediaFileSafely(
 export function readContainedMediaFile(
   storageRoot: string,
   relativePath: string,
+  trustedDataDir?: string,
 ): Buffer {
-  const { targetPath } = resolveContainedMediaPath(storageRoot, relativePath);
+  const { targetPath } = resolveContainedMediaPath(
+    storageRoot,
+    relativePath,
+    trustedDataDir,
+  );
   const stat = lstatOrNull(targetPath);
   if (!stat) {
     throw new MediaSecurityError(
@@ -321,7 +369,26 @@ export function readContainedMediaFile(
     );
   }
 
-  const fd = fs.openSync(targetPath, "r");
+  // Use O_NOFOLLOW on platforms that support it (Linux/macOS) to prevent
+  // symlink substitution between lstatSync() and openSync().
+  const noFollowFlag =
+    (fs.constants as { O_NOFOLLOW?: number }).O_NOFOLLOW ?? 0;
+  const openFlags = fs.constants.O_RDONLY | noFollowFlag;
+
+  let fd: number;
+  try {
+    fd = fs.openSync(targetPath, openFlags);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ELOOP") {
+      throw new MediaSecurityError(
+        "SYMLINK_NOT_ALLOWED",
+        403,
+        "Phát hiện symlink khi mở tệp (O_NOFOLLOW).",
+      );
+    }
+    throw err;
+  }
+
   try {
     const fstat = fs.fstatSync(fd);
     if (!fstat.isFile()) {
@@ -340,10 +407,12 @@ export function readContainedMediaFile(
 export function stageMediaFileForDeletion(
   storageRoot: string,
   relativePath: string,
+  trustedDataDir?: string,
 ): string | null {
   const { canonicalBase, targetPath } = resolveContainedMediaPath(
     storageRoot,
     relativePath,
+    trustedDataDir,
   );
   const stat = lstatOrNull(targetPath);
   if (!stat) {
@@ -372,8 +441,13 @@ export function restoreStagedMediaFile(
   stagedPath: string,
   storageRoot: string,
   relativePath: string,
+  trustedDataDir?: string,
 ): void {
-  const { targetPath } = resolveContainedMediaPath(storageRoot, relativePath);
+  const { targetPath } = resolveContainedMediaPath(
+    storageRoot,
+    relativePath,
+    trustedDataDir,
+  );
   if (lstatOrNull(stagedPath)) {
     fs.renameSync(stagedPath, targetPath);
   }
@@ -382,8 +456,13 @@ export function restoreStagedMediaFile(
 export function deleteContainedMediaFile(
   storageRoot: string,
   relativePath: string,
+  trustedDataDir?: string,
 ): void {
-  const staged = stageMediaFileForDeletion(storageRoot, relativePath);
+  const staged = stageMediaFileForDeletion(
+    storageRoot,
+    relativePath,
+    trustedDataDir,
+  );
   if (staged) {
     commitStagedMediaDeletion(staged);
   }

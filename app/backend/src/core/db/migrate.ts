@@ -291,4 +291,17 @@ export async function applyPropertyMigrations(client: Client): Promise<void> {
       ) + 1
     )
   `);
+
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS media_deletion_tasks (
+      id TEXT PRIMARY KEY,
+      media_id TEXT NOT NULL,
+      property_id TEXT NOT NULL,
+      staged_path TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'PENDING_CLEANUP',
+      last_error TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
 }
