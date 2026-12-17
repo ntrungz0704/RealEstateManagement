@@ -30,7 +30,7 @@ export function Topbar({
           type="button"
           onClick={onOpenMobileMenu}
           aria-label={vi.topbar.openMenu}
-          className="rounded-md p-1.5 text-text-secondary hover:bg-subtle lg:hidden"
+          className="rounded-md p-1.5 text-text-secondary hover:bg-subtle desktop:hidden"
         >
           <Menu className="h-4 w-4" />
         </button>

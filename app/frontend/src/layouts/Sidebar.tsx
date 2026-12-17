@@ -25,7 +25,7 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
           type="button"
           onClick={onCloseMobile}
           aria-label={vi.topbar.closeMenu}
-          className="rounded-md p-1 text-text-secondary hover:bg-surface lg:hidden"
+          className="rounded-md p-1 text-text-secondary hover:bg-surface desktop:hidden"
         >
           <X className="h-4 w-4" />
         </button>
@@ -76,14 +76,14 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
 
   return (
     <>
-      {/* Desktop Fixed Sidebar (240px) */}
-      <aside className="hidden w-60 shrink-0 border-r border-border-subtle lg:block">
+      {/* Desktop Fixed Sidebar (240px) at >= 1200px */}
+      <aside className="hidden w-60 shrink-0 border-r border-border-subtle desktop:block">
         {navContent}
       </aside>
 
-      {/* Mobile/Tablet Drawer */}
+      {/* Mobile/Tablet Drawer at < 1200px */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-40 flex lg:hidden">
+        <div className="fixed inset-0 z-40 flex desktop:hidden">
           <div
             className="fixed inset-0 bg-slate-900/35"
             aria-hidden="true"

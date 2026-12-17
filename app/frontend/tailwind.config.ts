@@ -4,6 +4,9 @@ export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
+      screens: {
+        desktop: "1200px",
+      },
       colors: {
         canvas: "#F8FAFC",
         surface: "#FFFFFF",
