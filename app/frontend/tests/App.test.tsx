@@ -68,7 +68,7 @@ describe("PBI-001 & PBI-002 Frontend AppShell, Routing & Auth", () => {
       await screen.findByRole("heading", { name: "Kho BĐS" }),
     ).toBeTruthy();
     expect(
-      screen.getByText(/Chưa triển khai nghiệp vụ \(PROP-001\)/),
+      screen.getByRole("button", { name: /Thêm bất động sản/i }),
     ).toBeTruthy();
 
     const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" });

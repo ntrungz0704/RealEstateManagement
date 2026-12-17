@@ -1,0 +1,222 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { buildApp, type BuiltApp } from "../src/app.js";
+import { loadEnv } from "../src/core/config/env.js";
+import {
+  MediaSecurityError,
+  readContainedMediaFile,
+  resolveContainedMediaPath,
+  validateFileContentAndExtension,
+  writeMediaFileSafely,
+} from "../src/modules/property/mediaStorage.js";
+
+function extractCookie(setCookie: string | string[] | undefined): string {
+  const raw = Array.isArray(setCookie) ? setCookie[0] : setCookie;
+  return (raw ?? "").split(";")[0] ?? "";
+}
+
+const PNG_MAGIC = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00,
+]);
+const PDF_MAGIC = Buffer.from("%PDF-1.4\n%test\n", "ascii");
+
+function buildMultipartPayload(
+  filename: string,
+  content: Buffer,
+  contentType = "application/octet-stream",
+) {
+  const boundary = "----TestBoundary12345";
+  const header = Buffer.from(
+    `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: ${contentType}\r\n\r\n`,
+    "utf8",
+  );
+  const footer = Buffer.from(`\r\n--${boundary}--\r\n`, "utf8");
+  return {
+    boundary,
+    payload: Buffer.concat([header, content, footer]),
+  };
+}
+
+describe("PBI-004 Media Storage Security & Containment", () => {
+  let built: BuiltApp | undefined;
+  const tempDirs: string[] = [];
+
+  afterEach(async () => {
+    if (built) {
+      await built.app.close();
+      built = undefined;
+    }
+    for (const dir of tempDirs.splice(0)) {
+      try {
+        fs.rmSync(dir, {
+          recursive: true,
+          force: true,
+          maxRetries: 3,
+          retryDelay: 50,
+        });
+      } catch {
+        // Ignore Windows file-handle cleanup EPERM
+      }
+    }
+  });
+
+  function makeTempDir(prefix = "rem-media-sec-"): string {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+    tempDirs.push(dir);
+    return dir;
+  }
+
+  it("rejects lexical path traversal, Windows traversal, and absolute path injection", () => {
+    const root = makeTempDir();
+    expect(() => resolveContainedMediaPath(root, "../secret.txt")).toThrow();
+    expect(() =>
+      resolveContainedMediaPath(root, "..\\..\\secret.txt"),
+    ).toThrow();
+    expect(() => resolveContainedMediaPath(root, "/etc/passwd")).toThrow();
+    expect(() =>
+      resolveContainedMediaPath(root, "C:\\Windows\\System32\\cmd.exe"),
+    ).toThrow();
+  });
+
+  it("rejects symlink pointing outside storage root (when OS allows symlink creation)", () => {
+    const root = makeTempDir("rem-root-");
+    const outside = makeTempDir("rem-outside-");
+    const outsideFile = path.join(outside, "secret.txt");
+    fs.writeFileSync(outsideFile, "top-secret");
+
+    const symlinkPath = path.join(root, "escape-link");
+    try {
+      fs.symlinkSync(outside, symlinkPath, "junction");
+    } catch {
+      // Windows without Developer Mode / Admin may disallow symlinks
+      return;
+    }
+
+    expect(() =>
+      resolveContainedMediaPath(root, "escape-link/secret.txt"),
+    ).toThrow(MediaSecurityError);
+    expect(() =>
+      readContainedMediaFile(root, "escape-link/secret.txt"),
+    ).toThrow(MediaSecurityError);
+  });
+
+  it("rejects invalid MIME/content, extension mismatches, and duplicate storage filenames", () => {
+    expect(() =>
+      validateFileContentAndExtension(
+        Buffer.from("<script>alert(1)</script>"),
+        "evil.html",
+      ),
+    ).toThrow(MediaSecurityError);
+
+    // Extension/content mismatch: .png extension with PDF magic bytes
+    expect(() =>
+      validateFileContentAndExtension(PDF_MAGIC, "fake.png"),
+    ).toThrow(MediaSecurityError);
+
+    const root = makeTempDir();
+    writeMediaFileSafely(root, "prop-1/file1.png", PNG_MAGIC);
+    expect(() =>
+      writeMediaFileSafely(root, "prop-1/file1.png", PNG_MAGIC),
+    ).toThrow(MediaSecurityError);
+  });
+
+  it("enforces upload size limits, cross-property isolation, safe read, and safe deletion via API", async () => {
+    const dataDir = makeTempDir("rem-app-data-");
+    const env = loadEnv({
+      ...process.env,
+      NODE_ENV: "test",
+      DATABASE_PATH: ":memory:",
+      DATA_DIR: dataDir,
+      MAX_IMAGE_UPLOAD_MB: "1",
+      MAX_PDF_UPLOAD_MB: "1",
+    });
+    built = await buildApp({ env, logger: false });
+
+    const setupRes = await built.app.inject({
+      method: "POST",
+      url: "/api/v1/auth/setup",
+      payload: { username: "admin", password: "ValidPassword123!" },
+    });
+    const cookie = extractCookie(setupRes.headers["set-cookie"]);
+
+    const p1Res = await built.app.inject({
+      method: "POST",
+      url: "/api/v1/properties",
+      headers: { cookie },
+      payload: {
+        title: "Property 1",
+        transactionType: "SALE",
+        propertyTypeCode: "TOWNHOUSE",
+      },
+    });
+    const p1Id = p1Res.json().data.id;
+
+    const p2Res = await built.app.inject({
+      method: "POST",
+      url: "/api/v1/properties",
+      headers: { cookie },
+      payload: {
+        title: "Property 2",
+        transactionType: "RENT",
+        propertyTypeCode: "APARTMENT",
+      },
+    });
+    const p2Id = p2Res.json().data.id;
+
+    // Upload valid PNG to Property 1
+    const mp = buildMultipartPayload("photo.png", PNG_MAGIC, "image/png");
+    const upRes = await built.app.inject({
+      method: "POST",
+      url: `/api/v1/properties/${p1Id}/media`,
+      headers: {
+        cookie,
+        "content-type": `multipart/form-data; boundary=${mp.boundary}`,
+      },
+      payload: mp.payload,
+    });
+    expect(upRes.statusCode).toBe(201);
+    const mediaItem = upRes.json().data;
+    expect(mediaItem.mediaType).toBe("IMAGE");
+    expect("relativeFilePath" in mediaItem).toBe(false);
+
+    // Cross-property access blocked
+    const crossRead = await built.app.inject({
+      method: "GET",
+      url: `/api/v1/properties/${p2Id}/media/${mediaItem.id}`,
+      headers: { cookie },
+    });
+    expect(crossRead.statusCode).toBe(404);
+
+    // Valid read
+    const okRead = await built.app.inject({
+      method: "GET",
+      url: `/api/v1/properties/${p1Id}/media/${mediaItem.id}`,
+      headers: { cookie },
+    });
+    expect(okRead.statusCode).toBe(200);
+
+    // Oversized image (> 1MB) rejected
+    const bigPng = Buffer.concat([PNG_MAGIC, Buffer.alloc(1024 * 1024 + 100)]);
+    const bigMp = buildMultipartPayload("big.png", bigPng, "image/png");
+    const bigRes = await built.app.inject({
+      method: "POST",
+      url: `/api/v1/properties/${p1Id}/media`,
+      headers: {
+        cookie,
+        "content-type": `multipart/form-data; boundary=${bigMp.boundary}`,
+      },
+      payload: bigMp.payload,
+    });
+    expect(bigRes.statusCode).toBe(413);
+
+    // Delete media
+    const delRes = await built.app.inject({
+      method: "DELETE",
+      url: `/api/v1/properties/${p1Id}/media/${mediaItem.id}`,
+      headers: { cookie },
+    });
+    expect(delRes.statusCode).toBe(200);
+  });
+});

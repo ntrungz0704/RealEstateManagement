@@ -1,0 +1,619 @@
+import crypto from "node:crypto";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import type { LibSQLDatabase } from "drizzle-orm/libsql";
+import type * as schema from "../../core/db/schema.js";
+import {
+  properties,
+  propertyFeatures,
+  propertyLocations,
+  propertySources,
+  propertyTypeConfigs,
+  type PropertyFeatureRow,
+  type PropertyLocationRow,
+  type PropertyRow,
+} from "../../core/db/schema.js";
+import {
+  DEFAULT_PROPERTY_TYPES,
+  getPropertyTypeDefinition,
+  type CustomFieldDefinition,
+} from "./propertyTypeConfig.js";
+
+export const TRANSACTION_TYPES = ["SALE", "RENT"] as const;
+export type TransactionType = (typeof TRANSACTION_TYPES)[number];
+
+export const AVAILABILITY_STATUSES = [
+  "NEWLY_COLLECTED",
+  "FOR_SALE",
+  "FOR_RENT",
+  "ON_HOLD",
+  "TRANSACTED",
+  "UNAVAILABLE",
+] as const;
+export type AvailabilityStatus = (typeof AVAILABILITY_STATUSES)[number];
+
+export const VERIFICATION_STATUSES = [
+  "UNVERIFIED",
+  "IN_PROGRESS",
+  "VERIFIED",
+  "NEEDS_REVERIFICATION",
+] as const;
+export type VerificationStatus = (typeof VERIFICATION_STATUSES)[number];
+
+export class PropertyError extends Error {
+  constructor(
+    public readonly code: string,
+    public readonly statusCode: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "PropertyError";
+  }
+}
+
+export interface PropertyLocationInput {
+  province?: string | null;
+  district?: string | null;
+  ward?: string | null;
+  street?: string | null;
+  fullAddress?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+}
+
+export interface PropertyCustomFieldInput {
+  fieldKey: string;
+  fieldValue: string | null;
+}
+
+export interface CreatePropertyInput {
+  title: string;
+  transactionType: TransactionType;
+  propertyTypeCode: string;
+  priceVnd?: number | null;
+  areaSqm?: number | null;
+  availabilityStatus?: AvailabilityStatus;
+  verificationStatus?: VerificationStatus;
+  sourceId?: string | null;
+  notes?: string;
+  location?: PropertyLocationInput | null;
+  customFields?: PropertyCustomFieldInput[];
+}
+
+export interface UpdatePropertyInput {
+  title?: string;
+  transactionType?: TransactionType;
+  propertyTypeCode?: string;
+  priceVnd?: number | null;
+  areaSqm?: number | null;
+  availabilityStatus?: AvailabilityStatus;
+  verificationStatus?: VerificationStatus;
+  sourceId?: string | null;
+  notes?: string;
+  location?: PropertyLocationInput | null;
+  customFields?: PropertyCustomFieldInput[];
+}
+
+export interface PublicPropertyDto {
+  id: string;
+  code: string;
+  title: string;
+  transactionType: string;
+  propertyTypeCode: string;
+  priceVnd: number | null;
+  areaSqm: number | null;
+  unitPricePerSqm: number | null;
+  availabilityStatus: string;
+  verificationStatus: string;
+  sourceId: string | null;
+  notes: string;
+  location: Omit<PropertyLocationRow, "id" | "propertyId"> | null;
+  customFields: Array<{
+    fieldKey: string;
+    fieldLabel: string;
+    fieldValue: string | null;
+    valueType: string;
+  }>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function calculateUnitPricePerSqm(
+  priceVnd: number | null,
+  areaSqm: number | null,
+): number | null {
+  if (
+    priceVnd === null ||
+    priceVnd === undefined ||
+    areaSqm === null ||
+    areaSqm === undefined ||
+    areaSqm <= 0 ||
+    priceVnd < 0
+  ) {
+    return null;
+  }
+  return Math.round(priceVnd / areaSqm);
+}
+
+function toPublicPropertyDto(
+  row: PropertyRow,
+  location: PropertyLocationRow | null,
+  features: PropertyFeatureRow[],
+): PublicPropertyDto {
+  return {
+    id: row.id,
+    code: row.code,
+    title: row.title,
+    transactionType: row.transactionType,
+    propertyTypeCode: row.propertyTypeCode,
+    priceVnd: row.priceVnd,
+    areaSqm: row.areaSqm,
+    unitPricePerSqm: calculateUnitPricePerSqm(row.priceVnd, row.areaSqm),
+    availabilityStatus: row.availabilityStatus,
+    verificationStatus: row.verificationStatus,
+    sourceId: row.sourceId,
+    notes: row.notes,
+    location: location
+      ? {
+          province: location.province,
+          district: location.district,
+          ward: location.ward,
+          street: location.street,
+          fullAddress: location.fullAddress,
+          latitude: location.latitude,
+          longitude: location.longitude,
+        }
+      : null,
+    customFields: features.map((f) => ({
+      fieldKey: f.fieldKey,
+      fieldLabel: f.fieldLabel,
+      fieldValue: f.fieldValue,
+      valueType: f.valueType,
+    })),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+function validateCustomFieldValue(
+  def: CustomFieldDefinition,
+  value: string | null,
+): string | null {
+  if (value === null || value.trim() === "") {
+    return null;
+  }
+  const trimmed = value.trim();
+  switch (def.valueType) {
+    case "NUMBER": {
+      const num = Number(trimmed);
+      if (!Number.isFinite(num)) {
+        throw new PropertyError(
+          "INVALID_CUSTOM_FIELD_VALUE",
+          400,
+          `Trường "${def.fieldLabel}" phải là số hợp lệ.`,
+        );
+      }
+      return String(num);
+    }
+    case "BOOLEAN": {
+      if (trimmed !== "true" && trimmed !== "false") {
+        throw new PropertyError(
+          "INVALID_CUSTOM_FIELD_VALUE",
+          400,
+          `Trường "${def.fieldLabel}" phải là true hoặc false.`,
+        );
+      }
+      return trimmed;
+    }
+    case "DATE": {
+      if (Number.isNaN(Date.parse(trimmed))) {
+        throw new PropertyError(
+          "INVALID_CUSTOM_FIELD_VALUE",
+          400,
+          `Trường "${def.fieldLabel}" phải là ngày hợp lệ.`,
+        );
+      }
+      return trimmed;
+    }
+    case "SELECT": {
+      if (def.options && !def.options.includes(trimmed)) {
+        throw new PropertyError(
+          "INVALID_CUSTOM_FIELD_VALUE",
+          400,
+          `Giá trị "${trimmed}" không hợp lệ cho trường "${def.fieldLabel}".`,
+        );
+      }
+      return trimmed;
+    }
+    case "TEXT":
+    default:
+      return trimmed;
+  }
+}
+
+export class PropertyService {
+  constructor(private readonly db: LibSQLDatabase<typeof schema>) {}
+
+  async listPropertyTypes() {
+    const rows = await this.db
+      .select()
+      .from(propertyTypeConfigs)
+      .where(eq(propertyTypeConfigs.isActive, true))
+      .orderBy(propertyTypeConfigs.sortOrder);
+
+    return rows.map((row) => {
+      const def = getPropertyTypeDefinition(row.code);
+      return {
+        code: row.code,
+        categoryGroup: row.categoryGroup,
+        displayName: row.displayName,
+        isDefault: row.isDefault,
+        isActive: row.isActive,
+        sortOrder: row.sortOrder,
+        customFields: def?.customFields ?? [],
+      };
+    });
+  }
+
+  private async assertValidPropertyType(code: string): Promise<void> {
+    const rows = await this.db
+      .select()
+      .from(propertyTypeConfigs)
+      .where(
+        and(
+          eq(propertyTypeConfigs.code, code),
+          eq(propertyTypeConfigs.isActive, true),
+        ),
+      )
+      .limit(1);
+    if (rows.length === 0) {
+      throw new PropertyError(
+        "INVALID_PROPERTY_TYPE",
+        400,
+        `Loại hình bất động sản "${code}" không tồn tại hoặc đã ngừng hoạt động.`,
+      );
+    }
+  }
+
+  private async assertValidSourceId(sourceId: string): Promise<void> {
+    const rows = await this.db
+      .select({ id: propertySources.id })
+      .from(propertySources)
+      .where(
+        and(
+          eq(propertySources.id, sourceId),
+          isNull(propertySources.deletedAt),
+        ),
+      )
+      .limit(1);
+    if (rows.length === 0) {
+      throw new PropertyError(
+        "SOURCE_NOT_FOUND",
+        400,
+        "Nguồn hàng được chọn không tồn tại hoặc đã bị xóa.",
+      );
+    }
+  }
+
+  private resolveAndValidateCustomFields(
+    propertyTypeCode: string,
+    inputs: PropertyCustomFieldInput[],
+  ): Array<{
+    fieldKey: string;
+    fieldLabel: string;
+    fieldValue: string | null;
+    valueType: string;
+  }> {
+    const def =
+      getPropertyTypeDefinition(propertyTypeCode) ??
+      DEFAULT_PROPERTY_TYPES.find((t) => t.code === propertyTypeCode);
+    const allowedMap = new Map(
+      (def?.customFields ?? []).map((f) => [f.fieldKey, f]),
+    );
+
+    const seen = new Set<string>();
+    const result: Array<{
+      fieldKey: string;
+      fieldLabel: string;
+      fieldValue: string | null;
+      valueType: string;
+    }> = [];
+
+    for (const item of inputs) {
+      const fieldDef = allowedMap.get(item.fieldKey);
+      if (!fieldDef) {
+        throw new PropertyError(
+          "UNKNOWN_CUSTOM_FIELD",
+          400,
+          `Trường tùy chỉnh "${item.fieldKey}" không thuộc loại hình "${propertyTypeCode}".`,
+        );
+      }
+      if (seen.has(item.fieldKey)) {
+        continue;
+      }
+      seen.add(item.fieldKey);
+      const validatedValue = validateCustomFieldValue(
+        fieldDef,
+        item.fieldValue,
+      );
+      if (validatedValue !== null) {
+        result.push({
+          fieldKey: fieldDef.fieldKey,
+          fieldLabel: fieldDef.fieldLabel,
+          fieldValue: validatedValue,
+          valueType: fieldDef.valueType,
+        });
+      }
+    }
+
+    return result;
+  }
+
+  private async generateNextCode(): Promise<string> {
+    const res = await this.db
+      .select({
+        maxNum: sql<number>`COALESCE(MAX(CAST(SUBSTR(${properties.code}, 5) AS INTEGER)), 0)`,
+      })
+      .from(properties)
+      .where(sql`${properties.code} LIKE 'BDS-%'`);
+    const nextNum = Number(res[0]?.maxNum ?? 0) + 1;
+    return `BDS-${String(nextNum).padStart(4, "0")}`;
+  }
+
+  async listProperties(page = 1, pageSize = 20) {
+    const safePage = Math.max(1, page);
+    const safePageSize = Math.min(100, Math.max(1, pageSize));
+    const offset = (safePage - 1) * safePageSize;
+
+    const countRes = await this.db
+      .select({ total: sql<number>`COUNT(*)` })
+      .from(properties)
+      .where(isNull(properties.deletedAt));
+    const total = Number(countRes[0]?.total ?? 0);
+
+    const rows = await this.db
+      .select()
+      .from(properties)
+      .where(isNull(properties.deletedAt))
+      .orderBy(desc(properties.updatedAt))
+      .limit(safePageSize)
+      .offset(offset);
+
+    const items: PublicPropertyDto[] = [];
+    for (const row of rows) {
+      const [locRows, featRows] = await Promise.all([
+        this.db
+          .select()
+          .from(propertyLocations)
+          .where(eq(propertyLocations.propertyId, row.id))
+          .limit(1),
+        this.db
+          .select()
+          .from(propertyFeatures)
+          .where(eq(propertyFeatures.propertyId, row.id)),
+      ]);
+      items.push(toPublicPropertyDto(row, locRows[0] ?? null, featRows));
+    }
+
+    return {
+      items,
+      pagination: {
+        page: safePage,
+        pageSize: safePageSize,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / safePageSize)),
+      },
+    };
+  }
+
+  async getPropertyById(id: string): Promise<PublicPropertyDto> {
+    const rows = await this.db
+      .select()
+      .from(properties)
+      .where(and(eq(properties.id, id), isNull(properties.deletedAt)))
+      .limit(1);
+
+    const row = rows[0];
+    if (!row) {
+      throw new PropertyError(
+        "PROPERTY_NOT_FOUND",
+        404,
+        "Không tìm thấy hồ sơ bất động sản.",
+      );
+    }
+
+    const [locRows, featRows] = await Promise.all([
+      this.db
+        .select()
+        .from(propertyLocations)
+        .where(eq(propertyLocations.propertyId, row.id))
+        .limit(1),
+      this.db
+        .select()
+        .from(propertyFeatures)
+        .where(eq(propertyFeatures.propertyId, row.id)),
+    ]);
+
+    return toPublicPropertyDto(row, locRows[0] ?? null, featRows);
+  }
+
+  async createProperty(input: CreatePropertyInput): Promise<PublicPropertyDto> {
+    await this.assertValidPropertyType(input.propertyTypeCode);
+    if (input.sourceId) {
+      await this.assertValidSourceId(input.sourceId);
+    }
+
+    const validatedFeatures = this.resolveAndValidateCustomFields(
+      input.propertyTypeCode,
+      input.customFields ?? [],
+    );
+
+    const nowIso = new Date().toISOString();
+    const id = crypto.randomUUID();
+    const code = await this.generateNextCode();
+
+    const newRow: PropertyRow = {
+      id,
+      code,
+      title: input.title.trim(),
+      transactionType: input.transactionType,
+      propertyTypeCode: input.propertyTypeCode,
+      priceVnd: input.priceVnd ?? null,
+      areaSqm: input.areaSqm ?? null,
+      availabilityStatus: input.availabilityStatus ?? "NEWLY_COLLECTED",
+      verificationStatus: input.verificationStatus ?? "UNVERIFIED",
+      sourceId: input.sourceId ?? null,
+      notes: input.notes ?? "",
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      deletedAt: null,
+    };
+
+    await this.db.insert(properties).values(newRow);
+
+    let locRow: PropertyLocationRow | null = null;
+    if (input.location) {
+      locRow = {
+        id: crypto.randomUUID(),
+        propertyId: id,
+        province: input.location.province ?? null,
+        district: input.location.district ?? null,
+        ward: input.location.ward ?? null,
+        street: input.location.street ?? null,
+        fullAddress: input.location.fullAddress ?? null,
+        latitude: input.location.latitude ?? null,
+        longitude: input.location.longitude ?? null,
+      };
+      await this.db.insert(propertyLocations).values(locRow);
+    }
+
+    const featRows: PropertyFeatureRow[] = validatedFeatures.map((f) => ({
+      id: crypto.randomUUID(),
+      propertyId: id,
+      fieldKey: f.fieldKey,
+      fieldLabel: f.fieldLabel,
+      fieldValue: f.fieldValue,
+      valueType: f.valueType,
+    }));
+
+    if (featRows.length > 0) {
+      await this.db.insert(propertyFeatures).values(featRows);
+    }
+
+    return toPublicPropertyDto(newRow, locRow, featRows);
+  }
+
+  async updateProperty(
+    id: string,
+    input: UpdatePropertyInput,
+  ): Promise<PublicPropertyDto> {
+    const existingRows = await this.db
+      .select()
+      .from(properties)
+      .where(and(eq(properties.id, id), isNull(properties.deletedAt)))
+      .limit(1);
+    const existing = existingRows[0];
+    if (!existing) {
+      throw new PropertyError(
+        "PROPERTY_NOT_FOUND",
+        404,
+        "Không tìm thấy hồ sơ bất động sản.",
+      );
+    }
+
+    const nextTypeCode = input.propertyTypeCode ?? existing.propertyTypeCode;
+    if (input.propertyTypeCode !== undefined) {
+      await this.assertValidPropertyType(nextTypeCode);
+    }
+    if (input.sourceId) {
+      await this.assertValidSourceId(input.sourceId);
+    }
+
+    const nowIso = new Date().toISOString();
+    const updatedFields = {
+      title: input.title !== undefined ? input.title.trim() : existing.title,
+      transactionType: input.transactionType ?? existing.transactionType,
+      propertyTypeCode: nextTypeCode,
+      priceVnd:
+        input.priceVnd !== undefined ? input.priceVnd : existing.priceVnd,
+      areaSqm: input.areaSqm !== undefined ? input.areaSqm : existing.areaSqm,
+      availabilityStatus:
+        input.availabilityStatus ?? existing.availabilityStatus,
+      verificationStatus:
+        input.verificationStatus ?? existing.verificationStatus,
+      sourceId:
+        input.sourceId !== undefined ? input.sourceId : existing.sourceId,
+      notes: input.notes !== undefined ? input.notes : existing.notes,
+      updatedAt: nowIso,
+    };
+
+    await this.db
+      .update(properties)
+      .set(updatedFields)
+      .where(and(eq(properties.id, id), isNull(properties.deletedAt)));
+
+    if (input.location !== undefined) {
+      await this.db
+        .delete(propertyLocations)
+        .where(eq(propertyLocations.propertyId, id));
+      if (input.location !== null) {
+        await this.db.insert(propertyLocations).values({
+          id: crypto.randomUUID(),
+          propertyId: id,
+          province: input.location.province ?? null,
+          district: input.location.district ?? null,
+          ward: input.location.ward ?? null,
+          street: input.location.street ?? null,
+          fullAddress: input.location.fullAddress ?? null,
+          latitude: input.location.latitude ?? null,
+          longitude: input.location.longitude ?? null,
+        });
+      }
+    }
+
+    if (input.customFields !== undefined) {
+      const validatedFeatures = this.resolveAndValidateCustomFields(
+        nextTypeCode,
+        input.customFields,
+      );
+      await this.db
+        .delete(propertyFeatures)
+        .where(eq(propertyFeatures.propertyId, id));
+      if (validatedFeatures.length > 0) {
+        await this.db.insert(propertyFeatures).values(
+          validatedFeatures.map((f) => ({
+            id: crypto.randomUUID(),
+            propertyId: id,
+            fieldKey: f.fieldKey,
+            fieldLabel: f.fieldLabel,
+            fieldValue: f.fieldValue,
+            valueType: f.valueType,
+          })),
+        );
+      }
+    }
+
+    return this.getPropertyById(id);
+  }
+
+  async softDeleteProperty(id: string): Promise<void> {
+    const existing = await this.db
+      .select({ id: properties.id })
+      .from(properties)
+      .where(and(eq(properties.id, id), isNull(properties.deletedAt)))
+      .limit(1);
+
+    if (existing.length === 0) {
+      throw new PropertyError(
+        "PROPERTY_NOT_FOUND",
+        404,
+        "Không tìm thấy hồ sơ bất động sản.",
+      );
+    }
+
+    const nowIso = new Date().toISOString();
+    await this.db
+      .update(properties)
+      .set({ deletedAt: nowIso, updatedAt: nowIso })
+      .where(and(eq(properties.id, id), isNull(properties.deletedAt)));
+  }
+}

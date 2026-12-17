@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const userAccounts = sqliteTable("user_accounts", {
   id: text("id").primaryKey(),
@@ -36,3 +36,89 @@ export const propertySources = sqliteTable("property_sources", {
 export type UserAccountRow = typeof userAccounts.$inferSelect;
 export type AuthSessionRow = typeof authSessions.$inferSelect;
 export type PropertySourceRow = typeof propertySources.$inferSelect;
+
+export const propertyTypeConfigs = sqliteTable("property_type_configs", {
+  code: text("code").primaryKey(),
+  categoryGroup: text("category_group").notNull(),
+  displayName: text("display_name").notNull(),
+  isDefault: integer("is_default", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: text("created_at").notNull(),
+});
+
+export const properties = sqliteTable("properties", {
+  id: text("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  title: text("title").notNull(),
+  transactionType: text("transaction_type").notNull().default("SALE"),
+  propertyTypeCode: text("property_type_code")
+    .notNull()
+    .references(() => propertyTypeConfigs.code),
+  priceVnd: integer("price_vnd"),
+  areaSqm: real("area_sqm"),
+  availabilityStatus: text("availability_status")
+    .notNull()
+    .default("NEWLY_COLLECTED"),
+  verificationStatus: text("verification_status")
+    .notNull()
+    .default("UNVERIFIED"),
+  sourceId: text("source_id").references(() => propertySources.id),
+  notes: text("notes").notNull().default(""),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  deletedAt: text("deleted_at"),
+});
+
+export const propertyLocations = sqliteTable("property_locations", {
+  id: text("id").primaryKey(),
+  propertyId: text("property_id")
+    .notNull()
+    .unique()
+    .references(() => properties.id),
+  province: text("province"),
+  district: text("district"),
+  ward: text("ward"),
+  street: text("street"),
+  fullAddress: text("full_address"),
+  latitude: real("latitude"),
+  longitude: real("longitude"),
+});
+
+export const propertyFeatures = sqliteTable("property_features", {
+  id: text("id").primaryKey(),
+  propertyId: text("property_id")
+    .notNull()
+    .references(() => properties.id),
+  fieldKey: text("field_key").notNull(),
+  fieldLabel: text("field_label").notNull(),
+  fieldValue: text("field_value"),
+  valueType: text("value_type").notNull().default("TEXT"),
+});
+
+export const propertyMedia = sqliteTable("property_media", {
+  id: text("id").primaryKey(),
+  propertyId: text("property_id")
+    .notNull()
+    .references(() => properties.id),
+  mediaType: text("media_type").notNull().default("IMAGE"),
+  category: text("category").notNull().default("GENERAL"),
+  fileName: text("file_name").notNull(),
+  relativeFilePath: text("relative_file_path").notNull(),
+  mimeType: text("mime_type").notNull(),
+  fileSizeBytes: integer("file_size_bytes").notNull(),
+  checksumSha256: text("checksum_sha256").notNull(),
+  isPrimary: integer("is_primary", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  sortOrder: integer("sort_order").notNull().default(0),
+  uploadedAt: text("uploaded_at").notNull(),
+});
+
+export type PropertyTypeConfigRow = typeof propertyTypeConfigs.$inferSelect;
+export type PropertyRow = typeof properties.$inferSelect;
+export type PropertyLocationRow = typeof propertyLocations.$inferSelect;
+export type PropertyFeatureRow = typeof propertyFeatures.$inferSelect;
+export type PropertyMediaRow = typeof propertyMedia.$inferSelect;

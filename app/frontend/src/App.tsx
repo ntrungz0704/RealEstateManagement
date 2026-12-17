@@ -7,6 +7,8 @@ import {
   type AuthUser,
 } from "./modules/auth/auth.api";
 import { AuthPage } from "./modules/auth/AuthPage";
+import { PropertyDetailPage } from "./modules/property/PropertyDetailPage";
+import { PropertyListPage } from "./modules/property/PropertyListPage";
 import { AccountSettingsPage } from "./modules/settings/AccountSettingsPage";
 import { SourceDetailPage } from "./modules/source/SourceDetailPage";
 import { SourceListPage } from "./modules/source/SourceListPage";
@@ -114,11 +116,12 @@ export function AppRoutes() {
         />
         <Route
           path="/properties"
+          element={<PropertyListPage onSessionExpired={handleSessionExpired} />}
+        />
+        <Route
+          path="/properties/:id"
           element={
-            <PlaceholderPage
-              title={vi.navItems.properties}
-              screenId="PROP-001"
-            />
+            <PropertyDetailPage onSessionExpired={handleSessionExpired} />
           }
         />
         <Route

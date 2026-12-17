@@ -1,4 +1,5 @@
 import type { Client } from "@libsql/client";
+import { DEFAULT_PROPERTY_TYPES } from "../../modules/property/propertyTypeConfig.js";
 import { normalizeSourceName } from "../../modules/source/sourceNormalization.js";
 
 /**
@@ -163,5 +164,113 @@ export async function applySourceMigrations(client: Client): Promise<void> {
     CREATE UNIQUE INDEX IF NOT EXISTS idx_property_sources_unique_active_name
     ON property_sources(normalized_name)
     WHERE deleted_at IS NULL
+  `);
+}
+
+export async function applyPropertyMigrations(client: Client): Promise<void> {
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS property_type_configs (
+      code TEXT PRIMARY KEY,
+      category_group TEXT NOT NULL,
+      display_name TEXT NOT NULL,
+      is_default INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    )
+  `);
+
+  const nowIso = new Date().toISOString();
+  for (const pt of DEFAULT_PROPERTY_TYPES) {
+    await client.execute({
+      sql: `
+        INSERT OR IGNORE INTO property_type_configs (
+          code, category_group, display_name, is_default, is_active, sort_order, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+      `,
+      args: [
+        pt.code,
+        pt.categoryGroup,
+        pt.displayName,
+        pt.isDefault ? 1 : 0,
+        pt.isActive ? 1 : 0,
+        pt.sortOrder,
+        nowIso,
+      ],
+    });
+  }
+
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS properties (
+      id TEXT PRIMARY KEY,
+      code TEXT NOT NULL UNIQUE,
+      title TEXT NOT NULL,
+      transaction_type TEXT NOT NULL DEFAULT 'SALE',
+      property_type_code TEXT NOT NULL REFERENCES property_type_configs(code),
+      price_vnd INTEGER,
+      area_sqm REAL,
+      availability_status TEXT NOT NULL DEFAULT 'NEWLY_COLLECTED',
+      verification_status TEXT NOT NULL DEFAULT 'UNVERIFIED',
+      source_id TEXT REFERENCES property_sources(id),
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT
+    )
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_properties_deleted_at ON properties(deleted_at)
+  `);
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_properties_source_id ON properties(source_id)
+  `);
+
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS property_locations (
+      id TEXT PRIMARY KEY,
+      property_id TEXT NOT NULL UNIQUE REFERENCES properties(id),
+      province TEXT,
+      district TEXT,
+      ward TEXT,
+      street TEXT,
+      full_address TEXT,
+      latitude REAL,
+      longitude REAL
+    )
+  `);
+
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS property_features (
+      id TEXT PRIMARY KEY,
+      property_id TEXT NOT NULL REFERENCES properties(id),
+      field_key TEXT NOT NULL,
+      field_label TEXT NOT NULL,
+      field_value TEXT,
+      value_type TEXT NOT NULL DEFAULT 'TEXT'
+    )
+  `);
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_property_features_property_id ON property_features(property_id)
+  `);
+
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS property_media (
+      id TEXT PRIMARY KEY,
+      property_id TEXT NOT NULL REFERENCES properties(id),
+      media_type TEXT NOT NULL DEFAULT 'IMAGE',
+      category TEXT NOT NULL DEFAULT 'GENERAL',
+      file_name TEXT NOT NULL,
+      relative_file_path TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      file_size_bytes INTEGER NOT NULL,
+      checksum_sha256 TEXT NOT NULL,
+      is_primary INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      uploaded_at TEXT NOT NULL
+    )
+  `);
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_property_media_property_id ON property_media(property_id)
   `);
 }

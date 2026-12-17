@@ -1,8 +1,10 @@
 import cors from "@fastify/cors";
+import multipart from "@fastify/multipart";
 import Fastify, { type FastifyInstance } from "fastify";
 import { loadEnv, type AppEnv } from "./core/config/env.js";
 import {
   applyAuthMigrations,
+  applyPropertyMigrations,
   applySourceMigrations,
 } from "./core/db/migrate.js";
 import {
@@ -13,6 +15,10 @@ import {
 import { registerErrorHandler } from "./core/errors/errorHandler.js";
 import { registerAuthRoutes } from "./modules/auth/auth.routes.js";
 import { registerSearchRoutes } from "./modules/search/search.routes.js";
+import { registerMediaRoutes } from "./modules/property/media.routes.js";
+import { MediaService } from "./modules/property/media.service.js";
+import { registerPropertyRoutes } from "./modules/property/property.routes.js";
+import { PropertyService } from "./modules/property/property.service.js";
 import { registerSourceRoutes } from "./modules/source/source.routes.js";
 import { SourceService } from "./modules/source/source.service.js";
 import {
@@ -48,6 +54,14 @@ export async function buildApp(
     credentials: true,
   });
 
+  await app.register(multipart, {
+    limits: {
+      fileSize:
+        Math.max(env.MAX_IMAGE_UPLOAD_MB, env.MAX_PDF_UPLOAD_MB) * 1024 * 1024 +
+        1024,
+    },
+  });
+
   app.setErrorHandler(registerErrorHandler);
 
   const dbConn = await createSqliteConnection(
@@ -56,6 +70,7 @@ export async function buildApp(
   );
   await applyAuthMigrations(dbConn.client);
   await applySourceMigrations(dbConn.client);
+  await applyPropertyMigrations(dbConn.client);
 
   const authService = new AuthService(
     dbConn.db,
@@ -70,10 +85,18 @@ export async function buildApp(
   );
 
   const sourceService = new SourceService(dbConn.db);
+  const propertyService = new PropertyService(dbConn.db);
+  const mediaService = new MediaService(dbConn.db, {
+    dataDir: env.DATA_DIR,
+    maxImageMb: env.MAX_IMAGE_UPLOAD_MB,
+    maxPdfMb: env.MAX_PDF_UPLOAD_MB,
+  });
 
   registerAuthRoutes(app, authService);
   registerSearchRoutes(app, authService);
   registerSourceRoutes(app, authService, sourceService);
+  registerPropertyRoutes(app, authService, propertyService);
+  registerMediaRoutes(app, authService, mediaService);
 
   app.addHook("onClose", async () => {
     dbConn.close();
