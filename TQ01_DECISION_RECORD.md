@@ -1,15 +1,17 @@
 # TQ-01 Decision Record
 
-## 1. Recommended Policy
-Adopt the deterministic **Hard-Gate + Weighted Multi-Signal Policy** documented in `TQ01_DUPLICATE_MATCHING_RESEARCH.md`:
-- **HIGH (Auto-Merge):** `score >= 80` with `exact_url` OR (`exact_address` + `area_match <= 3%`).
-- **MEDIUM (Pending Review):** `45 <= score < 80`.
-- **LOW (Separate):** `score < 45` or any hard conflict (`transactionType`, `propertyTypeCode`, `district`, `areaSqm > 15%`).
+> **Approval Status:** `NOT APPROVED` — Pending explicit Project Owner sign-off before PBI-010 implementation.
+
+## 1. Recommended Policy (Approach B — Conservative Policy Using Available Fields)
+Adopt the deterministic **Hard-Gate + Weighted Multi-Signal Policy** documented in `TQ01_DUPLICATE_MATCHING_RESEARCH.md` and implemented in `research/tq01/evaluate_tq01.mjs`:
+- **HIGH (`DUPLICATE` -> `AUTO_MERGED`):** `!ambiguousFloor && score >= 80 && hasIndependentIdentity`, where `hasIndependentIdentity` requires valid matching `transactionType`, valid matching `propertyTypeCode` (canonical 12-type catalog), both `district`s present & equal (non-historical), `addrStatus === "EXACT"` (no ward/district conflict), and compatible `areaMeasurementType` with `areaSqm` diff `<= 3%`. **`exact_url` (+35) never independently authorizes `HIGH`.**
+- **MEDIUM (`POSSIBLE_DUPLICATE` -> `PENDING_REVIEW`):** `45 <= score < 80`, or missing/ambiguous fields that prevent `HIGH`.
+- **LOW (`NOT_DUPLICATE` -> `NEW`):** `score < 45` or confirmed contradiction (`SALE` vs `RENT`, valid `propertyTypeCode` mismatch, `APARTMENT` unit token mismatch, `addressLine` `CONFLICT`, unmapped `district` mismatch, or malformed record).
 
 ## 2. Decisions Requiring Project Owner Approval
-1. Approve `HIGH >= 80` (with mandatory `exact_url` or `exact_address + area_match`) for automatic merge in PBI-010.
-2. Approve `MEDIUM >= 45` for `PENDING_REVIEW` queue.
-3. Approve hard-conflict gates (`SALE/RENT`, `propertyTypeCode`, `district`, `area > 15%`).
+1. Approve `HIGH >= 80` with the strict `hasIndependentIdentity` gate.
+2. Approve `MEDIUM >= 45` for `PENDING_REVIEW`.
+3. Approve Approach B for area semantics (conservative `areaMeasurementType` compatibility; `UNKNOWN` or incompatible semantics cannot satisfy `HIGH`).
 
 ## 3. PBI-010 Readiness Verdict
-**READY FOR PBI-010 DESIGN / IMPLEMENTATION UPON PROJECT OWNER APPROVAL OF TQ-01.**
+**READY FOR PROJECT OWNER POLICY APPROVAL — WITH LIMITATIONS** (Synthetic validation `92/92` does not establish real-world production precision/recall).

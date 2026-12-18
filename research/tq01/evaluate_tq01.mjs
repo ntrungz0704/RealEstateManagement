@@ -376,8 +376,32 @@ let fpDupAny = 0;
 
 const injectDecisionMismatch = process.argv.includes("--inject-decision-mismatch");
 const injectTierMismatch = process.argv.includes("--inject-tier-mismatch");
+const injectExpectedCorruption = process.argv.includes("--inject-expected-corruption");
+const injectDuplicateId = process.argv.includes("--inject-duplicate-id");
+const injectMissingExpected = process.argv.includes("--inject-missing-expected");
 
-for (const p of SYNTHETIC_PAIRS) {
+const pairsToEvaluate = SYNTHETIC_PAIRS.map((p, idx) => {
+  if (injectDuplicateId && idx === 1) return { ...p, id: SYNTHETIC_PAIRS[0].id };
+  if (injectExpectedCorruption && idx === 0) return { ...p, expected: "INVALID_DECISION" };
+  if (injectMissingExpected && idx === 0) return { ...p, expectedTier: undefined };
+  return p;
+});
+
+const seenIds = new Set();
+let harnessSchemaError = false;
+const VALID_DECISIONS = new Set(["DUPLICATE", "POSSIBLE_DUPLICATE", "NOT_DUPLICATE"]);
+const VALID_TIERS = new Set(["HIGH", "MEDIUM", "LOW"]);
+
+for (const p of pairsToEvaluate) {
+  if (!p.id || seenIds.has(p.id)) {
+    console.error(`Harness error: duplicate or missing pair ID: ${p.id}`);
+    harnessSchemaError = true;
+  }
+  seenIds.add(p.id);
+  if (!VALID_DECISIONS.has(p.expected) || !VALID_TIERS.has(p.expectedTier)) {
+    console.error(`Harness error: invalid/missing expected decision or tier on ${p.id}`);
+    harnessSchemaError = true;
+  }
   const res = evaluatePair(p.a, p.b);
   if (injectDecisionMismatch && p.id === "PAIR-01") {
     res.decision = "NOT_DUPLICATE";
@@ -385,7 +409,9 @@ for (const p of SYNTHETIC_PAIRS) {
   if (injectTierMismatch && p.id === "PAIR-01") {
     res.level = "LOW";
   }
-  matrix[p.expected][res.decision]++;
+  if (VALID_DECISIONS.has(p.expected)) {
+    matrix[p.expected][res.decision]++;
+  }
   if (res.decision === p.expected && res.level === p.expectedTier) {
     matchedBoth++;
   } else {
@@ -418,10 +444,11 @@ if (failures.length > 0) {
   console.table(failures);
 }
 if (
+  harnessSchemaError ||
   fpAutoMerge > 0 ||
   fnAutoMerge > 0 ||
-  matchedBoth !== SYNTHETIC_PAIRS.length ||
-  SYNTHETIC_PAIRS.length !== 92
+  matchedBoth !== pairsToEvaluate.length ||
+  pairsToEvaluate.length !== 92
 ) {
   console.error("Validation FAILED: strict harness assertions did not pass.");
   process.exitCode = 1;
