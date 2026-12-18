@@ -4,8 +4,8 @@
 **PASS WITH LIMITATIONS — READY FOR PROJECT OWNER POLICY APPROVAL** (`TQ-01 POLICY STATUS: NOT APPROVED — AWAITING PROJECT OWNER SIGN-OFF.`)
 
 ## 2. Git Evidence
-- **Base branch:** `research/tq-01-evidence-driven-final-validation` (`a7ef0eb22e16766e2703d81ac8b83ce6279019bb`)
-- **Target branch:** `research/tq-01-final-semantic-hardening`
+- **Base branch:** `research/tq-01-address-province-final-fix` (`da62926e6cf523b399f13db901cd197e49cbc19f`)
+- **Target branch:** `research/tq-01-final-address-doc-consistency`
 - **CI:** `NO CI RUN AVAILABLE` (local validation executed).
 - **Scope Confirmation:** No production source code, database schema, migration, PBI-010 implementation, `main` branch, merge, or deployment was modified.
 

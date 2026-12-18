@@ -1,5 +1,5 @@
 /**
- * TQ-01 Synthetic Duplicate Matching Evaluation Script (76 pairs + malformed robustness)
+ * TQ-01 Synthetic Duplicate Matching Evaluation Script (104 pairs + malformed robustness)
  * Deterministic, local-only, zero external dependencies, synthetic data only.
  */
 
