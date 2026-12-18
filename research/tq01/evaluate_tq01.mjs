@@ -160,6 +160,14 @@ export const SYNTHETIC_PAIRS = [
   makePair("PAIR-96", "R1: Compatible NET vs NET", "DUPLICATE", "HIGH", "Valid NET within 3%", { areaMeasurementType: "NET" }, { areaMeasurementType: "NET" }),
   makePair("PAIR-97", "R1: Numeric areaMeasurementType vs string", "POSSIBLE_DUPLICATE", "MEDIUM", "Numeric enum rejected -> UNKNOWN", { areaMeasurementType: 123 }, { areaMeasurementType: "FLOOR" }),
   makePair("PAIR-98", "R1: Object areaMeasurementType vs object", "POSSIBLE_DUPLICATE", "MEDIUM", "Object enum rejected -> UNKNOWN", { areaMeasurementType: {} }, { areaMeasurementType: {} }),
+
+  // 99-104: R1/R2/R3 (Area matrix + Province/City embedded & missing) (6 new pairs)
+  makePair("PAIR-99", "R2: UNKNOWN vs UNKNOWN areaMeasurementType", "POSSIBLE_DUPLICATE", "MEDIUM", "UNKNOWN cannot satisfy HIGH", { areaMeasurementType: "UNKNOWN" }, { areaMeasurementType: "UNKNOWN" }),
+  makePair("PAIR-100", "R2: null vs LAND areaMeasurementType", "POSSIBLE_DUPLICATE", "MEDIUM", "null cannot satisfy HIGH", { areaMeasurementType: null }, { areaMeasurementType: "LAND" }),
+  makePair("PAIR-101", "R2: INVALID_TYPE vs LAND areaMeasurementType", "POSSIBLE_DUPLICATE", "MEDIUM", "Invalid enum cannot satisfy HIGH", { areaMeasurementType: "INVALID_TYPE" }, { areaMeasurementType: "LAND" }),
+  makePair("PAIR-102", "R2: Array vs Array areaMeasurementType", "POSSIBLE_DUPLICATE", "MEDIUM", "Array enum rejected -> UNKNOWN", { areaMeasurementType: [] }, { areaMeasurementType: [] }),
+  makePair("PAIR-103", "R1: Missing province on one side", "POSSIBLE_DUPLICATE", "MEDIUM", "Missing province cannot satisfy HIGH", { province: null }, { province: "TP.HCM" }),
+  makePair("PAIR-104", "R1: Embedded province conflict in addressLine", "NOT_DUPLICATE", "LOW", "TP.HCM vs Hà Nội in addressLine", { province: null, addressLine: "123 Nguyễn Thị Thập, TP.HCM" }, { province: null, addressLine: "123 Nguyễn Thị Thập, Hà Nội" }),
 ];
 
 const CANONICAL_PROPERTY_TYPES = new Set([
@@ -245,21 +253,38 @@ function parseAddress(raw) {
   if (!n) return null;
   const parts = n.split(",").map((p) => p.trim()).filter(Boolean);
   const main = parts[0] ?? "";
-  const ward = parts[1] ?? null;
-  const district = parts[2] ?? null;
+  let ward = null;
+  let district = null;
+  let province = null;
+
+  for (let i = 1; i < parts.length; i++) {
+    const seg = parts[i];
+    const provNorm = normProvince(seg);
+    if (PROVINCE_ALIASES[seg.replace(/\./g, "")] || PROVINCE_ALIASES[seg]) {
+      province = provNorm;
+    } else if (/^(q\.|quan|huyen|tp\.?\s*thu duc)/.test(seg)) {
+      district = normDistrict(seg);
+    } else if (!ward) {
+      ward = seg.replace(/^(p\.|phuong)\s*/i, "").trim();
+    } else if (!district) {
+      district = normDistrict(seg);
+    }
+  }
+
   const normalizedMain = main.replace(/(^|\s)(?:d\.|duong)(?=\s|$)/g, "$1duong").replace(/\s+/g, " ").trim();
   const numMatch = normalizedMain.match(/^(\d+(?:\/\d+)*)\s+(.+)$/);
   if (numMatch) {
     const street = numMatch[2].replace(/^duong\s+/, "").trim();
-    return { houseNumber: numMatch[1], street, ward, district, normalizedMain };
+    return { houseNumber: numMatch[1], street, ward, district, province, normalizedMain };
   }
-  return { houseNumber: null, street: normalizedMain.replace(/^duong\s+/, "").trim(), ward, district, normalizedMain };
+  return { houseNumber: null, street: normalizedMain.replace(/^duong\s+/, "").trim(), ward, district, province, normalizedMain };
 }
 
 function classifyAddress(rawA, rawB) {
   const pa = parseAddress(rawA);
   const pb = parseAddress(rawB);
   if (!pa || !pb) return "UNKNOWN";
+  if (pa.province && pb.province && pa.province !== pb.province) return "CONFLICT";
   if (pa.ward && pb.ward && pa.ward !== pb.ward) return "CONFLICT";
   if (pa.district && pb.district && pa.district !== pb.district) return "CONFLICT";
   if (pa.houseNumber && pb.houseNumber) {
@@ -388,7 +413,7 @@ export function evaluatePair(a, b) {
   const hasIndependentIdentity =
     Boolean(txA && txB && txA === txB) &&
     Boolean(ptA && ptB && ptA === ptB) &&
-    (!provA || !provB || provA === provB) &&
+    Boolean(provA && provB && provA === provB) &&
     Boolean(distA && distB && !historicalBoundaryMatch) &&
     addrStatus === "EXACT" &&
     areaComparable &&
@@ -487,7 +512,7 @@ if (
   fpAutoMerge > 0 ||
   fnAutoMerge > 0 ||
   matchedBoth !== pairsToEvaluate.length ||
-  pairsToEvaluate.length !== 98
+  pairsToEvaluate.length !== 104
 ) {
   console.error("Validation FAILED: strict harness assertions did not pass.");
   process.exitCode = 1;
