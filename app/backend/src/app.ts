@@ -28,6 +28,9 @@ import { VerificationService } from "./modules/property/verification.service.js"
 import { registerSourceRoutes } from "./modules/source/source.routes.js";
 import { ImportService } from "./modules/import/import.service.js";
 import { registerImportRoutes } from "./modules/import/import.routes.js";
+import { applyDuplicateMigrations } from "./modules/duplicate/duplicate.migrations.js";
+import { DuplicateService } from "./modules/duplicate/duplicate.service.js";
+import { registerDuplicateRoutes } from "./modules/duplicate/duplicate.routes.js";
 import { SourceService } from "./modules/source/source.service.js";
 import {
   AuthService,
@@ -79,6 +82,7 @@ export async function buildApp(
   await applyAuthMigrations(dbConn.client);
   await applySourceMigrations(dbConn.client);
   await applyPropertyMigrations(dbConn.client);
+  await applyDuplicateMigrations(dbConn.client);
 
   const authService = new AuthService(
     dbConn.db,
@@ -120,8 +124,10 @@ export async function buildApp(
   registerHistoryRoutes(app, authService, historyService);
   registerVerificationRoutes(app, authService, verificationService);
   registerMediaRoutes(app, authService, mediaService);
-  const importService = new ImportService(dbConn.db, propertyService);
+  const duplicateService = new DuplicateService(dbConn.db);
+  const importService = new ImportService(dbConn.db, propertyService, duplicateService);
   registerImportRoutes(app, authService, importService);
+  registerDuplicateRoutes(app, duplicateService);
 
   app.addHook("onClose", async () => {
     dbConn.close();
