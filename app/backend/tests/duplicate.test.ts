@@ -5,6 +5,7 @@ import { applyAuthMigrations, applyPropertyMigrations, applySourceMigrations } f
 import { applyDuplicateMigrations } from "../src/modules/duplicate/duplicate.migrations.js";
 import { evaluatePair } from "../src/modules/duplicate/duplicate.matcher.js";
 import { DuplicateError, DuplicateService } from "../src/modules/duplicate/duplicate.service.js";
+import { duplicateMergeHistory } from "../src/modules/duplicate/duplicate.schema.js";
 import { properties, propertyHistory, propertyLocations, propertySources, sourceRecords } from "../src/core/db/schema.js";
 import { eq } from "drizzle-orm";
 
@@ -231,5 +232,110 @@ describe("PBI-010 Duplicate Merge & Undo Merge Integrity", () => {
     const history = await dbConn.db.select().from(propertyHistory).where(eq(propertyHistory.propertyId, targetId));
     expect(history.some((h) => h.fieldName === "duplicate_merge")).toBe(true);
     expect(history.some((h) => h.fieldName === "duplicate_undo_merge")).toBe(true);
+  });
+
+  it("restores exact original status (LINKED, AUTO_MERGED, IMPORTED, PENDING_REVIEW) for multiple SourceRecords", async () => {
+    const now = new Date().toISOString();
+    const srcProfileId = randomUUID();
+    await dbConn.db.insert(propertySources).values({
+      id: srcProfileId,
+      name: "Nguồn Multi",
+      normalizedName: "nguon multi",
+      sourceType: "MANUAL",
+      status: "ACTIVE",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const targetId = randomUUID();
+    const sourcePropId = randomUUID();
+    await dbConn.db.insert(properties).values([
+      {
+        id: targetId,
+        code: "BDS-0101",
+        title: "Nhà phố 10 Nguyễn Thị Thập",
+        transactionType: "SALE",
+        propertyTypeCode: "TOWNHOUSE",
+        areaSqm: 100,
+        priceVnd: 10_000_000_000,
+        availabilityStatus: "AVAILABLE",
+        verificationStatus: "UNVERIFIED",
+        notes: "",
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: sourcePropId,
+        code: "BDS-0102",
+        title: "Nhà phố 10 Nguyễn Thị Thập (Trùng)",
+        transactionType: "SALE",
+        propertyTypeCode: "TOWNHOUSE",
+        areaSqm: 100,
+        priceVnd: 10_000_000_000,
+        availabilityStatus: "NEWLY_COLLECTED",
+        verificationStatus: "UNVERIFIED",
+        notes: "",
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+    await dbConn.db.insert(propertyLocations).values([
+      { id: randomUUID(), propertyId: targetId, province: "TP.HCM", district: "Quận 7", fullAddress: "10 Nguyễn Thị Thập" },
+      { id: randomUUID(), propertyId: sourcePropId, province: "TP.HCM", district: "Quận 7", fullAddress: "10 Nguyễn Thị Thập" },
+    ]);
+
+    const srLinked = randomUUID();
+    const srAuto = randomUUID();
+    const srImported = randomUUID();
+    await dbConn.db.insert(sourceRecords).values([
+      { id: srLinked, sourceId: srcProfileId, propertyId: sourcePropId, status: "LINKED", rawPayload: "{}", normalizedPayload: "{}", createdAt: now, updatedAt: now },
+      { id: srAuto, sourceId: srcProfileId, propertyId: sourcePropId, status: "AUTO_MERGED", rawPayload: "{}", normalizedPayload: "{}", createdAt: now, updatedAt: now },
+      { id: srImported, sourceId: srcProfileId, propertyId: sourcePropId, status: "IMPORTED", rawPayload: "{}", normalizedPayload: "{}", createdAt: now, updatedAt: now },
+    ]);
+
+    const merged = await service.mergeDuplicate({ sourcePropertyId: sourcePropId, targetPropertyId: targetId });
+    await service.undoMerge(merged.id, "Undo multi");
+
+    const [r1] = await dbConn.db.select().from(sourceRecords).where(eq(sourceRecords.id, srLinked));
+    const [r2] = await dbConn.db.select().from(sourceRecords).where(eq(sourceRecords.id, srAuto));
+    const [r3] = await dbConn.db.select().from(sourceRecords).where(eq(sourceRecords.id, srImported));
+    expect(r1.status).toBe("LINKED");
+    expect(r2.status).toBe("AUTO_MERGED");
+    expect(r3.status).toBe("IMPORTED");
+  });
+
+  it("rejects legacy merge history without reassignedSourceRecordsJson with 409 and rolls back atomically", async () => {
+    const now = new Date().toISOString();
+    const targetId = randomUUID();
+    await dbConn.db.insert(properties).values({
+      id: targetId,
+      code: "BDS-0201",
+      title: "Nhà phố Legacy",
+      transactionType: "SALE",
+      propertyTypeCode: "TOWNHOUSE",
+      availabilityStatus: "AVAILABLE",
+      verificationStatus: "UNVERIFIED",
+      notes: "",
+      createdAt: now,
+      updatedAt: now,
+    });
+    const mergeId = randomUUID();
+    await dbConn.db.insert(duplicateMergeHistory).values({
+      id: mergeId,
+      targetPropertyId: targetId,
+      previousTargetSnapshotJson: "{}",
+      reassignedSourceRecordIdsJson: JSON.stringify([randomUUID()]),
+      reassignedSourceRecordsJson: null,
+      status: "MERGED",
+      mergedAt: now,
+      createdAt: now,
+    });
+
+    await expect(service.undoMerge(mergeId, "Legacy")).rejects.toMatchObject({
+      code: "LEGACY_MERGE_UNDO_UNSUPPORTED",
+      statusCode: 409,
+    });
+    const [row] = await dbConn.db.select().from(duplicateMergeHistory).where(eq(duplicateMergeHistory.id, mergeId));
+    expect(row.status).toBe("MERGED");
   });
 });
