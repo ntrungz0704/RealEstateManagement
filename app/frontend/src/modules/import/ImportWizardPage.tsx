@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { PageContainer } from "../../components/layout/PageContainer";
+import { PageHeader } from "../../components/layout/PageHeader";
 import {
   downloadErrorReportApi,
   executeImportApi,
@@ -221,359 +223,356 @@ export function ImportWizardPage() {
   };
 
   return (
-    <div className="space-y-6" data-testid="import-wizard-page">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold text-slate-900">
-            Import Bất động sản từ Excel / CSV (COLL-002)
-          </h1>
-          <p className="text-sm text-slate-600">
-            Nhập hàng loạt hồ sơ bất động sản, chuẩn hóa giá/diện tích và kiểm
-            tra dữ liệu trước khi lưu.
-          </p>
-        </div>
-        <Link
-          to="/properties"
-          className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-        >
-          Danh sách BĐS
-        </Link>
-      </div>
-
-      {/* Stepper */}
-      <div className="flex gap-2 border-b border-slate-200 pb-3 text-sm">
-        {[
-          { id: 1, label: "1. Chọn tệp & Nguồn" },
-          { id: 2, label: "2. Ánh xạ cột" },
-          { id: 3, label: "3. Xem trước & Kiểm tra" },
-          { id: 4, label: "4. Kết quả Import" },
-        ].map((item) => (
-          <div
-            key={item.id}
-            className={`rounded-md px-3 py-1.5 font-medium ${
-              step === item.id
-                ? "bg-slate-900 text-white"
-                : "bg-slate-100 text-slate-600"
-            }`}
-          >
-            {item.label}
-          </div>
-        ))}
-      </div>
-
-      {errorMsg && (
-        <div
-          role="alert"
-          className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700"
-        >
-          {errorMsg}
-        </div>
-      )}
-
-      {/* Step 1 */}
-      {step === 1 && (
-        <div className="space-y-4 rounded-lg border border-slate-200 bg-white p-5">
-          <div>
-            <label
-              htmlFor="import-source-select"
-              className="mb-1 block text-sm font-medium text-slate-700"
-            >
-              Nguồn hàng (*)
-            </label>
-            <select
-              id="import-source-select"
-              value={selectedSourceId}
-              onChange={(e) => setSelectedSourceId(e.target.value)}
-              className="w-full max-w-md rounded-md border border-slate-300 px-3 py-2 text-sm"
-            >
-              <option value="">-- Chọn nguồn hàng --</option>
-              {sourcesQuery.data?.items
-                .filter((s) => s.isActive !== false)
-                .map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} ({s.sourceType})
-                  </option>
-                ))}
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor="import-file-input"
-              className="mb-1 block text-sm font-medium text-slate-700"
-            >
-              Tệp Excel (.xlsx) hoặc CSV (.csv) (*)
-            </label>
-            <input
-              id="import-file-input"
-              type="file"
-              accept=".xlsx,.csv"
-              onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
-              className="block text-sm text-slate-700"
-            />
-            {selectedFile && (
-              <p className="mt-1 text-xs text-slate-500">
-                Đã chọn: {selectedFile.name} (
-                {(selectedFile.size / 1024).toFixed(1)} KB)
-              </p>
-            )}
-          </div>
-
-          <div className="pt-2">
-            <button
-              type="button"
-              disabled={isLoading}
-              onClick={handleParse}
-              className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
-            >
-              {isLoading ? "Đang đọc tệp..." : "Tiếp tục: Ánh xạ cột"}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Step 2 */}
-      {step === 2 && parsed && (
-        <div className="space-y-4 rounded-lg border border-slate-200 bg-white p-5">
-          <div className="text-sm text-slate-600">
-            Tệp: <strong>{parsed.fileName}</strong> ({parsed.totalRows} dòng dữ
-            liệu). Vui lòng ánh xạ các cột sang trường hệ thống (bắt buộc có{" "}
-            <strong>Tiêu đề BĐS</strong>).
-          </div>
-
-          <div>
-            <label
-              htmlFor="import-property-type-select"
-              className="mb-1 block text-sm font-medium text-slate-700"
-            >
-              Loại hình BĐS mặc định (để hiển thị Trường tùy chỉnh)
-            </label>
-            <select
-              id="import-property-type-select"
-              value={defaultPropertyTypeCode}
-              onChange={(e) => handlePropertyTypeChange(e.target.value)}
-              className="w-full max-w-xs rounded-md border border-slate-300 px-2.5 py-1.5 text-sm"
-            >
-              {(propertyTypesQuery.data?.items ?? []).length > 0 ? (
-                propertyTypesQuery.data!.items.map((t) => (
-                  <option key={t.code} value={t.code}>
-                    {t.displayName}
-                  </option>
-                ))
-              ) : (
-                <option value="TOWNHOUSE">Nhà phố</option>
-              )}
-            </select>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50">
-                  <th className="px-3 py-2 font-medium text-slate-700">
-                    Cột trong tệp
-                  </th>
-                  <th className="px-3 py-2 font-medium text-slate-700">
-                    Trường hệ thống
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {parsed.headers.map((header) => (
-                  <tr key={header} className="border-b border-slate-100">
-                    <td className="px-3 py-2 font-medium text-slate-900">
-                      {header}
-                    </td>
-                    <td className="px-3 py-2">
-                      <select
-                        aria-label={`Ánh xạ cột ${header}`}
-                        value={mappings[header] ?? ""}
-                        onChange={(e) =>
-                          setMappings((prev) => ({
-                            ...prev,
-                            [header]: e.target.value,
-                          }))
-                        }
-                        className="w-full max-w-xs rounded-md border border-slate-300 px-2.5 py-1.5 text-sm"
-                      >
-                        {TARGET_FIELD_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                        {availableCustomFields.map((cf) => (
-                          <option
-                            key={`custom:${cf.fieldKey}`}
-                            value={`custom:${cf.fieldKey}`}
-                          >
-                            [Tùy chỉnh] {cf.fieldLabel} ({cf.valueType})
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="flex gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setStep(1)}
-              className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Quay lại
-            </button>
-            <button
-              type="button"
-              disabled={isLoading}
-              onClick={handlePreview}
-              className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
-            >
-              {isLoading ? "Đang kiểm tra..." : "Xem trước & Kiểm tra"}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Step 3 */}
-      {step === 3 && preview && (
-        <div className="space-y-4 rounded-lg border border-slate-200 bg-white p-5">
-          <div className="flex flex-wrap gap-4 text-sm">
-            <span>
-              Tổng số dòng: <strong>{preview.totalRows}</strong>
-            </span>
-            <span className="text-emerald-700">
-              Hợp lệ: <strong>{preview.validCount}</strong>
-            </span>
-            <span className="text-red-700">
-              Lỗi: <strong>{preview.invalidCount}</strong>
-            </span>
-          </div>
-
-          {preview.errors.length > 0 && (
-            <div className="space-y-2">
-              <h2 className="text-sm font-semibold text-red-700">
-                Danh sách lỗi kiểm tra dữ liệu
-              </h2>
-              <div className="max-h-60 overflow-y-auto rounded-md border border-red-200">
-                <table className="w-full border-collapse text-left text-xs">
-                  <thead className="bg-red-50 text-red-800">
-                    <tr>
-                      <th className="px-3 py-2">Dòng</th>
-                      <th className="px-3 py-2">Cột</th>
-                      <th className="px-3 py-2">Giá trị gốc</th>
-                      <th className="px-3 py-2">Lỗi</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {preview.errors.map((err, idx) => (
-                      <tr key={idx} className="border-t border-red-100">
-                        <td className="px-3 py-1.5">{err.rowNumber}</td>
-                        <td className="px-3 py-1.5">{err.sourceColumn}</td>
-                        <td className="px-3 py-1.5">{err.originalValue}</td>
-                        <td className="px-3 py-1.5 text-red-700">
-                          {err.message}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          <div className="flex gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setStep(2)}
-              className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Quay lại sửa ánh xạ
-            </button>
-            <button
-              type="button"
-              disabled={isLoading || preview.validCount === 0}
-              onClick={handleExecute}
-              className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
-            >
-              {isLoading
-                ? "Đang thực thi Import..."
-                : `Thực thi Import (${preview.validCount} dòng hợp lệ)`}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Step 4 */}
-      {step === 4 && execution && (
-        <div className="space-y-4 rounded-lg border border-slate-200 bg-white p-5">
-          <h2 className="text-base font-semibold text-slate-900">
-            Kết quả Import — Trạng thái: {execution.status}
-          </h2>
-          <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
-            <div className="rounded-md bg-slate-50 p-3">
-              <div className="text-xs text-slate-500">Tổng số</div>
-              <div className="text-lg font-semibold">
-                {execution.totalItems}
-              </div>
-            </div>
-            <div className="rounded-md bg-emerald-50 p-3 text-emerald-800">
-              <div className="text-xs">Thành công</div>
-              <div className="text-lg font-semibold">
-                {execution.successCount}
-              </div>
-            </div>
-            <div className="rounded-md bg-blue-50 p-3 text-blue-800">
-              <div className="text-xs">Tự động gộp</div>
-              <div className="text-lg font-semibold">
-                {execution.autoMergedCount}
-              </div>
-            </div>
-            <div className="rounded-md bg-amber-50 p-3 text-amber-800">
-              <div className="text-xs">Chờ duyệt trùng</div>
-              <div className="text-lg font-semibold">
-                {execution.pendingDuplicateCount}
-              </div>
-            </div>
-            <div className="rounded-md bg-red-50 p-3 text-red-800">
-              <div className="text-xs">Lỗi</div>
-              <div className="text-lg font-semibold">
-                {execution.errorCount}
-              </div>
-            </div>
-          </div>
-
-          {execution.errors.length > 0 && (
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={handleDownloadErrors}
-                className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Tải xuống báo cáo lỗi (.csv)
-              </button>
-            </div>
-          )}
-
-          <div className="flex gap-2 pt-2">
-            <button
-              type="button"
-              onClick={handleReset}
-              className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Import tệp khác
-            </button>
+    <PageContainer>
+      <div className="space-y-6" data-testid="import-wizard-page">
+        <PageHeader
+          title="Import Bất động sản từ Excel / CSV (COLL-002)"
+          description="Nhập hàng loạt hồ sơ bất động sản, chuẩn hóa giá/diện tích và kiểm tra dữ liệu trước khi lưu."
+          actions={
             <Link
               to="/properties"
-              className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
-              Xem danh sách BĐS
+              Danh sách BĐS
             </Link>
-          </div>
+          }
+        />
+
+        {/* Stepper */}
+        <div className="flex gap-2 border-b border-slate-200 pb-3 text-sm">
+          {[
+            { id: 1, label: "1. Chọn tệp & Nguồn" },
+            { id: 2, label: "2. Ánh xạ cột" },
+            { id: 3, label: "3. Xem trước & Kiểm tra" },
+            { id: 4, label: "4. Kết quả Import" },
+          ].map((item) => (
+            <div
+              key={item.id}
+              className={`rounded-md px-3 py-1.5 font-medium ${
+                step === item.id
+                  ? "bg-slate-900 text-white"
+                  : "bg-slate-100 text-slate-600"
+              }`}
+            >
+              {item.label}
+            </div>
+          ))}
         </div>
-      )}
-    </div>
+
+        {errorMsg && (
+          <div
+            role="alert"
+            className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+          >
+            {errorMsg}
+          </div>
+        )}
+
+        {/* Step 1 */}
+        {step === 1 && (
+          <div className="space-y-4 rounded-lg border border-slate-200 bg-white p-5">
+            <div>
+              <label
+                htmlFor="import-source-select"
+                className="mb-1 block text-sm font-medium text-slate-700"
+              >
+                Nguồn hàng (*)
+              </label>
+              <select
+                id="import-source-select"
+                value={selectedSourceId}
+                onChange={(e) => setSelectedSourceId(e.target.value)}
+                className="w-full max-w-md rounded-md border border-slate-300 px-3 py-2 text-sm"
+              >
+                <option value="">-- Chọn nguồn hàng --</option>
+                {sourcesQuery.data?.items
+                  .filter((s) => s.isActive !== false)
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.sourceType})
+                    </option>
+                  ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="import-file-input"
+                className="mb-1 block text-sm font-medium text-slate-700"
+              >
+                Tệp Excel (.xlsx) hoặc CSV (.csv) (*)
+              </label>
+              <input
+                id="import-file-input"
+                type="file"
+                accept=".xlsx,.csv"
+                onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
+                className="block text-sm text-slate-700"
+              />
+              {selectedFile && (
+                <p className="mt-1 text-xs text-slate-500">
+                  Đã chọn: {selectedFile.name} (
+                  {(selectedFile.size / 1024).toFixed(1)} KB)
+                </p>
+              )}
+            </div>
+
+            <div className="pt-2">
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={handleParse}
+                className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+              >
+                {isLoading ? "Đang đọc tệp..." : "Tiếp tục: Ánh xạ cột"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Step 2 */}
+        {step === 2 && parsed && (
+          <div className="space-y-4 rounded-lg border border-slate-200 bg-white p-5">
+            <div className="text-sm text-slate-600">
+              Tệp: <strong>{parsed.fileName}</strong> ({parsed.totalRows} dòng
+              dữ liệu). Vui lòng ánh xạ các cột sang trường hệ thống (bắt buộc
+              có <strong>Tiêu đề BĐS</strong>).
+            </div>
+
+            <div>
+              <label
+                htmlFor="import-property-type-select"
+                className="mb-1 block text-sm font-medium text-slate-700"
+              >
+                Loại hình BĐS mặc định (để hiển thị Trường tùy chỉnh)
+              </label>
+              <select
+                id="import-property-type-select"
+                value={defaultPropertyTypeCode}
+                onChange={(e) => handlePropertyTypeChange(e.target.value)}
+                className="w-full max-w-xs rounded-md border border-slate-300 px-2.5 py-1.5 text-sm"
+              >
+                {(propertyTypesQuery.data?.items ?? []).length > 0 ? (
+                  propertyTypesQuery.data!.items.map((t) => (
+                    <option key={t.code} value={t.code}>
+                      {t.displayName}
+                    </option>
+                  ))
+                ) : (
+                  <option value="TOWNHOUSE">Nhà phố</option>
+                )}
+              </select>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50">
+                    <th className="px-3 py-2 font-medium text-slate-700">
+                      Cột trong tệp
+                    </th>
+                    <th className="px-3 py-2 font-medium text-slate-700">
+                      Trường hệ thống
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {parsed.headers.map((header) => (
+                    <tr key={header} className="border-b border-slate-100">
+                      <td className="px-3 py-2 font-medium text-slate-900">
+                        {header}
+                      </td>
+                      <td className="px-3 py-2">
+                        <select
+                          aria-label={`Ánh xạ cột ${header}`}
+                          value={mappings[header] ?? ""}
+                          onChange={(e) =>
+                            setMappings((prev) => ({
+                              ...prev,
+                              [header]: e.target.value,
+                            }))
+                          }
+                          className="w-full max-w-xs rounded-md border border-slate-300 px-2.5 py-1.5 text-sm"
+                        >
+                          {TARGET_FIELD_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                          {availableCustomFields.map((cf) => (
+                            <option
+                              key={`custom:${cf.fieldKey}`}
+                              value={`custom:${cf.fieldKey}`}
+                            >
+                              [Tùy chỉnh] {cf.fieldLabel} ({cf.valueType})
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Quay lại
+              </button>
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={handlePreview}
+                className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+              >
+                {isLoading ? "Đang kiểm tra..." : "Xem trước & Kiểm tra"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Step 3 */}
+        {step === 3 && preview && (
+          <div className="space-y-4 rounded-lg border border-slate-200 bg-white p-5">
+            <div className="flex flex-wrap gap-4 text-sm">
+              <span>
+                Tổng số dòng: <strong>{preview.totalRows}</strong>
+              </span>
+              <span className="text-emerald-700">
+                Hợp lệ: <strong>{preview.validCount}</strong>
+              </span>
+              <span className="text-red-700">
+                Lỗi: <strong>{preview.invalidCount}</strong>
+              </span>
+            </div>
+
+            {preview.errors.length > 0 && (
+              <div className="space-y-2">
+                <h2 className="text-sm font-semibold text-red-700">
+                  Danh sách lỗi kiểm tra dữ liệu
+                </h2>
+                <div className="max-h-60 overflow-y-auto rounded-md border border-red-200">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead className="bg-red-50 text-red-800">
+                      <tr>
+                        <th className="px-3 py-2">Dòng</th>
+                        <th className="px-3 py-2">Cột</th>
+                        <th className="px-3 py-2">Giá trị gốc</th>
+                        <th className="px-3 py-2">Lỗi</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {preview.errors.map((err, idx) => (
+                        <tr key={idx} className="border-t border-red-100">
+                          <td className="px-3 py-1.5">{err.rowNumber}</td>
+                          <td className="px-3 py-1.5">{err.sourceColumn}</td>
+                          <td className="px-3 py-1.5">{err.originalValue}</td>
+                          <td className="px-3 py-1.5 text-red-700">
+                            {err.message}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setStep(2)}
+                className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Quay lại sửa ánh xạ
+              </button>
+              <button
+                type="button"
+                disabled={isLoading || preview.validCount === 0}
+                onClick={handleExecute}
+                className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+              >
+                {isLoading
+                  ? "Đang thực thi Import..."
+                  : `Thực thi Import (${preview.validCount} dòng hợp lệ)`}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Step 4 */}
+        {step === 4 && execution && (
+          <div className="space-y-4 rounded-lg border border-slate-200 bg-white p-5">
+            <h2 className="text-base font-semibold text-slate-900">
+              Kết quả Import — Trạng thái: {execution.status}
+            </h2>
+            <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
+              <div className="rounded-md bg-slate-50 p-3">
+                <div className="text-xs text-slate-500">Tổng số</div>
+                <div className="text-lg font-semibold">
+                  {execution.totalItems}
+                </div>
+              </div>
+              <div className="rounded-md bg-emerald-50 p-3 text-emerald-800">
+                <div className="text-xs">Thành công</div>
+                <div className="text-lg font-semibold">
+                  {execution.successCount}
+                </div>
+              </div>
+              <div className="rounded-md bg-blue-50 p-3 text-blue-800">
+                <div className="text-xs">Tự động gộp</div>
+                <div className="text-lg font-semibold">
+                  {execution.autoMergedCount}
+                </div>
+              </div>
+              <div className="rounded-md bg-amber-50 p-3 text-amber-800">
+                <div className="text-xs">Chờ duyệt trùng</div>
+                <div className="text-lg font-semibold">
+                  {execution.pendingDuplicateCount}
+                </div>
+              </div>
+              <div className="rounded-md bg-red-50 p-3 text-red-800">
+                <div className="text-xs">Lỗi</div>
+                <div className="text-lg font-semibold">
+                  {execution.errorCount}
+                </div>
+              </div>
+            </div>
+
+            {execution.errors.length > 0 && (
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={handleDownloadErrors}
+                  className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Tải xuống báo cáo lỗi (.csv)
+                </button>
+              </div>
+            )}
+
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={handleReset}
+                className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Import tệp khác
+              </button>
+              <Link
+                to="/properties"
+                className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+              >
+                Xem danh sách BĐS
+              </Link>
+            </div>
+          </div>
+        )}
+      </div>
+    </PageContainer>
   );
 }

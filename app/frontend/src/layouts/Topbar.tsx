@@ -23,7 +23,7 @@ export function Topbar({
   const [notiOpen, setNotiOpen] = useState(false);
 
   return (
-    <header className="relative z-20 flex h-13 items-center justify-between gap-3 border-b border-border-subtle bg-surface px-4 py-2.5">
+    <header className="relative z-20 flex h-13 items-center justify-between gap-3 border-b border-border-subtle bg-surface px-4 py-2.5 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-center">
       {/* Left: Mobile menu button + Breadcrumb */}
       <div className="flex min-w-0 items-center gap-2">
         <button
@@ -87,7 +87,7 @@ export function Topbar({
       </button>
 
       {/* Right: Quick Actions, Notification Placeholder, Account & Logout */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center justify-end gap-2">
         <button
           type="button"
           onClick={onOpenGlobalSearch}
