@@ -14,4 +14,4 @@ Adopt the deterministic **Hard-Gate + Weighted Multi-Signal Policy** documented 
 3. Approve Approach B for area semantics (conservative `areaMeasurementType` compatibility; `UNKNOWN` or incompatible semantics cannot satisfy `HIGH`).
 
 ## 3. PBI-010 Readiness Verdict
-**READY WITH LIMITATIONS** (Synthetic validation `112/112` does not establish real-world production precision/recall; `NOT APPROVED — AWAITING PROJECT OWNER SIGN-OFF`).
+**READY WITH LIMITATIONS** (Synthetic validation `117/117` does not establish real-world production precision/recall; `NOT APPROVED — AWAITING PROJECT OWNER SIGN-OFF`).

@@ -1,5 +1,5 @@
 /**
- * TQ-01 Synthetic Duplicate Matching Evaluation Script (112 pairs + malformed robustness)
+ * TQ-01 Synthetic Duplicate Matching Evaluation Script (117 pairs + malformed robustness)
  * Deterministic, local-only, zero external dependencies, synthetic data only.
  */
 
@@ -142,7 +142,7 @@ export const SYNTHETIC_PAIRS = [
 
   makePair("PAIR-82", "R3: Same house & street, different wards", "NOT_DUPLICATE", "LOW", "Tân Phong vs Tân Quy -> CONFLICT", { addressLine: "123 Nguyễn Thị Thập, Tân Phong" }, { addressLine: "123 Nguyễn Thị Thập, Tân Quy" }),
   makePair("PAIR-83", "R3: One has ward suffix, one has none", "POSSIBLE_DUPLICATE", "MEDIUM", "PARTIAL address -> cannot HIGH", { addressLine: "123 Nguyễn Thị Thập, Tân Phong" }, { addressLine: "123 Nguyễn Thị Thập" }),
-  makePair("PAIR-84", "R3: Both have same ward suffix", "DUPLICATE", "HIGH", "EXACT address + ward", { addressLine: "123 Nguyễn Thị Thập, Tân Phong" }, { addressLine: "123 Nguyễn Thị Thập, Tân Phong" }),
+  makePair("PAIR-84", "R3: Both have same unrecognized suffix (no P. prefix)", "POSSIBLE_DUPLICATE", "MEDIUM", "Unrecognized suffix without P. prefix cannot qualify for HIGH", { addressLine: "123 Nguyễn Thị Thập, Tân Phong" }, { addressLine: "123 Nguyễn Thị Thập, Tân Phong" }),
   makePair("PAIR-85", "R3: Street only (missing house number)", "POSSIBLE_DUPLICATE", "MEDIUM", "PARTIAL address -> cannot HIGH", { addressLine: "Nguyễn Thị Thập" }, { addressLine: "Nguyễn Thị Thập" }),
   makePair("PAIR-86", "R3: Address suffix district conflicts with district field", "NOT_DUPLICATE", "LOW", "District conflict", { addressLine: "123 Nguyễn Thị Thập, Tân Phong, Quận 7", district: "Quận 7" }, { addressLine: "123 Nguyễn Thị Thập, Tân Phong, Quận 1", district: "Quận 1" }),
 
@@ -178,6 +178,13 @@ export const SYNTHETIC_PAIRS = [
   makePair("PAIR-110", "R1: Street only without house number", "POSSIBLE_DUPLICATE", "MEDIUM", "Street-only cannot be EXACT/HIGH", { addressLine: "Đường Nguyễn Thị Thập" }, { addressLine: "Đường Nguyễn Thị Thập" }),
   makePair("PAIR-111", "R3: Missing district on one side", "POSSIBLE_DUPLICATE", "MEDIUM", "Missing district cannot satisfy HIGH", { district: null }, { district: "Quận 7" }),
   makePair("PAIR-112", "R3: URL equality cannot override province conflict", "NOT_DUPLICATE", "LOW", "Same URL but TP.HCM vs Hà Nội", { externalUrl: "https://site.test/p/99", province: "TP.HCM" }, { externalUrl: "https://site.test/p/99", province: "Hà Nội" }),
+
+  // 113-117: R1/R2 Unknown component & duplicate/conflicting admin regressions (5 new pairs)
+  makePair("PAIR-113", "R1: Same street, unrecognized city on both sides", "POSSIBLE_DUPLICATE", "MEDIUM", "Unrecognized city cannot become ward or EXACT/HIGH", { addressLine: "123 Nguyễn Thị Thập, Cần Thơ" }, { addressLine: "123 Nguyễn Thị Thập, Cần Thơ" }),
+  makePair("PAIR-114", "R1: Same street, different unrecognized cities", "NOT_DUPLICATE", "LOW", "Different unrecognized city segments conflict", { addressLine: "123 Nguyễn Thị Thập, Cần Thơ" }, { addressLine: "123 Nguyễn Thị Thập, Bình Dương" }),
+  makePair("PAIR-115", "R1: Duplicate conflicting province in addressLine", "NOT_DUPLICATE", "LOW", "TP.HCM and Hà Nội both in addressLine", { addressLine: "123 Nguyễn Thị Thập, TP.HCM, Hà Nội" }, { addressLine: "123 Nguyễn Thị Thập, TP.HCM" }),
+  makePair("PAIR-116", "R1: Unrecognized segment before street", "POSSIBLE_DUPLICATE", "MEDIUM", "Unrecognized prefix cannot become EXACT/HIGH", { addressLine: "Khu A, 123 Nguyễn Thị Thập" }, { addressLine: "Khu A, 123 Nguyễn Thị Thập" }),
+  makePair("PAIR-117", "R2: Structured vs embedded district conflict", "NOT_DUPLICATE", "LOW", "Structured Quận 7 conflicts with embedded Quận 1", { district: "Quận 7", addressLine: "123 Nguyễn Thị Thập, Quận 1" }, { district: "Quận 7", addressLine: "123 Nguyễn Thị Thập, Quận 7" }),
 ];
 
 const CANONICAL_PROPERTY_TYPES = new Set([
@@ -258,7 +265,7 @@ function extractFloorOnly(title) {
   return m ? m[1] : null;
 }
 
-function parseAddress(raw) {
+export function parseAddress(raw) {
   const n = norm(raw);
   if (!n) return null;
   const parts = n.split(",").map((p) => p.trim()).filter(Boolean);
@@ -266,54 +273,101 @@ function parseAddress(raw) {
   let ward = null;
   let district = null;
   let province = null;
-  let hasUnrecognized = false;
+  const unrecognizedSegments = [];
+  let duplicateComponents = false;
 
   for (const seg of parts) {
     const segNoDot = seg.replace(/\./g, "").replace(/\s+/g, " ").trim();
     if (PROVINCE_ALIASES[segNoDot] || PROVINCE_ALIASES[seg]) {
-      province = normProvince(seg);
+      const p = normProvince(seg);
+      if (province && province !== p) duplicateComponents = true;
+      province = p;
     } else if (/^(?:tinh|thanh pho)\s+/.test(segNoDot)) {
-      province = normProvince(segNoDot);
+      const p = normProvince(segNoDot);
+      if (province && province !== p) duplicateComponents = true;
+      province = p;
     } else if (/^(?:q\.?\s*\d+|quan\s+|h\.?\s+|huyen\s+|tx\.?\s+|thi xa\s+|tp\.?\s*thu duc\b)/.test(seg) || DISTRICT_ALIASES[segNoDot]) {
-      district = normDistrict(seg);
+      const d = normDistrict(seg);
+      if (district && district !== d) duplicateComponents = true;
+      district = d;
     } else if (/^(?:p\.?\s+|phuong\s+|x\.?\s+|xa\s+|tt\.?\s+|thi tran\s+)/.test(seg)) {
-      ward = seg.replace(/^(?:p\.?\s+|phuong\s+|x\.?\s+|xa\s+|tt\.?\s+|thi tran\s+)/, "").trim();
-    } else if (!main) {
+      const w = seg.replace(/^(?:p\.?\s+|phuong\s+|x\.?\s+|xa\s+|tt\.?\s+|thi tran\s+)/, "").trim();
+      if (ward && ward !== w) duplicateComponents = true;
+      ward = w;
+    } else if (!main && /^\d+(?:\/\d+)*\s+/.test(seg.replace(/(^|\s)(?:d\.|duong)(?=\s|$)/g, "$1duong"))) {
       main = seg;
-    } else if (!ward && parts.length >= 2) {
-      ward = seg;
+    } else if (!main && /^(?:d\.|duong)\s+/.test(seg)) {
+      main = seg;
     } else {
-      hasUnrecognized = true;
+      unrecognizedSegments.push(seg);
     }
   }
 
   if (!main) {
-    return { houseNumber: null, street: "", ward, district, province, normalizedMain: "", hasUnrecognized: true };
+    return {
+      houseNumber: null,
+      street: "",
+      ward,
+      district,
+      province,
+      normalizedMain: "",
+      unrecognizedSegments,
+      duplicateComponents,
+      hasUnrecognized: unrecognizedSegments.length > 0,
+    };
   }
 
   const normalizedMain = main.replace(/(^|\s)(?:d\.|duong)(?=\s|$)/g, "$1duong").replace(/\s+/g, " ").trim();
   const numMatch = normalizedMain.match(/^(\d+(?:\/\d+)*)\s+(.+)$/);
   if (numMatch) {
     const street = numMatch[2].replace(/^duong\s+/, "").trim();
-    return { houseNumber: numMatch[1], street, ward, district, province, normalizedMain, hasUnrecognized };
+    return {
+      houseNumber: numMatch[1],
+      street,
+      ward,
+      district,
+      province,
+      normalizedMain,
+      unrecognizedSegments,
+      duplicateComponents,
+      hasUnrecognized: unrecognizedSegments.length > 0,
+    };
   }
-  return { houseNumber: null, street: normalizedMain.replace(/^duong\s+/, "").trim(), ward, district, province, normalizedMain, hasUnrecognized };
+  return {
+    houseNumber: null,
+    street: normalizedMain.replace(/^duong\s+/, "").trim(),
+    ward,
+    district,
+    province,
+    normalizedMain,
+    unrecognizedSegments,
+    duplicateComponents,
+    hasUnrecognized: unrecognizedSegments.length > 0,
+  };
 }
 
-function classifyAddress(rawA, rawB) {
+export function classifyAddress(rawA, rawB) {
   const pa = parseAddress(rawA);
   const pb = parseAddress(rawB);
   if (!pa || !pb) return "UNKNOWN";
+  if (pa.duplicateComponents || pb.duplicateComponents) return "CONFLICT";
   if (pa.province && pb.province && pa.province !== pb.province) return "CONFLICT";
   if (pa.ward && pb.ward && pa.ward !== pb.ward) return "CONFLICT";
   if (pa.district && pb.district && pa.district !== pb.district) return "CONFLICT";
+  if (
+    pa.unrecognizedSegments.length > 0 &&
+    pb.unrecognizedSegments.length > 0 &&
+    pa.unrecognizedSegments.join("|") !== pb.unrecognizedSegments.join("|")
+  ) {
+    return "CONFLICT";
+  }
   if (pa.houseNumber && pb.houseNumber) {
     if (pa.houseNumber !== pb.houseNumber || pa.street !== pb.street) return "CONFLICT";
     if (pa.hasUnrecognized || pb.hasUnrecognized) return "PARTIAL";
     if ((pa.ward && !pb.ward) || (!pa.ward && pb.ward)) return "PARTIAL";
     return "EXACT";
   }
-  if (pa.street !== pb.street) return "CONFLICT";
+  if (pa.street && pb.street && pa.street !== pb.street) return "CONFLICT";
   return "PARTIAL";
 }
 
@@ -449,6 +503,10 @@ export function evaluatePair(a, b) {
     Boolean(provA && provB && provA === provB) &&
     Boolean(distA && distB && !historicalBoundaryMatch) &&
     addrStatus === "EXACT" &&
+    !pa?.hasUnrecognized &&
+    !pb?.hasUnrecognized &&
+    !pa?.duplicateComponents &&
+    !pb?.duplicateComponents &&
     areaComparable &&
     areaMatch;
   if (!ambiguousFloor && score >= 80 && hasIndependentIdentity) {
@@ -545,7 +603,7 @@ if (
   fpAutoMerge > 0 ||
   fnAutoMerge > 0 ||
   matchedBoth !== pairsToEvaluate.length ||
-  pairsToEvaluate.length !== 112
+  pairsToEvaluate.length !== 117
 ) {
   console.error("Validation FAILED: strict harness assertions did not pass.");
   process.exitCode = 1;
