@@ -1,40 +1,34 @@
-# TQ-01 — Duplicate Detection Threshold & Matching Policy Research (Validated)
+# TQ-01 — Final Duplicate Detection Threshold & Matching Policy Research
 
-## 1. Existing Constraints (`OQ-07` / `TQ-01`)
-- **3-tier outcome:** `HIGH` (auto-merge eligible), `MEDIUM` (pending user review), `LOW` (keep separate).
-- **Multi-field requirement:** Price must never be the sole duplicate criterion.
-- **Data integrity:** Preserve all `SourceRecord`s, maintain merge history, support **Undo Merge**, and never overwrite verified `Property` fields with unverified crawler/import data.
+## 1. Historical Administrative Boundary Policy
+- **Parent–child mapping only:** `HISTORICAL_PARENT_MAP` maps `Quận 2 -> TP. Thủ Đức` and `Quận 9 -> TP. Thủ Đức`.
+- **Distinct former districts:** `Quận 2` vs `Quận 9` are **never** collapsed into one identity (`NOT_DUPLICATE` / `LOW`).
+- **Downgrade rule:** Parent–child boundary matches (`Quận 2` vs `TP. Thủ Đức`) are downgraded from `HIGH` to `MEDIUM` (`PENDING_REVIEW`) for human confirmation.
 
-## 2. Hard-Conflict Policy Analysis
-- `transactionType` (`SALE` vs `RENT`): Confirmed identity contradiction -> forces `LOW`.
-- `propertyTypeCode` mismatch: Confirmed identity contradiction -> forces `LOW`.
-- `APARTMENT` unit token mismatch (`A12.05` vs `B12.05`): Confirmed unit contradiction -> forces `LOW`.
-- `addressLine` mismatch (when both present and normalized): Confirmed street/house-number contradiction -> forces `LOW`.
-- `district` mismatch: Checked against `HISTORICAL_BOUNDARY_MAP` (`Quận 2`/`Quận 9` -> `TP. Thủ Đức`). Unmapped mismatches force `LOW`; historical boundary matches downgrade `HIGH` to `MEDIUM` (`PENDING_REVIEW`) for human confirmation.
-- `areaSqm` mismatch > 15% (when both valid `> 0`): Forces `LOW`.
+## 2. URL Identity vs Property Identity
+- `exact_url` (normalized origin + pathname, ignoring query params and trailing slashes) adds `+100` score, but **never** overrides hard-conflict gates (`transactionType`, `propertyTypeCode`, `APARTMENT` unit token, `addressLine` contradiction, `areaSqm > 15%`).
+- Different domains with identical paths do not match `exact_url`.
 
-## 3. Scoring Specification & Thresholds
-- `exact_url` (normalized origin + pathname, ignoring query/trailing slash): **+100**
-- `exact_address` (NFD/diacritic-stripped): **+45** (or `same_district`: **+15**)
-- `area_match` (`<= 3%` difference): **+25**
-- `price_near` (`<= 10%` difference): **+15**
-- `title_overlap` (Jaccard >= 0.4): **+15**
-- **Decision boundaries:**
-  - **HIGH (`DUPLICATE`):** `!historicalBoundaryMatch && score >= 80 && (exact_url || (district_present && exact_address && area_match))`
-  - **MEDIUM (`POSSIBLE_DUPLICATE`):** `45 <= score < 80`
-  - **LOW (`NOT_DUPLICATE`):** `score < 45` or any hard conflict
+## 3. Address Conflict Policy
+- `EXACT` (+45): Normalized addresses match identically.
+- `PROBABLE` (+30): Street abbreviation (`Đ.` vs `Đường`), ward/district appended, or missing house number. Never `HIGH` without `EXACT`.
+- `CONTRADICTION` (Hard `LOW`): Different house numbers or different street names.
+- `INSUFFICIENT` (Fallback to `same_district` +15): Missing address on one or both sides.
 
-## 4. Evaluation Results (42 Synthetic Pairs)
-- **Exact label matches:** `42/42`
-- **Confusion Matrix:**
-  - `DUPLICATE`: 16/16 (`DUPLICATE`)
-  - `POSSIBLE_DUPLICATE`: 7/7 (`POSSIBLE_DUPLICATE`)
-  - `NOT_DUPLICATE`: 19/19 (`NOT_DUPLICATE`)
-- **HIGH Auto-Merge Precision:** `1.0000`
-- **Duplicate Recall:** `1.0000`
-- **False-Positive Auto-Merges:** `0`
-- **False Negatives:** `0`
+## 4. Evaluation Results (56 Synthetic Pairs)
+- **Exact `(decision + tier)` matches:** `54/56`
+- **Confusion Matrix (rows=expected, cols=actual):**
+  - `DUPLICATE`: `17 DUPLICATE`, `0 POSSIBLE_DUPLICATE`, `0 NOT_DUPLICATE`
+  - `POSSIBLE_DUPLICATE`: `0 DUPLICATE`, `12 POSSIBLE_DUPLICATE`, `1 NOT_DUPLICATE`
+  - `NOT_DUPLICATE`: `0 DUPLICATE`, `1 POSSIBLE_DUPLICATE`, `25 NOT_DUPLICATE`
+- **Metrics:**
+  - `autoMergePrecision`: `1.0000` (`17 / 17`)
+  - `autoMergeRecall`: `1.0000` (`17 / 17`)
+  - `duplicateDetectionRecall` (`HIGH + MEDIUM`): `0.9667` (`29 / 30`)
+  - `falsePositiveAutoMerges`: `0`
+  - `falseNegativesAutoMerge`: `0`
+  - `falseNegativesDuplicateDetection`: `1`
 
 ## 5. Known Limitations
-- Synthetic evaluation does not prove production accuracy on noisy real-world listings.
-- Thresholds require Project Owner approval before PBI-010 implementation.
+- Synthetic evaluation does not establish real-world production precision or recall.
+- Thresholds (`80` / `45`, `3%` area, `10%` price) remain pending Project Owner approval before PBI-010 implementation.
