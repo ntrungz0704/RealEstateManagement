@@ -11,9 +11,9 @@
 - **Title Jaccard >= 0.4:** (`+15`).
 
 ## 2. Tier & Missing-Data Policy
-- **HIGH (`DUPLICATE` -> `AUTO_MERGED`):** `!ambiguousFloor && score >= 80 && hasIndependentIdentity`, where `hasIndependentIdentity` requires valid matching `transactionType`, valid matching `propertyTypeCode`, both `district`s present & equal (non-historical), `addrStatus === "EXACT"`, and `areaMatch` (`<= 3%`).
+- **HIGH (`DUPLICATE` -> `AUTO_MERGED`):** `!ambiguousFloor && score >= 80 && hasIndependentIdentity`, where `hasIndependentIdentity` requires valid matching `transactionType`, valid matching canonical `propertyTypeCode`, both structured `province`s present, equal, and recognized by `VALID_PROVINCES` (`tp hcm`, `ha noi`), no structured-versus-embedded `province` or `district` conflict, both structured `district`s present, equal, and non-historical, `addrStatus === "EXACT"`, no `unrecognizedSegments` (`!hasUnrecognized`), no conflicting `duplicateComponents`, and compatible valid `areaMeasurementType` with `areaSqm` diff `<= 3%`. **`exact_url` (+35) never independently authorizes `HIGH`.**
 - **MEDIUM (`POSSIBLE_DUPLICATE` -> `PENDING_REVIEW`):** `45 <= score < 80` (or missing/ambiguous fields that prevent `HIGH`).
-- **LOW (`NOT_DUPLICATE` -> `NEW`):** `score < 45` or confirmed contradiction (`SALE` vs `RENT`, `propertyTypeCode` mismatch, `APARTMENT` unit token mismatch, `addressLine` contradiction, unmapped `district` mismatch, or malformed record).
+- **LOW (`NOT_DUPLICATE` -> `NEW`):** `score < 45` or confirmed contradiction (`SALE` vs `RENT`, `propertyTypeCode` mismatch, `APARTMENT` unit token mismatch, `province` conflict including structured-vs-embedded `province` conflict, `addressLine` `CONFLICT`, unmapped `district` mismatch including structured-vs-embedded `district` conflict, or malformed record).
 - **Missing/Invalid Data:** Treated as `MISSING_OR_UNKNOWN` (never a hard conflict).
 
 ## 3. Evaluation Results (117 Synthetic Pairs)
