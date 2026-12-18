@@ -18,5 +18,7 @@
 
 ## 3. Evaluation Results (117 Synthetic Pairs)
 - **Exact `(decision + tier)` matches:** `117/117` (`DUPLICATE: 28/28`, `POSSIBLE_DUPLICATE: 45/45`, `NOT_DUPLICATE: 44/44`)
+- **HIGH Gate Requirements (Fail-Closed):** `transactionType` match, canonical `propertyTypeCode` match, structured `province` present & equal (no structured-vs-embedded conflict), structured `district` present, equal & non-historical (no structured-vs-embedded conflict), `addrStatus === "EXACT"`, no `unrecognizedSegments` (`!hasUnrecognized`), no `duplicateComponents`, compatible `areaMeasurementType`, area diff `<= 3%`, `score >= 80`, and `!ambiguousFloor`.
+- **Unknown Administrative Components:** Unrecognized segments are preserved in `unrecognizedSegments` (never assigned to `ward`), preventing `EXACT`/`HIGH`. Conflicting duplicate administrative components set `duplicateComponents: true` (`CONFLICT`).
 - **Confusion Matrix:** `DUPLICATE` `28/28`, `POSSIBLE_DUPLICATE` `39/39`, `NOT_DUPLICATE` `37/37`
 - **Safety & Diagnostic Metrics:** `autoMergePrecision: 1`, `autoMergeRecall: 1`, `duplicateDetectionPrecision: 1`, `duplicateDetectionRecall: 1`, `falsePositiveAutoMerges: 0`, `falseNegativesAutoMerge: 0`, `falseNegativesDuplicateDetection: 0`.

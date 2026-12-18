@@ -45,4 +45,37 @@ const rUnknownCity = evaluatePair(
 assert.equal(rUnknownCity.decision, "POSSIBLE_DUPLICATE");
 assert.equal(rUnknownCity.level, "MEDIUM");
 
+// 7. Different unknown city segments -> CONFLICT
+assert.equal(classifyAddress("123 Nguyễn Thị Thập, Cần Thơ", "123 Nguyễn Thị Thập, Bình Dương"), "CONFLICT");
+
+// 8. Unknown segment before street -> unrecognizedSegments preserved, PARTIAL
+const pPrefix = parseAddress("Khu A, 123 Nguyễn Thị Thập");
+assert.deepEqual(pPrefix.unrecognizedSegments, ["khu a"]);
+assert.equal(pPrefix.houseNumber, "123");
+assert.equal(pPrefix.street, "nguyen thi thap");
+assert.equal(classifyAddress("Khu A, 123 Nguyễn Thị Thập", "Khu A, 123 Nguyễn Thị Thập"), "PARTIAL");
+
+// 9. Structured district conflicting with embedded district -> NOT_DUPLICATE / LOW
+const rDistConflict = evaluatePair(
+  { transactionType: "SALE", propertyTypeCode: "TOWNHOUSE", province: "TP.HCM", district: "Quận 7", addressLine: "123 Nguyễn Thị Thập, Quận 1", areaSqm: 100, areaMeasurementType: "FLOOR" },
+  { transactionType: "SALE", propertyTypeCode: "TOWNHOUSE", province: "TP.HCM", district: "Quận 7", addressLine: "123 Nguyễn Thị Thập, Quận 7", areaSqm: 100, areaMeasurementType: "FLOOR" },
+);
+assert.equal(rDistConflict.decision, "NOT_DUPLICATE");
+assert.equal(rDistConflict.level, "LOW");
+
+// 10. Conflicting duplicate district components -> duplicateComponents: true, CONFLICT
+const pDupDist = parseAddress("123 Nguyễn Thị Thập, Quận 7, Quận 1");
+assert.equal(pDupDist.duplicateComponents, true);
+assert.equal(classifyAddress("123 Nguyễn Thị Thập, Quận 7, Quận 1", "123 Nguyễn Thị Thập, Quận 7"), "CONFLICT");
+
+// 11. Conflicting duplicate ward components -> duplicateComponents: true, CONFLICT
+const pDupWard = parseAddress("123 Nguyễn Thị Thập, P. Tân Phong, P. Tân Quy");
+assert.equal(pDupWard.duplicateComponents, true);
+assert.equal(classifyAddress("123 Nguyễn Thị Thập, P. Tân Phong, P. Tân Quy", "123 Nguyễn Thị Thập, P. Tân Phong"), "CONFLICT");
+
+// 12. Repeated identical administrative components -> allowed (only conflicting duplicates are flagged)
+const pRepIdent = parseAddress("123 Nguyễn Thị Thập, P. Tân Phong, P. Tân Phong, Quận 7, TP.HCM");
+assert.equal(pRepIdent.duplicateComponents, false);
+assert.equal(pRepIdent.ward, "tan phong");
+
 console.log("parser.test.mjs: ALL PASSED");
