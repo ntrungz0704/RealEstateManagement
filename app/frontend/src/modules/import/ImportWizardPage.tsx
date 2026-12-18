@@ -92,17 +92,23 @@ export function ImportWizardPage() {
       });
       const json = (await res.json()) as {
         ok: boolean;
-        data?: { items: PropertyTypeDef[] };
+        data?: PropertyTypeDef[] | { items?: PropertyTypeDef[] };
       };
 
       if (!res.ok || !json.ok || !json.data) {
         return { items: [] };
       }
-      return json.data;
+      if (Array.isArray(json.data)) {
+        return { items: json.data };
+      }
+      return {
+        items: Array.isArray(json.data.items) ? json.data.items : [],
+      };
     },
   });
 
-  const selectedTypeDef = propertyTypesQuery.data?.items.find(
+  const propertyTypeItems = propertyTypesQuery.data?.items ?? [];
+  const selectedTypeDef = propertyTypeItems.find(
     (t) => t.code === defaultPropertyTypeCode,
   );
   const availableCustomFields = selectedTypeDef?.customFields ?? [];

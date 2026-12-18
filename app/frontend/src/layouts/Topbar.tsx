@@ -23,21 +23,21 @@ export function Topbar({
   const [notiOpen, setNotiOpen] = useState(false);
 
   return (
-    <header className="relative z-20 flex h-13 items-center justify-between gap-3 border-b border-border-subtle bg-surface px-4 py-2.5 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-center">
+    <header className="relative z-20 flex h-13 items-center justify-between gap-2 border-b border-border-subtle bg-surface px-3 py-2 sm:px-4 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-center lg:gap-3">
       {/* Left: Mobile menu button + Breadcrumb */}
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
         <button
           type="button"
           onClick={onOpenMobileMenu}
           aria-label={vi.topbar.openMenu}
-          className="rounded-md p-1.5 text-text-secondary hover:bg-subtle desktop:hidden"
+          className="shrink-0 rounded-md p-1.5 text-text-secondary hover:bg-subtle desktop:hidden"
         >
           <Menu className="h-4 w-4" />
         </button>
 
         <nav
           aria-label="Breadcrumb"
-          className="flex items-center gap-1.5 text-sm"
+          className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden text-sm"
         >
           {breadcrumbs.map((crumb, idx) => {
             const isLast = idx === breadcrumbs.length - 1;
@@ -75,7 +75,7 @@ export function Topbar({
         type="button"
         onClick={onOpenGlobalSearch}
         aria-label={vi.topbar.searchPlaceholder}
-        className="hidden w-72 items-center justify-between rounded-md border border-border-strong bg-canvas px-3 py-1.5 text-xs text-text-muted hover:border-text-muted md:flex"
+        className="hidden shrink-0 items-center justify-between rounded-md border border-border-strong bg-canvas px-3 py-1.5 text-xs text-text-muted hover:border-text-muted md:flex md:w-48 lg:w-72"
       >
         <span className="flex items-center gap-2">
           <Search className="h-3.5 w-3.5" />
@@ -87,7 +87,7 @@ export function Topbar({
       </button>
 
       {/* Right: Quick Actions, Notification Placeholder, Account & Logout */}
-      <div className="flex items-center justify-end gap-2">
+      <div className="flex shrink-0 items-center justify-end gap-1.5 sm:gap-2">
         <button
           type="button"
           onClick={onOpenGlobalSearch}

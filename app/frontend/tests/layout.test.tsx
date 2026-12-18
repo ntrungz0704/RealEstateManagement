@@ -19,7 +19,7 @@ describe("Global UI Layout & Alignment System", () => {
     );
     const header = container.querySelector("header");
     expect(header?.className).toContain(
-      "md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]",
+      "lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]",
     );
   });
 
