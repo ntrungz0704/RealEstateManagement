@@ -4,7 +4,7 @@
 
 ## 1. Final Proposed Matching Formula
 - **URL (`exact_url`):** `+35` (listing identity signal only; **never** independently authorizes `HIGH`).
-- **Address (`classifyAddress`):** `EXACT` (`+45`), `PROBABLE` (`+30`), `INSUFFICIENT` (`0`), `CONTRADICTION` (Hard `LOW`). No arbitrary `.includes()` substring matching.
+- **Address (`classifyAddress`):** `EXACT` (`+45`), `PARTIAL` (`+30`), `UNKNOWN` (`0`), `CONFLICT` (Hard `LOW`). Conservative deterministic parser extracts house number, street, ward, district, and province/city regardless of comma ordering, and detects structured-vs-embedded geographic conflicts. No arbitrary `.includes()` substring matching.
 - **District:** `same_district` (`+15`). Historical parent–child (`Quận 2`/`Quận 9` <-> `TP. Thủ Đức`) downgrades `HIGH` to `MEDIUM`; `Quận 2` vs `Quận 9` is Hard `LOW`.
 - **Area:** `<= 3%` (`+25`), `> 3% && <= 15%` (`0`), `> 15%` (`-25` penalty; prevents `HIGH` without forcing `LOW` alone).
 - **Price:** `<= 10%` (`+15`).
@@ -16,7 +16,7 @@
 - **LOW (`NOT_DUPLICATE` -> `NEW`):** `score < 45` or confirmed contradiction (`SALE` vs `RENT`, `propertyTypeCode` mismatch, `APARTMENT` unit token mismatch, `addressLine` contradiction, unmapped `district` mismatch, or malformed record).
 - **Missing/Invalid Data:** Treated as `MISSING_OR_UNKNOWN` (never a hard conflict).
 
-## 3. Evaluation Results (104 Synthetic Pairs)
-- **Exact `(decision + tier)` matches:** `104/104`
+## 3. Evaluation Results (112 Synthetic Pairs)
+- **Exact `(decision + tier)` matches:** `112/112`
 - **Confusion Matrix:** `DUPLICATE` `28/28`, `POSSIBLE_DUPLICATE` `39/39`, `NOT_DUPLICATE` `37/37`
 - **Safety & Diagnostic Metrics:** `autoMergePrecision: 1`, `autoMergeRecall: 1`, `duplicateDetectionPrecision: 1`, `duplicateDetectionRecall: 1`, `falsePositiveAutoMerges: 0`, `falseNegativesAutoMerge: 0`, `falseNegativesDuplicateDetection: 0`.
