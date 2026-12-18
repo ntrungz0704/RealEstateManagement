@@ -169,16 +169,25 @@ describe("WP-02 BackupService Integration & Security", () => {
     ).toBe(true);
   });
 
-  it("rejects destination containing database/media directory", async () => {
-    await expect(
-      service.createBackup({
-        destinationDir: tmpRoot,
-        client: dbConn.client,
-        databasePath: dbPath,
-        mediaStorageDir: mediaDir,
-        trustedDataDir,
-        schemaVersion: "v1-test",
-      }),
-    ).rejects.toMatchObject({ code: "INVALID_DESTINATION" });
+  it("rejects destination containing database/media directory independently of trustedDataDir", async () => {
+    const isolatedTrusted = await fs.mkdtemp(
+      path.join(os.tmpdir(), "rem-trusted-iso-"),
+    );
+    try {
+      await expect(
+        service.createBackup({
+          destinationDir: path.dirname(dbPath),
+          client: dbConn.client,
+          databasePath: dbPath,
+          mediaStorageDir: mediaDir,
+          trustedDataDir: isolatedTrusted,
+          schemaVersion: "v1-test",
+        }),
+      ).rejects.toMatchObject({ code: "INVALID_DESTINATION" });
+    } finally {
+      await fs
+        .rm(isolatedTrusted, { recursive: true, force: true })
+        .catch(() => {});
+    }
   });
 });
