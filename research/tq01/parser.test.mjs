@@ -78,4 +78,44 @@ const pRepIdent = parseAddress("123 Nguyễn Thị Thập, P. Tân Phong, P. Tâ
 assert.equal(pRepIdent.duplicateComponents, false);
 assert.equal(pRepIdent.ward, "tan phong");
 
+// 13. Same unsupported structured province -> must NOT become HIGH
+const rSameUnknownProv = evaluatePair(
+  { transactionType: "SALE", propertyTypeCode: "TOWNHOUSE", province: "Tỉnh XYZ", district: "Quận 7", addressLine: "123 Nguyễn Thị Thập", areaSqm: 100, areaMeasurementType: "FLOOR" },
+  { transactionType: "SALE", propertyTypeCode: "TOWNHOUSE", province: "Tỉnh XYZ", district: "Quận 7", addressLine: "123 Nguyễn Thị Thập", areaSqm: 100, areaMeasurementType: "FLOOR" },
+);
+assert.equal(rSameUnknownProv.decision, "POSSIBLE_DUPLICATE");
+assert.equal(rSameUnknownProv.level, "MEDIUM");
+
+// 14. Different unsupported structured provinces -> NOT_DUPLICATE / LOW
+const rDiffUnknownProv = evaluatePair(
+  { transactionType: "SALE", propertyTypeCode: "TOWNHOUSE", province: "Tỉnh XYZ", district: "Quận 7", addressLine: "123 Nguyễn Thị Thập", areaSqm: 100, areaMeasurementType: "FLOOR" },
+  { transactionType: "SALE", propertyTypeCode: "TOWNHOUSE", province: "Tỉnh ABC", district: "Quận 7", addressLine: "123 Nguyễn Thị Thập", areaSqm: 100, areaMeasurementType: "FLOOR" },
+);
+assert.equal(rDiffUnknownProv.decision, "NOT_DUPLICATE");
+assert.equal(rDiffUnknownProv.level, "LOW");
+
+// 15. Recognized province aliases -> DUPLICATE / HIGH
+const rAliasProv = evaluatePair(
+  { transactionType: "SALE", propertyTypeCode: "TOWNHOUSE", province: "TP.HCM", district: "Quận 7", addressLine: "123 Nguyễn Thị Thập", areaSqm: 100, areaMeasurementType: "FLOOR" },
+  { transactionType: "SALE", propertyTypeCode: "TOWNHOUSE", province: "Hồ Chí Minh", district: "Quận 7", addressLine: "123 Nguyễn Thị Thập", areaSqm: 100, areaMeasurementType: "FLOOR" },
+);
+assert.equal(rAliasProv.decision, "DUPLICATE");
+assert.equal(rAliasProv.level, "HIGH");
+
+// 16. Structured province conflicting with embedded province -> NOT_DUPLICATE / LOW
+const rStructEmbProv = evaluatePair(
+  { transactionType: "SALE", propertyTypeCode: "TOWNHOUSE", province: "TP.HCM", district: "Quận 7", addressLine: "123 Nguyễn Thị Thập, Hà Nội", areaSqm: 100, areaMeasurementType: "FLOOR" },
+  { transactionType: "SALE", propertyTypeCode: "TOWNHOUSE", province: "TP.HCM", district: "Quận 7", addressLine: "123 Nguyễn Thị Thập, TP.HCM", areaSqm: 100, areaMeasurementType: "FLOOR" },
+);
+assert.equal(rStructEmbProv.decision, "NOT_DUPLICATE");
+assert.equal(rStructEmbProv.level, "LOW");
+
+// 17. Missing province -> must NOT satisfy HIGH
+const rMissingProv = evaluatePair(
+  { transactionType: "SALE", propertyTypeCode: "TOWNHOUSE", province: null, district: "Quận 7", addressLine: "123 Nguyễn Thị Thập", areaSqm: 100, areaMeasurementType: "FLOOR" },
+  { transactionType: "SALE", propertyTypeCode: "TOWNHOUSE", province: "TP.HCM", district: "Quận 7", addressLine: "123 Nguyễn Thị Thập", areaSqm: 100, areaMeasurementType: "FLOOR" },
+);
+assert.equal(rMissingProv.decision, "POSSIBLE_DUPLICATE");
+assert.equal(rMissingProv.level, "MEDIUM");
+
 console.log("parser.test.mjs: ALL PASSED");

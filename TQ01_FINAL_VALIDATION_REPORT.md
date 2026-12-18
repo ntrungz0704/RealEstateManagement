@@ -1,13 +1,13 @@
-# TQ-01 Final Validation Report (Semantic Hardening)
+# TQ-01 Final Policy Gate & Documentation Closure Report
 
 ## 1. Overall Result
 **PASS WITH LIMITATIONS — READY FOR PROJECT OWNER POLICY APPROVAL** (`TQ-01 POLICY STATUS: NOT APPROVED — AWAITING PROJECT OWNER SIGN-OFF.`)
 
 ## 2. Git Evidence
-- **Base branch:** `research/tq-01-final-parser-safety-closure` (`ee80932b6d6aa4c734f0f83c8ce16d62434267d9`)
-- **Target branch:** `research/tq-01-final-documentation-test-closure`
-- **Key changes:** Removed silent `ward` fallback in `parseAddress()`, added `unrecognizedSegments` and `duplicateComponents`, enforced fail-closed HIGH gate, added `PAIR-113`..`PAIR-117`, updated `PAIR-84` to `POSSIBLE_DUPLICATE/MEDIUM`, and extended `research/tq01/parser.test.mjs`.
-- **CI:** `NO CI RUN AVAILABLE` (local validation executed).
+- **Base branch:** `research/tq-01-final-documentation-test-closure` (`5538171c7c5020e7495a33682662273c139c256a`)
+- **Target branch:** `research/tq-01-final-policy-gate-closure`
+- **Key changes:** Added `VALID_PROVINCES` check in `hasIndependentIdentity` so unsupported structured provinces never satisfy HIGH, added 5 R4 regression tests in `research/tq01/parser.test.mjs`, and fixed stale confusion matrix counts in `TQ01_DUPLICATE_MATCHING_RESEARCH.md`.
+- **CI:** `CI NOT RUN` (local Windows Node.js `v26.14.0` execution only; independent review not yet performed).
 - **Scope Confirmation:** No production source code, database schema, migration, PBI-010 implementation, `main` branch, merge, or deployment was modified.
 
 ## 3. Remediation Summary

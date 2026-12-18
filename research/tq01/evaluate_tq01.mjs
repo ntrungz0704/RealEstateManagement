@@ -213,6 +213,7 @@ const PROVINCE_ALIASES = {
   "ha noi": "ha noi",
   hn: "ha noi",
 };
+const VALID_PROVINCES = new Set(Object.values(PROVINCE_ALIASES));
 
 function normalizeAreaMeasurementType(raw) {
   if (typeof raw !== "string") return { type: "UNKNOWN", valid: false };
@@ -500,7 +501,7 @@ export function evaluatePair(a, b) {
   const hasIndependentIdentity =
     Boolean(txA && txB && txA === txB) &&
     Boolean(ptA && ptB && ptA === ptB) &&
-    Boolean(provA && provB && provA === provB) &&
+    Boolean(provA && provB && provA === provB && VALID_PROVINCES.has(provA)) &&
     Boolean(distA && distB && !historicalBoundaryMatch) &&
     addrStatus === "EXACT" &&
     !pa?.hasUnrecognized &&
