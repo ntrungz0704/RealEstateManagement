@@ -145,7 +145,7 @@ describe("WP-02 BackupService Integration & Security", () => {
         trustedDataDir,
         schemaVersion: "v1-test",
       }),
-    ).rejects.toMatchObject({ code: "MEDIA_COPY_FAILED" });
+    ).rejects.toMatchObject({ code: "INVALID_DESTINATION" });
 
     const spacedFile = path.join(mediaDir, "prop-1", "my photo.jpg");
     await fs.mkdir(path.dirname(spacedFile), { recursive: true });

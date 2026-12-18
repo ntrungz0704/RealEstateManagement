@@ -105,13 +105,19 @@ export class BackupService {
       const destParent = path.dirname(destLexical);
       let destParentReal: string;
       try {
-        const parentLstat = await fs.lstat(destParent);
-        if (parentLstat.isSymbolicLink()) {
-          throw new BackupServiceError(
-            "UNSAFE_BACKUP_PATH",
-            "Thư mục cha của đích sao lưu không được là symlink.",
-            400,
-          );
+        const parsedRoot = path.parse(destParent).root;
+        const relFromRoot = path.relative(parsedRoot, destParent);
+        let cursor = parsedRoot;
+        for (const seg of relFromRoot.split(path.sep).filter(Boolean)) {
+          cursor = path.join(cursor, seg);
+          const st = await fs.lstat(cursor);
+          if (st.isSymbolicLink()) {
+            throw new BackupServiceError(
+              "UNSAFE_BACKUP_PATH",
+              "Đường dẫn đích chứa thư mục cha/tổ tiên là symlink.",
+              400,
+            );
+          }
         }
         destParentReal = await fs.realpath(destParent);
       } catch (err) {
@@ -126,15 +132,26 @@ export class BackupService {
         destParentReal,
         path.basename(destLexical),
       );
-      const trustedResolved = await fs
-        .realpath(path.resolve(options.trustedDataDir))
-        .catch(() => path.resolve(options.trustedDataDir));
-      const dbDirResolved = await fs
-        .realpath(path.dirname(path.resolve(options.databasePath)))
-        .catch(() => path.dirname(path.resolve(options.databasePath)));
-      const mediaResolved = await fs
-        .realpath(path.resolve(options.mediaStorageDir))
-        .catch(() => path.resolve(options.mediaStorageDir));
+      let trustedResolved: string;
+      let dbDirResolved: string;
+      let mediaResolved: string;
+      try {
+        trustedResolved = await fs.realpath(
+          path.resolve(options.trustedDataDir),
+        );
+        dbDirResolved = await fs.realpath(
+          path.dirname(path.resolve(options.databasePath)),
+        );
+        mediaResolved = await fs.realpath(
+          path.resolve(options.mediaStorageDir),
+        );
+      } catch (err) {
+        throw new BackupServiceError(
+          "INVALID_DESTINATION",
+          `Không thể xác minh đường dẫn dữ liệu được bảo vệ: ${err instanceof Error ? err.message : String(err)}`,
+          400,
+        );
+      }
 
       if (
         isSubPathOrEqual(destResolved, trustedResolved) ||
