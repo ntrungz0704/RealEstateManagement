@@ -287,10 +287,14 @@ describe("PBI-010 Duplicate Merge & Undo Merge Integrity", () => {
     const srLinked = randomUUID();
     const srAuto = randomUUID();
     const srImported = randomUUID();
+    const srPending = randomUUID();
+    const srUnrelated = randomUUID();
     await dbConn.db.insert(sourceRecords).values([
       { id: srLinked, sourceId: srcProfileId, propertyId: sourcePropId, status: "LINKED", rawPayload: "{}", normalizedPayload: "{}", createdAt: now, updatedAt: now },
       { id: srAuto, sourceId: srcProfileId, propertyId: sourcePropId, status: "AUTO_MERGED", rawPayload: "{}", normalizedPayload: "{}", createdAt: now, updatedAt: now },
       { id: srImported, sourceId: srcProfileId, propertyId: sourcePropId, status: "IMPORTED", rawPayload: "{}", normalizedPayload: "{}", createdAt: now, updatedAt: now },
+      { id: srPending, sourceId: srcProfileId, propertyId: sourcePropId, status: "PENDING_REVIEW", rawPayload: "{}", normalizedPayload: "{}", createdAt: now, updatedAt: now },
+      { id: srUnrelated, sourceId: srcProfileId, propertyId: targetId, status: "IMPORTED", rawPayload: "{}", normalizedPayload: "{}", createdAt: now, updatedAt: now },
     ]);
 
     const merged = await service.mergeDuplicate({ sourcePropertyId: sourcePropId, targetPropertyId: targetId });
@@ -299,9 +303,18 @@ describe("PBI-010 Duplicate Merge & Undo Merge Integrity", () => {
     const [r1] = await dbConn.db.select().from(sourceRecords).where(eq(sourceRecords.id, srLinked));
     const [r2] = await dbConn.db.select().from(sourceRecords).where(eq(sourceRecords.id, srAuto));
     const [r3] = await dbConn.db.select().from(sourceRecords).where(eq(sourceRecords.id, srImported));
+    const [r4] = await dbConn.db.select().from(sourceRecords).where(eq(sourceRecords.id, srPending));
+    const [r5] = await dbConn.db.select().from(sourceRecords).where(eq(sourceRecords.id, srUnrelated));
     expect(r1.status).toBe("LINKED");
+    expect(r1.propertyId).toBe(sourcePropId);
     expect(r2.status).toBe("AUTO_MERGED");
+    expect(r2.propertyId).toBe(sourcePropId);
     expect(r3.status).toBe("IMPORTED");
+    expect(r3.propertyId).toBe(sourcePropId);
+    expect(r4.status).toBe("PENDING_REVIEW");
+    expect(r4.propertyId).toBe(sourcePropId);
+    expect(r5.status).toBe("IMPORTED");
+    expect(r5.propertyId).toBe(targetId);
   });
 
   it("rejects legacy merge history without reassignedSourceRecordsJson with 409 and rolls back atomically", async () => {
