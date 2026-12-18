@@ -152,6 +152,14 @@ export const SYNTHETIC_PAIRS = [
   makePair("PAIR-90", "R4: Compatible LAND area within 3%", "DUPLICATE", "HIGH", "Compatible LAND semantics", { areaSqm: 100, areaMeasurementType: "LAND" }, { areaSqm: 102, areaMeasurementType: "LAND" }),
   makePair("PAIR-91", "R4: Compatible FLOOR area, missing address", "POSSIBLE_DUPLICATE", "MEDIUM", "Area compatible but address missing", { areaSqm: 100, areaMeasurementType: "FLOOR", addressLine: null }, { areaSqm: 100, areaMeasurementType: "FLOOR", addressLine: null }),
   makePair("PAIR-92", "R4: Same URL + compatible area, but different wards", "NOT_DUPLICATE", "LOW", "Ward conflict overrides URL", { externalUrl: "https://site.test/p/92", addressLine: "123 Nguyễn Thị Thập, Tân Phong" }, { externalUrl: "https://site.test/p/92", addressLine: "123 Nguyễn Thị Thập, Tân Quy" }),
+
+  // 93-98: R1 (Area Enum), R2 (Province/City), R3 (HIGH Gate) (6 new pairs)
+  makePair("PAIR-93", "R1: Identical invalid areaMeasurementType", "POSSIBLE_DUPLICATE", "MEDIUM", "Two identical invalid enums must not be compatible", { areaMeasurementType: "INVALID_TYPE" }, { areaMeasurementType: "INVALID_TYPE" }),
+  makePair("PAIR-94", "R2: Province/city conflict", "NOT_DUPLICATE", "LOW", "TP.HCM vs Hà Nội", { province: "TP.HCM" }, { province: "Hà Nội" }),
+  makePair("PAIR-95", "R1: Compatible GROSS vs GROSS", "DUPLICATE", "HIGH", "Valid GROSS within 3%", { areaMeasurementType: "GROSS" }, { areaMeasurementType: "GROSS" }),
+  makePair("PAIR-96", "R1: Compatible NET vs NET", "DUPLICATE", "HIGH", "Valid NET within 3%", { areaMeasurementType: "NET" }, { areaMeasurementType: "NET" }),
+  makePair("PAIR-97", "R1: Numeric areaMeasurementType vs string", "POSSIBLE_DUPLICATE", "MEDIUM", "Numeric enum rejected -> UNKNOWN", { areaMeasurementType: 123 }, { areaMeasurementType: "FLOOR" }),
+  makePair("PAIR-98", "R1: Object areaMeasurementType vs object", "POSSIBLE_DUPLICATE", "MEDIUM", "Object enum rejected -> UNKNOWN", { areaMeasurementType: {} }, { areaMeasurementType: {} }),
 ];
 
 const CANONICAL_PROPERTY_TYPES = new Set([
@@ -171,6 +179,29 @@ const CANONICAL_PROPERTY_TYPES = new Set([
 const DISTRICT_ALIASES = { "q.7": "quan 7", q7: "quan 7", "q.2": "quan 2", q2: "quan 2" };
 const HISTORICAL_PARENT_MAP = { "quan 2": "tp thu duc", "quan 9": "tp thu duc" };
 const VALID_TX = new Set(["SALE", "RENT"]);
+const VALID_AREA_MEASUREMENT_TYPES = new Set(["LAND", "FLOOR", "GROSS", "NET"]);
+const PROVINCE_ALIASES = {
+  "tp.hcm": "tp hcm",
+  "tp hcm": "tp hcm",
+  "ho chi minh": "tp hcm",
+  hcm: "tp hcm",
+  "ha noi": "ha noi",
+  hn: "ha noi",
+};
+
+function normalizeAreaMeasurementType(raw) {
+  if (typeof raw !== "string") return { type: "UNKNOWN", valid: false };
+  const upper = raw.trim().toUpperCase();
+  if (VALID_AREA_MEASUREMENT_TYPES.has(upper)) {
+    return { type: upper, valid: true };
+  }
+  return { type: "UNKNOWN", valid: false };
+}
+
+function normProvince(s) {
+  const n = norm(s).replace(/\./g, "");
+  return PROVINCE_ALIASES[n] ?? PROVINCE_ALIASES[norm(s)] ?? n;
+}
 
 function norm(s) {
   if (typeof s !== "string") return "";
@@ -273,6 +304,12 @@ export function evaluatePair(a, b) {
     }
   }
 
+  const provA = normProvince(a.province);
+  const provB = normProvince(b.province);
+  if (provA && provB && provA !== provB) {
+    return { level: "LOW", decision: "NOT_DUPLICATE", score: 0, signals: [], reason: "Province conflict" };
+  }
+
   const distA = normDistrict(a.district);
   const distB = normDistrict(b.district);
   let historicalBoundaryMatch = false;
@@ -291,9 +328,9 @@ export function evaluatePair(a, b) {
 
   const areaA = typeof a.areaSqm === "number" && Number.isFinite(a.areaSqm) && a.areaSqm > 0 ? a.areaSqm : null;
   const areaB = typeof b.areaSqm === "number" && Number.isFinite(b.areaSqm) && b.areaSqm > 0 ? b.areaSqm : null;
-  const semA = a.areaMeasurementType ?? "UNKNOWN";
-  const semB = b.areaMeasurementType ?? "UNKNOWN";
-  const areaComparable = semA !== "UNKNOWN" && semB !== "UNKNOWN" && semA === semB;
+  const semA = normalizeAreaMeasurementType(a.areaMeasurementType);
+  const semB = normalizeAreaMeasurementType(b.areaMeasurementType);
+  const areaComparable = semA.valid && semB.valid && semA.type === semB.type;
   let areaMatch = false;
   let areaPenalty = 0;
   if (areaA && areaB && areaComparable) {
@@ -351,8 +388,10 @@ export function evaluatePair(a, b) {
   const hasIndependentIdentity =
     Boolean(txA && txB && txA === txB) &&
     Boolean(ptA && ptB && ptA === ptB) &&
+    (!provA || !provB || provA === provB) &&
     Boolean(distA && distB && !historicalBoundaryMatch) &&
     addrStatus === "EXACT" &&
+    areaComparable &&
     areaMatch;
   if (!ambiguousFloor && score >= 80 && hasIndependentIdentity) {
     return { level: "HIGH", decision: "DUPLICATE", score, signals };
@@ -448,7 +487,7 @@ if (
   fpAutoMerge > 0 ||
   fnAutoMerge > 0 ||
   matchedBoth !== pairsToEvaluate.length ||
-  pairsToEvaluate.length !== 92
+  pairsToEvaluate.length !== 98
 ) {
   console.error("Validation FAILED: strict harness assertions did not pass.");
   process.exitCode = 1;

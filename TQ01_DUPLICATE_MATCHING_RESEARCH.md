@@ -16,7 +16,7 @@
 - **LOW (`NOT_DUPLICATE` -> `NEW`):** `score < 45` or confirmed contradiction (`SALE` vs `RENT`, `propertyTypeCode` mismatch, `APARTMENT` unit token mismatch, `addressLine` contradiction, unmapped `district` mismatch, or malformed record).
 - **Missing/Invalid Data:** Treated as `MISSING_OR_UNKNOWN` (never a hard conflict).
 
-## 3. Evaluation Results (76 Synthetic Pairs)
-- **Exact `(decision + tier)` matches:** `76/76`
-- **Confusion Matrix:** `DUPLICATE` `23/23`, `POSSIBLE_DUPLICATE` `22/22`, `NOT_DUPLICATE` `31/31`
+## 3. Evaluation Results (98 Synthetic Pairs)
+- **Exact `(decision + tier)` matches:** `98/98`
+- **Confusion Matrix:** `DUPLICATE` `28/28`, `POSSIBLE_DUPLICATE` `34/34`, `NOT_DUPLICATE` `36/36`
 - **Safety & Diagnostic Metrics:** `autoMergePrecision: 1`, `autoMergeRecall: 1`, `duplicateDetectionPrecision: 1`, `duplicateDetectionRecall: 1`, `falsePositiveAutoMerges: 0`, `falseNegativesAutoMerge: 0`, `falseNegativesDuplicateDetection: 0`.

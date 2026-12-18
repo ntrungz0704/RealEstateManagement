@@ -1,14 +1,17 @@
-# TQ-01 Synthetic Duplicate Matching Evaluation (92 Pairs)
+# TQ-01 Synthetic Duplicate Matching Evaluation (98 Pairs)
 
-> **Status:** `NOT APPROVED` — Pending Project Owner policy approval. Synthetic results do not prove real-world production accuracy.
+> **Status:** `TQ-01 POLICY STATUS: NOT APPROVED — AWAITING PROJECT OWNER SIGN-OFF.`
 
 ## How to Execute
 ```bash
 node research/tq01/evaluate_tq01.mjs
 node research/tq01/evaluate_tq01.mjs --inject-decision-mismatch
 node research/tq01/evaluate_tq01.mjs --inject-tier-mismatch
+node research/tq01/evaluate_tq01.mjs --inject-expected-corruption
+node research/tq01/evaluate_tq01.mjs --inject-duplicate-id
+node research/tq01/evaluate_tq01.mjs --inject-missing-expected
 ```
 
 ## Expected Output
-- Standard run: `92/92` exact `(decision + tier)` matches, exit code `0`.
-- Injection self-tests: both `--inject-decision-mismatch` and `--inject-tier-mismatch` exit with code `1`.
+- Standard run: `98/98` exact `(decision + tier)` matches (`DUPLICATE: 28/28`, `POSSIBLE_DUPLICATE: 34/34`, `NOT_DUPLICATE: 36/36`), exit code `0`.
+- All 5 negative injection self-tests exit with code `1`.
