@@ -1,34 +1,22 @@
 # TQ-01 — Final Duplicate Detection Threshold & Matching Policy Research
 
-## 1. Historical Administrative Boundary Policy
-- **Parent–child mapping only:** `HISTORICAL_PARENT_MAP` maps `Quận 2 -> TP. Thủ Đức` and `Quận 9 -> TP. Thủ Đức`.
-- **Distinct former districts:** `Quận 2` vs `Quận 9` are **never** collapsed into one identity (`NOT_DUPLICATE` / `LOW`).
-- **Downgrade rule:** Parent–child boundary matches (`Quận 2` vs `TP. Thủ Đức`) are downgraded from `HIGH` to `MEDIUM` (`PENDING_REVIEW`) for human confirmation.
+> **Status:** **NOT APPROVED** — Pending explicit Project Owner approval before PBI-010 implementation. Synthetic evaluation does not establish real-world production precision or recall.
 
-## 2. URL Identity vs Property Identity
-- `exact_url` (normalized origin + pathname, ignoring query params and trailing slashes) adds `+100` score, but **never** overrides hard-conflict gates (`transactionType`, `propertyTypeCode`, `APARTMENT` unit token, `addressLine` contradiction, `areaSqm > 15%`).
-- Different domains with identical paths do not match `exact_url`.
+## 1. Final Proposed Matching Formula
+- **URL (`exact_url`):** `+35` (listing identity signal only; **never** independently authorizes `HIGH`).
+- **Address (`classifyAddress`):** `EXACT` (`+45`), `PROBABLE` (`+30`), `INSUFFICIENT` (`0`), `CONTRADICTION` (Hard `LOW`). No arbitrary `.includes()` substring matching.
+- **District:** `same_district` (`+15`). Historical parent–child (`Quận 2`/`Quận 9` <-> `TP. Thủ Đức`) downgrades `HIGH` to `MEDIUM`; `Quận 2` vs `Quận 9` is Hard `LOW`.
+- **Area:** `<= 3%` (`+25`), `> 3% && <= 15%` (`0`), `> 15%` (`-25` penalty; prevents `HIGH` without forcing `LOW` alone).
+- **Price:** `<= 10%` (`+15`).
+- **Title Jaccard >= 0.4:** (`+15`).
 
-## 3. Address Conflict Policy
-- `EXACT` (+45): Normalized addresses match identically.
-- `PROBABLE` (+30): Street abbreviation (`Đ.` vs `Đường`), ward/district appended, or missing house number. Never `HIGH` without `EXACT`.
-- `CONTRADICTION` (Hard `LOW`): Different house numbers or different street names.
-- `INSUFFICIENT` (Fallback to `same_district` +15): Missing address on one or both sides.
+## 2. Tier & Missing-Data Policy
+- **HIGH (`DUPLICATE` -> `AUTO_MERGED`):** `!ambiguousFloor && score >= 80 && hasIndependentIdentity`, where `hasIndependentIdentity` requires valid matching `transactionType`, valid matching `propertyTypeCode`, both `district`s present & equal (non-historical), `addrStatus === "EXACT"`, and `areaMatch` (`<= 3%`).
+- **MEDIUM (`POSSIBLE_DUPLICATE` -> `PENDING_REVIEW`):** `45 <= score < 80` (or missing/ambiguous fields that prevent `HIGH`).
+- **LOW (`NOT_DUPLICATE` -> `NEW`):** `score < 45` or confirmed contradiction (`SALE` vs `RENT`, `propertyTypeCode` mismatch, `APARTMENT` unit token mismatch, `addressLine` contradiction, unmapped `district` mismatch, or malformed record).
+- **Missing/Invalid Data:** Treated as `MISSING_OR_UNKNOWN` (never a hard conflict).
 
-## 4. Evaluation Results (56 Synthetic Pairs)
-- **Exact `(decision + tier)` matches:** `54/56`
-- **Confusion Matrix (rows=expected, cols=actual):**
-  - `DUPLICATE`: `17 DUPLICATE`, `0 POSSIBLE_DUPLICATE`, `0 NOT_DUPLICATE`
-  - `POSSIBLE_DUPLICATE`: `0 DUPLICATE`, `12 POSSIBLE_DUPLICATE`, `1 NOT_DUPLICATE`
-  - `NOT_DUPLICATE`: `0 DUPLICATE`, `1 POSSIBLE_DUPLICATE`, `25 NOT_DUPLICATE`
-- **Metrics:**
-  - `autoMergePrecision`: `1.0000` (`17 / 17`)
-  - `autoMergeRecall`: `1.0000` (`17 / 17`)
-  - `duplicateDetectionRecall` (`HIGH + MEDIUM`): `0.9667` (`29 / 30`)
-  - `falsePositiveAutoMerges`: `0`
-  - `falseNegativesAutoMerge`: `0`
-  - `falseNegativesDuplicateDetection`: `1`
-
-## 5. Known Limitations
-- Synthetic evaluation does not establish real-world production precision or recall.
-- Thresholds (`80` / `45`, `3%` area, `10%` price) remain pending Project Owner approval before PBI-010 implementation.
+## 3. Evaluation Results (76 Synthetic Pairs)
+- **Exact `(decision + tier)` matches:** `76/76`
+- **Confusion Matrix:** `DUPLICATE` `23/23`, `POSSIBLE_DUPLICATE` `22/22`, `NOT_DUPLICATE` `31/31`
+- **Safety & Diagnostic Metrics:** `autoMergePrecision: 1`, `autoMergeRecall: 1`, `duplicateDetectionPrecision: 1`, `duplicateDetectionRecall: 1`, `falsePositiveAutoMerges: 0`, `falseNegativesAutoMerge: 0`, `falseNegativesDuplicateDetection: 0`.

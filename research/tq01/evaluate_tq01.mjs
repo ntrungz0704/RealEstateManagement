@@ -1,5 +1,5 @@
 /**
- * TQ-01 Synthetic Duplicate Matching Evaluation Script (56 pairs + edge cases)
+ * TQ-01 Synthetic Duplicate Matching Evaluation Script (76 pairs + malformed robustness)
  * Deterministic, local-only, zero external dependencies, synthetic data only.
  */
 
@@ -39,111 +39,103 @@ export const SYNTHETIC_PAIRS = [
   makePair("PAIR-06", "Formatting & diacritics", "DUPLICATE", "HIGH", "Extra spaces and casing", { addressLine: "  123   NGUYỄN THỊ THẬP " }, { addressLine: "123 nguyễn thị thập" }),
   makePair("PAIR-07", "Formatting & diacritics", "DUPLICATE", "HIGH", "NFC vs NFD Unicode", { addressLine: "123 Nguyễn Thị Thập".normalize("NFC") }, { addressLine: "123 Nguyễn Thị Thập".normalize("NFD") }),
 
-  // 8-11: Same building, different units/floors (4)
+  // 8-12: Apartment units & floors (5)
   makePair("PAIR-08", "Same building, different units (similar area)", "NOT_DUPLICATE", "LOW", "A12.05 vs B12.05", { propertyTypeCode: "APARTMENT", district: "Bình Thạnh", addressLine: "208 Nguyễn Hữu Cảnh", title: "Căn hộ A12.05", areaSqm: 80, priceVnd: 6.2e9 }, { propertyTypeCode: "APARTMENT", district: "Bình Thạnh", addressLine: "208 Nguyễn Hữu Cảnh", title: "Căn hộ B12.05", areaSqm: 80, priceVnd: 6.2e9 }),
-  makePair("PAIR-09", "Same building, different units (similar area)", "NOT_DUPLICATE", "LOW", "T1-08.01 vs T2-15.04", { propertyTypeCode: "APARTMENT", district: "Quận 2", addressLine: "159 Xa Lộ Hà Nội", title: "Masteri T1-08.01", areaSqm: 72, priceVnd: 5.1e9 }, { propertyTypeCode: "APARTMENT", district: "Quận 2", addressLine: "159 Xa Lộ Hà Nội", title: "Masteri T2-15.04", areaSqm: 72, priceVnd: 5.1e9 }),
-  makePair("PAIR-10", "Same building, different floors/units", "NOT_DUPLICATE", "LOW", "P.802 vs P.2005", { propertyTypeCode: "APARTMENT", district: "Bình Thạnh", addressLine: "208 Nguyễn Hữu Cảnh", title: "Căn hộ tầng 8 P.802", areaSqm: 78, priceVnd: 6e9 }, { propertyTypeCode: "APARTMENT", district: "Bình Thạnh", addressLine: "208 Nguyễn Hữu Cảnh", title: "Căn hộ tầng 20 P.2005", areaSqm: 112, priceVnd: 9.5e9 }),
-  makePair("PAIR-11", "Same building, different floors/units", "NOT_DUPLICATE", "LOW", "Different floors", { propertyTypeCode: "APARTMENT", district: "Quận 7", addressLine: "101 Tôn Dật Tiên", title: "Sunrise City Lầu 5", areaSqm: 95, priceVnd: 5.5e9 }, { propertyTypeCode: "APARTMENT", district: "Quận 7", addressLine: "101 Tôn Dật Tiên", title: "Sunrise City Lầu 18", areaSqm: 130, priceVnd: 8.2e9 }),
+  makePair("PAIR-09", "Same building, different units (similar area)", "NOT_DUPLICATE", "LOW", "T1-08.01 vs T2-08.01", { propertyTypeCode: "APARTMENT", district: "Quận 2", addressLine: "159 Xa Lộ Hà Nội", title: "Masteri T1-08.01", areaSqm: 72, priceVnd: 5.1e9 }, { propertyTypeCode: "APARTMENT", district: "Quận 2", addressLine: "159 Xa Lộ Hà Nội", title: "Masteri T2-08.01", areaSqm: 72, priceVnd: 5.1e9 }),
+  makePair("PAIR-10", "Same building, different units", "NOT_DUPLICATE", "LOW", "P.802 vs P.2005", { propertyTypeCode: "APARTMENT", district: "Bình Thạnh", addressLine: "208 Nguyễn Hữu Cảnh", title: "Căn hộ tầng 8 P.802", areaSqm: 78, priceVnd: 6e9 }, { propertyTypeCode: "APARTMENT", district: "Bình Thạnh", addressLine: "208 Nguyễn Hữu Cảnh", title: "Căn hộ tầng 20 P.2005", areaSqm: 112, priceVnd: 9.5e9 }),
+  makePair("PAIR-11", "Same building, floor-only difference (ambiguous)", "POSSIBLE_DUPLICATE", "MEDIUM", "Lầu 5 vs Lầu 18 without unit number", { propertyTypeCode: "APARTMENT", district: "Quận 7", addressLine: "101 Tôn Dật Tiên", title: "Sunrise City Lầu 5", areaSqm: 95, priceVnd: 5.5e9 }, { propertyTypeCode: "APARTMENT", district: "Quận 7", addressLine: "101 Tôn Dật Tiên", title: "Sunrise City Lầu 18", areaSqm: 95, priceVnd: 5.5e9 }),
+  makePair("PAIR-12", "Same building, missing unit on one side", "DUPLICATE", "HIGH", "Exact address + area + same building", { propertyTypeCode: "APARTMENT", district: "Quận 7", addressLine: "101 Tôn Dật Tiên", title: "Sunrise City A10.02", areaSqm: 95, priceVnd: 5.5e9 }, { propertyTypeCode: "APARTMENT", district: "Quận 7", addressLine: "101 Tôn Dật Tiên", title: "Bán căn hộ Sunrise City 95m2", areaSqm: 95, priceVnd: 5.5e9 }),
 
-  // 12-17: Address, propertyType, transactionType conflicts (6)
-  makePair("PAIR-12", "Same street, different house numbers", "NOT_DUPLICATE", "LOW", "123 vs 125", { addressLine: "123 Nguyễn Thị Thập" }, { addressLine: "125 Nguyễn Thị Thập" }),
-  makePair("PAIR-13", "Same street, different house numbers", "NOT_DUPLICATE", "LOW", "220/14 vs 220/18", { addressLine: "220/14 Lý Thường Kiệt" }, { addressLine: "220/18 Lý Thường Kiệt" }),
-  makePair("PAIR-14", "Same address, different property types", "NOT_DUPLICATE", "LOW", "LAND vs SHOPHOUSE", { propertyTypeCode: "RESIDENTIAL_LAND", areaSqm: 200, priceVnd: 15e9 }, { propertyTypeCode: "SHOPHOUSE", areaSqm: 60, priceVnd: 5e9 }),
-  makePair("PAIR-15", "Same address, different property types", "NOT_DUPLICATE", "LOW", "OFFICE vs APARTMENT", { propertyTypeCode: "OFFICE", areaSqm: 150, priceVnd: 10e9 }, { propertyTypeCode: "APARTMENT", areaSqm: 80, priceVnd: 5e9 }),
-  makePair("PAIR-16", "Same address, SALE vs RENT", "NOT_DUPLICATE", "LOW", "SALE vs RENT", { transactionType: "SALE", priceVnd: 5e9 }, { transactionType: "RENT", priceVnd: 18e6 }),
-  makePair("PAIR-17", "Same address, SALE vs RENT", "NOT_DUPLICATE", "LOW", "RENT vs SALE", { transactionType: "RENT", priceVnd: 25e6 }, { transactionType: "SALE", priceVnd: 8e9 }),
+  // 13-18: Address, propertyType, transactionType conflicts (6)
+  makePair("PAIR-13", "Same street, different house numbers", "NOT_DUPLICATE", "LOW", "12 vs 123", { addressLine: "12 Nguyễn Thị Thập" }, { addressLine: "123 Nguyễn Thị Thập" }),
+  makePair("PAIR-14", "Same street, different alley numbers", "NOT_DUPLICATE", "LOW", "220/14 vs 220/18", { addressLine: "220/14 Lý Thường Kiệt" }, { addressLine: "220/18 Lý Thường Kiệt" }),
+  makePair("PAIR-15", "Same address, different property types", "NOT_DUPLICATE", "LOW", "LAND vs SHOPHOUSE", { propertyTypeCode: "RESIDENTIAL_LAND", areaSqm: 200, priceVnd: 15e9 }, { propertyTypeCode: "SHOPHOUSE", areaSqm: 60, priceVnd: 5e9 }),
+  makePair("PAIR-16", "Same address, different property types", "NOT_DUPLICATE", "LOW", "OFFICE vs APARTMENT", { propertyTypeCode: "OFFICE", areaSqm: 150, priceVnd: 10e9 }, { propertyTypeCode: "APARTMENT", areaSqm: 80, priceVnd: 5e9 }),
+  makePair("PAIR-17", "Same address, SALE vs RENT", "NOT_DUPLICATE", "LOW", "SALE vs RENT", { transactionType: "SALE", priceVnd: 5e9 }, { transactionType: "RENT", priceVnd: 18e6 }),
+  makePair("PAIR-18", "Same address, SALE vs RENT", "NOT_DUPLICATE", "LOW", "RENT vs SALE", { transactionType: "RENT", priceVnd: 25e6 }, { transactionType: "SALE", priceVnd: 8e9 }),
 
-  // 18-21: Changed price / changed title (4)
-  makePair("PAIR-18", "Same property with changed price", "DUPLICATE", "HIGH", "Price reduced 4%", { priceVnd: 12_500_000_000 }, { priceVnd: 12_000_000_000 }),
-  makePair("PAIR-19", "Same property with changed price", "DUPLICATE", "HIGH", "Price reduced 15%", { priceVnd: 10_000_000_000 }, { priceVnd: 8_500_000_000 }),
-  makePair("PAIR-20", "Same property with changed title", "DUPLICATE", "HIGH", "Different marketing title", { title: "Bán gấp nhà hẻm xe hơi" }, { title: "Chính chủ cần bán nhà 123 Nguyễn Thị Thập" }),
-  makePair("PAIR-21", "Same property with changed title", "DUPLICATE", "HIGH", "Short vs descriptive title", { title: "Nhà Q7" }, { title: "Bán nhà phố 4 tầng 123 Nguyễn Thị Thập Quận 7" }),
+  // 19-22: Changed price / changed title (4)
+  makePair("PAIR-19", "Same property with changed price", "DUPLICATE", "HIGH", "Price reduced 4%", { priceVnd: 12_500_000_000 }, { priceVnd: 12_000_000_000 }),
+  makePair("PAIR-20", "Same property with changed price", "DUPLICATE", "HIGH", "Price reduced 15%", { priceVnd: 10_000_000_000 }, { priceVnd: 8_500_000_000 }),
+  makePair("PAIR-21", "Same property with changed title", "DUPLICATE", "HIGH", "Different marketing title", { title: "Bán gấp nhà hẻm xe hơi" }, { title: "Chính chủ cần bán nhà 123 Nguyễn Thị Thập" }),
+  makePair("PAIR-22", "Same property with changed title", "DUPLICATE", "HIGH", "Short vs descriptive title", { title: "Nhà Q7" }, { title: "Bán nhà phố 4 tầng 123 Nguyễn Thị Thập Quận 7" }),
 
-  // 22-25: Missing address / area / price (4)
-  makePair("PAIR-22", "Missing address", "POSSIBLE_DUPLICATE", "MEDIUM", "District + area + price match, no street", { addressLine: null, title: "Nhà gần Lotte Q7" }, { addressLine: null, title: "Bán nhà khu Lotte Quận 7" }),
-  makePair("PAIR-23", "Missing address", "NOT_DUPLICATE", "LOW", "No street, different titles & prices", { addressLine: null, title: "Nhà hẻm Tân Quy", priceVnd: 5e9 }, { addressLine: null, title: "Biệt thự Phú Mỹ Hưng", priceVnd: 25e9 }),
-  makePair("PAIR-24", "Missing area and price", "POSSIBLE_DUPLICATE", "MEDIUM", "Exact street address, missing area/price", { areaSqm: null, priceVnd: null }, { areaSqm: null, priceVnd: null }),
-  makePair("PAIR-25", "Missing area and price", "POSSIBLE_DUPLICATE", "MEDIUM", "Exact street address, one missing area", { areaSqm: null, priceVnd: 12e9 }, { areaSqm: 100, priceVnd: null }),
+  // 23-26: Missing address / area / price (4)
+  makePair("PAIR-23", "Missing address", "POSSIBLE_DUPLICATE", "MEDIUM", "District + area + price match, no street", { addressLine: null, title: "Nhà gần Lotte Q7" }, { addressLine: null, title: "Bán nhà khu Lotte Quận 7" }),
+  makePair("PAIR-24", "Missing address", "NOT_DUPLICATE", "LOW", "No street, different titles & prices", { addressLine: null, title: "Nhà hẻm Tân Quy", priceVnd: 5e9 }, { addressLine: null, title: "Biệt thự Phú Mỹ Hưng", priceVnd: 25e9 }),
+  makePair("PAIR-25", "Missing area and price", "POSSIBLE_DUPLICATE", "MEDIUM", "Exact street address, missing area/price", { areaSqm: null, priceVnd: null }, { areaSqm: null, priceVnd: null }),
+  makePair("PAIR-26", "Missing area and price", "POSSIBLE_DUPLICATE", "MEDIUM", "Exact street address, one missing area", { areaSqm: null, priceVnd: 12e9 }, { areaSqm: 100, priceVnd: null }),
 
-  // 26-27: Admin naming conventions (2)
-  makePair("PAIR-26", "Admin naming conventions", "DUPLICATE", "HIGH", "Q.7 vs Quận 7", { district: "Q.7" }, { district: "Quận 7" }),
-  makePair("PAIR-27", "Admin naming conventions", "DUPLICATE", "HIGH", "Q2 vs Quan 2", { district: "Q2" }, { district: "Quan 2" }),
+  // 27-28: Admin naming conventions (2)
+  makePair("PAIR-27", "Admin naming conventions", "DUPLICATE", "HIGH", "Q.7 vs Quận 7", { district: "Q.7" }, { district: "Quận 7" }),
+  makePair("PAIR-28", "Admin naming conventions", "DUPLICATE", "HIGH", "Q2 vs Quan 2", { district: "Q2" }, { district: "Quan 2" }),
 
-  // 28-30: Historical administrative boundaries (3)
-  makePair("PAIR-28", "Historical boundary change", "POSSIBLE_DUPLICATE", "MEDIUM", "Quận 2 vs TP. Thủ Đức (never HIGH)", { district: "Quận 2", addressLine: "12 Quốc Hương" }, { district: "TP. Thủ Đức", addressLine: "12 Quốc Hương" }),
-  makePair("PAIR-29", "Historical boundary change", "POSSIBLE_DUPLICATE", "MEDIUM", "Quận 9 vs TP. Thủ Đức (never HIGH)", { district: "Quận 9", addressLine: "88 Lê Văn Việt" }, { district: "TP. Thủ Đức", addressLine: "88 Lê Văn Việt" }),
-  makePair("PAIR-30", "Historical boundary distinct former districts", "NOT_DUPLICATE", "LOW", "Quận 2 vs Quận 9 are distinct", { district: "Quận 2", addressLine: "12 Quốc Hương" }, { district: "Quận 9", addressLine: "12 Quốc Hương" }),
+  // 29-31: Historical administrative boundaries (3)
+  makePair("PAIR-29", "Historical boundary change", "POSSIBLE_DUPLICATE", "MEDIUM", "Quận 2 vs TP. Thủ Đức (never HIGH)", { district: "Quận 2", addressLine: "12 Quốc Hương" }, { district: "TP. Thủ Đức", addressLine: "12 Quốc Hương" }),
+  makePair("PAIR-30", "Historical boundary change", "POSSIBLE_DUPLICATE", "MEDIUM", "Quận 9 vs TP. Thủ Đức (never HIGH)", { district: "Quận 9", addressLine: "88 Lê Văn Việt" }, { district: "TP. Thủ Đức", addressLine: "88 Lê Văn Việt" }),
+  makePair("PAIR-31", "Historical boundary distinct former districts", "NOT_DUPLICATE", "LOW", "Quận 2 vs Quận 9 are distinct", { district: "Quận 2", addressLine: "12 Quốc Hương" }, { district: "Quận 9", addressLine: "12 Quốc Hương" }),
 
-  // 31-32: Area inconsistencies (2)
-  makePair("PAIR-31", "Area inconsistency (minor 2%)", "DUPLICATE", "HIGH", "100 vs 102 m2", { areaSqm: 100 }, { areaSqm: 102 }),
-  makePair("PAIR-32", "Area inconsistency (large 25%)", "NOT_DUPLICATE", "LOW", "100 vs 125 m2 (>15% mismatch)", { areaSqm: 100 }, { areaSqm: 125 }),
+  // 32-34: Area policy (3)
+  makePair("PAIR-32", "Area inconsistency (minor 2%)", "DUPLICATE", "HIGH", "100 vs 102 m2", { areaSqm: 100 }, { areaSqm: 102 }),
+  makePair("PAIR-33", "Area inconsistency (moderate 10%)", "POSSIBLE_DUPLICATE", "MEDIUM", "100 vs 110 m2 (neutral, not HIGH)", { areaSqm: 100 }, { areaSqm: 110 }),
+  makePair("PAIR-34", "Area inconsistency (large 25%)", "POSSIBLE_DUPLICATE", "MEDIUM", "100 vs 125 m2 with exact address -> review", { areaSqm: 100 }, { areaSqm: 125 }),
 
-  // 33-39: URL identity vs Property identity (7)
-  makePair("PAIR-33", "Same URL, changed price", "DUPLICATE", "HIGH", "Query/slash normalized, same property", { externalUrl: "https://site.test/p/100/?utm=1", priceVnd: 12e9 }, { externalUrl: "https://site.test/p/100", priceVnd: 11.5e9 }),
-  makePair("PAIR-34", "Same URL, changed title", "DUPLICATE", "HIGH", "Same URL & property, updated title", { externalUrl: "https://site.test/p/200", title: "Tin cũ" }, { externalUrl: "https://site.test/p/200", title: "Tin mới cập nhật" }),
-  makePair("PAIR-35", "Same URL, changed address", "NOT_DUPLICATE", "LOW", "URL reused for different address", { externalUrl: "https://site.test/p/300", addressLine: "10 Đường A" }, { externalUrl: "https://site.test/p/300", addressLine: "99 Đường B" }),
-  makePair("PAIR-36", "Same URL, changed unit", "NOT_DUPLICATE", "LOW", "URL reused for different apartment unit", { externalUrl: "https://site.test/p/400", propertyTypeCode: "APARTMENT", title: "Căn hộ A12.05" }, { externalUrl: "https://site.test/p/400", propertyTypeCode: "APARTMENT", title: "Căn hộ B08.02" }),
-  makePair("PAIR-37", "Same URL, materially changed area", "NOT_DUPLICATE", "LOW", "URL reused, area 60 vs 150 m2", { externalUrl: "https://site.test/p/500", areaSqm: 60 }, { externalUrl: "https://site.test/p/500", areaSqm: 150 }),
-  makePair("PAIR-38", "Different domains, identical path", "NOT_DUPLICATE", "LOW", "Different domains must not match URL", { externalUrl: "https://a.test/p/1", addressLine: "10 Đường A", district: "Quận 1" }, { externalUrl: "https://b.test/p/1", addressLine: "20 Đường B", district: "Quận 3" }),
-  makePair("PAIR-39", "Invalid URLs", "DUPLICATE", "HIGH", "Invalid URLs ignored, address+area still match", { externalUrl: "not-a-url" }, { externalUrl: "also-invalid" }),
+  // 35-46: URL identity vs Property identity (12)
+  makePair("PAIR-35", "Same URL, all identity fields missing", "NOT_DUPLICATE", "LOW", "URL alone cannot authorize HIGH or MEDIUM without identity", { externalUrl: "https://site.test/p/1", district: null, addressLine: null, areaSqm: null, priceVnd: null, title: "A" }, { externalUrl: "https://site.test/p/1", district: null, addressLine: null, areaSqm: null, priceVnd: null, title: "B" }),
+  makePair("PAIR-36", "Same URL, same tx/type only", "POSSIBLE_DUPLICATE", "MEDIUM", "URL + tx/type only -> MEDIUM", { externalUrl: "https://site.test/p/2", district: null, addressLine: null, areaSqm: null, priceVnd: null, title: "Tin A" }, { externalUrl: "https://site.test/p/2", district: null, addressLine: null, areaSqm: null, priceVnd: null, title: "Tin B" }),
+  makePair("PAIR-37", "Same URL, same district only", "POSSIBLE_DUPLICATE", "MEDIUM", "URL + district only -> MEDIUM", { externalUrl: "https://site.test/p/3", addressLine: null, areaSqm: null, priceVnd: null, title: "Tin A" }, { externalUrl: "https://site.test/p/3", addressLine: null, areaSqm: null, priceVnd: null, title: "Tin B" }),
+  makePair("PAIR-38", "Same URL, exact address but no area", "POSSIBLE_DUPLICATE", "MEDIUM", "Missing area -> cannot HIGH", { externalUrl: "https://site.test/p/4", areaSqm: null }, { externalUrl: "https://site.test/p/4", areaSqm: null }),
+  makePair("PAIR-39", "Same URL, exact address and area <=3%", "DUPLICATE", "HIGH", "Independent identity confirmed", { externalUrl: "https://site.test/p/5/?utm=1", priceVnd: 12e9 }, { externalUrl: "https://site.test/p/5", priceVnd: 11.5e9 }),
+  makePair("PAIR-40", "Same URL, different house number", "NOT_DUPLICATE", "LOW", "Address contradiction overrides URL", { externalUrl: "https://site.test/p/6", addressLine: "10 Đường A" }, { externalUrl: "https://site.test/p/6", addressLine: "99 Đường A" }),
+  makePair("PAIR-41", "Same URL, different apartment unit", "NOT_DUPLICATE", "LOW", "Unit contradiction overrides URL", { externalUrl: "https://site.test/p/7", propertyTypeCode: "APARTMENT", title: "Căn hộ A12.05" }, { externalUrl: "https://site.test/p/7", propertyTypeCode: "APARTMENT", title: "Căn hộ B08.02" }),
+  makePair("PAIR-42", "Same URL, materially different area", "POSSIBLE_DUPLICATE", "MEDIUM", "Area >15% prevents HIGH even with same URL", { externalUrl: "https://site.test/p/8", areaSqm: 60 }, { externalUrl: "https://site.test/p/8", areaSqm: 150 }),
+  makePair("PAIR-43", "Same URL, contradictory district", "NOT_DUPLICATE", "LOW", "District contradiction overrides URL", { externalUrl: "https://site.test/p/9", district: "Quận 1" }, { externalUrl: "https://site.test/p/9", district: "Quận 3" }),
+  makePair("PAIR-44", "Same URL, changed price, confirmed identity", "DUPLICATE", "HIGH", "Changed price, exact address+area", { externalUrl: "https://site.test/p/10", priceVnd: 12e9 }, { externalUrl: "https://site.test/p/10", priceVnd: 11e9 }),
+  makePair("PAIR-45", "Different domains, identical path", "NOT_DUPLICATE", "LOW", "Different domains must not match URL", { externalUrl: "https://a.test/p/1", addressLine: "10 Đường A", district: "Quận 1" }, { externalUrl: "https://b.test/p/1", addressLine: "20 Đường B", district: "Quận 3" }),
+  makePair("PAIR-46", "Invalid URLs", "DUPLICATE", "HIGH", "Invalid URLs ignored, address+area match", { externalUrl: "not-a-url" }, { externalUrl: "also-invalid" }),
 
-  // 40-44: Address variations & probable matches (5)
-  makePair("PAIR-40", "Address prefix/abbreviation", "POSSIBLE_DUPLICATE", "MEDIUM", "Đ. vs Đường abbreviation", { addressLine: "123 Đ. Nguyễn Thị Thập" }, { addressLine: "123 Đường Nguyễn Thị Thập" }),
-  makePair("PAIR-41", "Ward/district appended to address", "POSSIBLE_DUPLICATE", "MEDIUM", "One has ward appended", { addressLine: "123 Nguyễn Thị Thập, Tân Phong" }, { addressLine: "123 Nguyễn Thị Thập" }),
-  makePair("PAIR-42", "Missing house number", "POSSIBLE_DUPLICATE", "MEDIUM", "Street only vs numbered", { addressLine: "Nguyễn Thị Thập" }, { addressLine: "123 Nguyễn Thị Thập" }),
-  makePair("PAIR-43", "Different verified street names", "NOT_DUPLICATE", "LOW", "Different street names", { addressLine: "10 Nguyễn Văn Linh" }, { addressLine: "10 Huỳnh Tấn Phát" }),
-  makePair("PAIR-44", "Similar titles, different districts", "NOT_DUPLICATE", "LOW", "Different districts", { title: "Nhà phố đẹp giá tốt", district: "Quận 7", addressLine: "10 Đường A" }, { title: "Nhà phố đẹp giá tốt", district: "Bình Thạnh", addressLine: "20 Đường B" }),
+  // 47-52: Address normalization & contradictions (6)
+  makePair("PAIR-47", "Address abbreviation Đ. vs Đường", "DUPLICATE", "HIGH", "Normalized Đ. === Đường", { addressLine: "123 Đ. Nguyễn Thị Thập" }, { addressLine: "123 Đường Nguyễn Thị Thập" }),
+  makePair("PAIR-48", "Ward/district appended to address", "POSSIBLE_DUPLICATE", "MEDIUM", "One has ward appended -> PROBABLE", { addressLine: "123 Nguyễn Thị Thập, Tân Phong" }, { addressLine: "123 Nguyễn Thị Thập" }),
+  makePair("PAIR-49", "Missing house number", "POSSIBLE_DUPLICATE", "MEDIUM", "Street only vs numbered -> INSUFFICIENT", { addressLine: "Nguyễn Thị Thập" }, { addressLine: "123 Nguyễn Thị Thập" }),
+  makePair("PAIR-50", "Different verified street names", "NOT_DUPLICATE", "LOW", "Different street names", { addressLine: "10 Nguyễn Văn Linh" }, { addressLine: "10 Huỳnh Tấn Phát" }),
+  makePair("PAIR-51", "Different house numbers 12 vs 123", "NOT_DUPLICATE", "LOW", "12 !== 123", { addressLine: "12 Nguyễn Thị Thập" }, { addressLine: "123 Nguyễn Thị Thập" }),
+  makePair("PAIR-52", "Similar titles, different districts", "NOT_DUPLICATE", "LOW", "Different districts", { title: "Nhà phố đẹp giá tốt", district: "Quận 7", addressLine: "10 Đường A" }, { title: "Nhà phố đẹp giá tốt", district: "Bình Thạnh", addressLine: "20 Đường B" }),
 
-  // 45-56: Noisy, conflicting, insufficient, and numeric edge cases (12)
-  makePair("PAIR-45", "Noisy source data", "POSSIBLE_DUPLICATE", "MEDIUM", "Missing district on one side", { district: null }, { district: "Quận 7" }),
-  makePair("PAIR-46", "Noisy source data", "POSSIBLE_DUPLICATE", "MEDIUM", "Negative area treated as missing", { areaSqm: -10 }, { areaSqm: 100 }),
-  makePair("PAIR-47", "Noisy source data", "POSSIBLE_DUPLICATE", "MEDIUM", "Zero area treated as missing", { areaSqm: 0 }, { areaSqm: 100 }),
-  makePair("PAIR-48", "Noisy source data", "POSSIBLE_DUPLICATE", "MEDIUM", "NaN/Infinity area treated as missing", { areaSqm: Number.NaN }, { areaSqm: Number.POSITIVE_INFINITY }),
-  makePair("PAIR-49", "Noisy source data", "POSSIBLE_DUPLICATE", "MEDIUM", "Invalid numeric string area", { areaSqm: "abc" }, { areaSqm: 100 }),
-  makePair("PAIR-50", "Conflicting fields", "NOT_DUPLICATE", "LOW", "Different districts", { district: "Quận 1" }, { district: "Quận 3" }),
-  makePair("PAIR-51", "Conflicting fields", "NOT_DUPLICATE", "LOW", "Different propertyTypeCode", { propertyTypeCode: "TOWNHOUSE" }, { propertyTypeCode: "VILLA" }),
-  makePair("PAIR-52", "Insufficient evidence", "NOT_DUPLICATE", "LOW", "Only district matches", { addressLine: null, areaSqm: null, priceVnd: null, title: "BĐS A" }, { addressLine: null, areaSqm: null, priceVnd: null, title: "BĐS B" }),
-  makePair("PAIR-53", "Insufficient evidence", "NOT_DUPLICATE", "LOW", "Empty titles and addresses", { addressLine: "", title: "" }, { addressLine: "", title: "" }),
-  {
-    id: "PAIR-54",
-    category: "Malformed records",
-    expected: "NOT_DUPLICATE",
-    expectedTier: "LOW",
-    rationale: "Null record A",
-    a: null,
-    b: {},
-  },
-  {
-    id: "PAIR-55",
-    category: "Malformed records",
-    expected: "NOT_DUPLICATE",
-    expectedTier: "LOW",
-    rationale: "Undefined record B",
-    a: {},
-    b: undefined,
-  },
-  {
-    id: "PAIR-56",
-    category: "Malformed records",
-    expected: "NOT_DUPLICATE",
-    expectedTier: "LOW",
-    rationale: "Empty objects",
-    a: {},
-    b: {},
-  },
+  // 53-60: Missing enum/data vs hard conflict (8)
+  makePair("PAIR-53", "Missing transactionType on one side", "POSSIBLE_DUPLICATE", "MEDIUM", "Missing tx is not hard conflict", { transactionType: null }, { transactionType: "SALE" }),
+  makePair("PAIR-54", "Missing propertyTypeCode on both sides", "POSSIBLE_DUPLICATE", "MEDIUM", "Missing type is not hard conflict", { propertyTypeCode: null }, { propertyTypeCode: null }),
+  makePair("PAIR-55", "Invalid transactionType enum", "POSSIBLE_DUPLICATE", "MEDIUM", "Invalid enum treated as unknown", { transactionType: "LEASE" }, { transactionType: "SALE" }),
+  makePair("PAIR-56", "Missing district on one side", "POSSIBLE_DUPLICATE", "MEDIUM", "Missing district -> MEDIUM", { district: null }, { district: "Quận 7" }),
+  makePair("PAIR-57", "Negative area treated as missing", "POSSIBLE_DUPLICATE", "MEDIUM", "Negative area -> MEDIUM", { areaSqm: -10 }, { areaSqm: 100 }),
+  makePair("PAIR-58", "Zero area treated as missing", "POSSIBLE_DUPLICATE", "MEDIUM", "Zero area -> MEDIUM", { areaSqm: 0 }, { areaSqm: 100 }),
+  makePair("PAIR-59", "NaN/Infinity area treated as missing", "POSSIBLE_DUPLICATE", "MEDIUM", "NaN/Infinity -> MEDIUM", { areaSqm: Number.NaN }, { areaSqm: Number.POSITIVE_INFINITY }),
+  makePair("PAIR-60", "Invalid numeric string area", "POSSIBLE_DUPLICATE", "MEDIUM", "String area -> MEDIUM", { areaSqm: "abc" }, { areaSqm: 100 }),
+
+  // 61-65: Different properties with similar prices/areas & insufficient evidence (5)
+  makePair("PAIR-61", "Different properties, similar price & area", "NOT_DUPLICATE", "LOW", "Different districts", { district: "Quận 7", addressLine: "15 Đường số 3" }, { district: "Gò Vấp", addressLine: "22 Đường số 8" }),
+  makePair("PAIR-62", "Different properties, similar price & area", "NOT_DUPLICATE", "LOW", "Same district, different streets", { addressLine: "10 Nguyễn Văn Linh" }, { addressLine: "99 Huỳnh Tấn Phát" }),
+  makePair("PAIR-63", "Insufficient evidence", "NOT_DUPLICATE", "LOW", "Only district matches", { addressLine: null, areaSqm: null, priceVnd: null, title: "BĐS A" }, { addressLine: null, areaSqm: null, priceVnd: null, title: "BĐS B" }),
+  makePair("PAIR-64", "Insufficient evidence (empty title & address)", "NOT_DUPLICATE", "LOW", "Empty title and address", { addressLine: "", title: "", areaSqm: null, priceVnd: null }, { addressLine: "", title: "", areaSqm: null, priceVnd: null }),
+  makePair("PAIR-65", "Conflicting propertyTypeCode", "NOT_DUPLICATE", "LOW", "TOWNHOUSE vs VILLA", { propertyTypeCode: "TOWNHOUSE" }, { propertyTypeCode: "VILLA" }),
+
+  // 66-76: Malformed inputs & robustness (11)
+  { id: "PAIR-66", category: "Malformed records", expected: "NOT_DUPLICATE", expectedTier: "LOW", rationale: "Null record A", a: null, b: {} },
+  { id: "PAIR-67", category: "Malformed records", expected: "NOT_DUPLICATE", expectedTier: "LOW", rationale: "Undefined record B", a: {}, b: undefined },
+  { id: "PAIR-68", category: "Malformed records", expected: "NOT_DUPLICATE", expectedTier: "LOW", rationale: "Empty objects", a: {}, b: {} },
+  { id: "PAIR-69", category: "Malformed records", expected: "NOT_DUPLICATE", expectedTier: "LOW", rationale: "Array instead of object", a: [], b: {} },
+  { id: "PAIR-70", category: "Malformed records", expected: "NOT_DUPLICATE", expectedTier: "LOW", rationale: "Primitive string", a: "bad", b: 123 },
+  { id: "PAIR-71", category: "Malformed records", expected: "NOT_DUPLICATE", expectedTier: "LOW", rationale: "Nested object in addressLine", a: { addressLine: { bad: true } }, b: { addressLine: "123 A" } },
+  makePair("PAIR-72", "Same property, different domains", "DUPLICATE", "HIGH", "Different domains, same property", { externalUrl: "https://site1.test/1" }, { externalUrl: "https://site2.test/99" }),
+  makePair("PAIR-73", "Same property, price increased 20%", "DUPLICATE", "HIGH", "Price changed >10% but exact address+area", { priceVnd: 10e9 }, { priceVnd: 12e9 }),
+  makePair("PAIR-74", "Same property, missing price on both", "DUPLICATE", "HIGH", "Exact address+area+district", { priceVnd: null }, { priceVnd: null }),
+  makePair("PAIR-75", "Same property, missing title on one", "DUPLICATE", "HIGH", "Exact address+area+district", { title: "" }, { title: "Nhà phố 123 Nguyễn Thị Thập" }),
+  makePair("PAIR-76", "Conflicting district", "NOT_DUPLICATE", "LOW", "Quận 1 vs Quận 3", { district: "Quận 1" }, { district: "Quận 3" }),
 ];
 
-const DISTRICT_ALIASES = {
-  "q.7": "quan 7",
-  q7: "quan 7",
-  "q.2": "quan 2",
-  q2: "quan 2",
-};
-
-const HISTORICAL_PARENT_MAP = {
-  "quan 2": "tp thu duc",
-  "quan 9": "tp thu duc",
-};
+const DISTRICT_ALIASES = { "q.7": "quan 7", q7: "quan 7", "q.2": "quan 2", q2: "quan 2" };
+const HISTORICAL_PARENT_MAP = { "quan 2": "tp thu duc", "quan 9": "tp thu duc" };
+const VALID_TX = new Set(["SALE", "RENT"]);
 
 function norm(s) {
   if (typeof s !== "string") return "";
@@ -173,45 +165,71 @@ function normUrl(u) {
 }
 
 function extractUnitToken(title) {
-  const m = norm(title).match(/\b([a-z]?\d{1,2}\.\d{2}|p\.\d{3,4}|lau\s*\d+)\b/);
+  const m = norm(title).match(/\b([a-z]\d{1,2}\.\d{2}|t\d+-\d{2}\.\d{2}|p\.\d{3,4})\b/);
   return m ? m[1] : null;
 }
 
-function classifyAddress(rawA, rawB) {
-  const a = norm(rawA);
-  const b = norm(rawB);
-  if (!a || !b) return "INSUFFICIENT";
-  if (a === b) return "EXACT";
-  const stripNoise = (x) =>
-    x
-      .replace(/,.*$/, "")
-      .replace(/\b(d\.|duong)\b/g, "")
-      .replace(/\s+/g, " ")
-      .trim();
-  const sa = stripNoise(a);
-  const sb = stripNoise(b);
-  if (sa === sb || sa.includes(sb) || sb.includes(sa)) {
-    return "PROBABLE";
+function extractFloorOnly(title) {
+  const m = norm(title).match(/\b(?:lau|tang)\s*(\d+)\b/);
+  return m ? m[1] : null;
+}
+
+function parseAddress(raw) {
+  const n = norm(raw);
+  if (!n) return null;
+  const parts = n.split(",").map((p) => p.trim()).filter(Boolean);
+  const main = parts[0] ?? "";
+  const hasSuffix = parts.length > 1;
+  const normalizedMain = main.replace(/(^|\s)(?:d\.|duong)(?=\s|$)/g, "$1duong").replace(/\s+/g, " ").trim();
+  const numMatch = normalizedMain.match(/^(\d+(?:\/\d+)*)\s+(.+)$/);
+  if (numMatch) {
+    const street = numMatch[2].replace(/^duong\s+/, "").trim();
+    return { houseNumber: numMatch[1], street, hasSuffix, normalizedMain };
   }
-  return "CONTRADICTION";
+  return { houseNumber: null, street: normalizedMain.replace(/^duong\s+/, "").trim(), hasSuffix, normalizedMain };
+}
+
+function classifyAddress(rawA, rawB) {
+  const pa = parseAddress(rawA);
+  const pb = parseAddress(rawB);
+  if (!pa || !pb) return "INSUFFICIENT";
+  if (pa.houseNumber && pb.houseNumber) {
+    if (pa.houseNumber !== pb.houseNumber || pa.street !== pb.street) return "CONTRADICTION";
+    if (pa.hasSuffix !== pb.hasSuffix) return "PROBABLE";
+    return "EXACT";
+  }
+  if (pa.street !== pb.street) return "CONTRADICTION";
+  return "INSUFFICIENT";
 }
 
 export function evaluatePair(a, b) {
-  if (!a || !b || typeof a !== "object" || typeof b !== "object") {
-    return { level: "LOW", decision: "NOT_DUPLICATE", score: 0, reason: "Malformed record" };
-  }
-  if (!a.transactionType || !b.transactionType || a.transactionType !== b.transactionType) {
-    return { level: "LOW", decision: "NOT_DUPLICATE", score: 0, reason: "TransactionType conflict" };
-  }
-  if (!a.propertyTypeCode || !b.propertyTypeCode || a.propertyTypeCode !== b.propertyTypeCode) {
-    return { level: "LOW", decision: "NOT_DUPLICATE", score: 0, reason: "PropertyTypeCode conflict" };
+  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) || Array.isArray(b)) {
+    return { level: "LOW", decision: "NOT_DUPLICATE", score: 0, signals: [], reason: "Malformed record" };
   }
 
-  if (a.propertyTypeCode === "APARTMENT") {
+  const txA = typeof a.transactionType === "string" && VALID_TX.has(a.transactionType) ? a.transactionType : null;
+  const txB = typeof b.transactionType === "string" && VALID_TX.has(b.transactionType) ? b.transactionType : null;
+  if (txA && txB && txA !== txB) {
+    return { level: "LOW", decision: "NOT_DUPLICATE", score: 0, signals: [], reason: "TransactionType conflict" };
+  }
+
+  const ptA = typeof a.propertyTypeCode === "string" && a.propertyTypeCode.trim() ? a.propertyTypeCode.trim() : null;
+  const ptB = typeof b.propertyTypeCode === "string" && b.propertyTypeCode.trim() ? b.propertyTypeCode.trim() : null;
+  if (ptA && ptB && ptA !== ptB) {
+    return { level: "LOW", decision: "NOT_DUPLICATE", score: 0, signals: [], reason: "PropertyTypeCode conflict" };
+  }
+
+  let ambiguousFloor = false;
+  if (ptA === "APARTMENT" && ptB === "APARTMENT") {
     const unitA = extractUnitToken(a.title);
     const unitB = extractUnitToken(b.title);
     if (unitA && unitB && unitA !== unitB) {
-      return { level: "LOW", decision: "NOT_DUPLICATE", score: 0, reason: "Apartment unit mismatch" };
+      return { level: "LOW", decision: "NOT_DUPLICATE", score: 0, signals: [], reason: "Apartment unit mismatch" };
+    }
+    if (!unitA && !unitB) {
+      const fA = extractFloorOnly(a.title);
+      const fB = extractFloorOnly(b.title);
+      if (fA && fB && fA !== fB) ambiguousFloor = true;
     }
   }
 
@@ -219,38 +237,35 @@ export function evaluatePair(a, b) {
   const distB = normDistrict(b.district);
   let historicalBoundaryMatch = false;
   if (distA && distB && distA !== distB) {
-    // Only parent<->child (e.g. Quan 2 <-> TP Thu Duc), NEVER Quan 2 <-> Quan 9
     if (HISTORICAL_PARENT_MAP[distA] === distB || HISTORICAL_PARENT_MAP[distB] === distA) {
       historicalBoundaryMatch = true;
     } else {
-      return { level: "LOW", decision: "NOT_DUPLICATE", score: 0, reason: "District conflict" };
+      return { level: "LOW", decision: "NOT_DUPLICATE", score: 0, signals: [], reason: "District conflict" };
     }
   }
 
   const addrStatus = classifyAddress(a.addressLine, b.addressLine);
   if (addrStatus === "CONTRADICTION") {
-    return { level: "LOW", decision: "NOT_DUPLICATE", score: 0, reason: "Address contradiction" };
+    return { level: "LOW", decision: "NOT_DUPLICATE", score: 0, signals: [], reason: "Address contradiction" };
   }
 
   const areaA = typeof a.areaSqm === "number" && Number.isFinite(a.areaSqm) && a.areaSqm > 0 ? a.areaSqm : null;
   const areaB = typeof b.areaSqm === "number" && Number.isFinite(b.areaSqm) && b.areaSqm > 0 ? b.areaSqm : null;
   let areaMatch = false;
+  let areaPenalty = 0;
   if (areaA && areaB) {
     const diff = Math.abs(areaA - areaB) / Math.max(areaA, areaB);
-    if (diff <= 0.03) {
-      areaMatch = true;
-    } else if (diff > 0.15) {
-      return { level: "LOW", decision: "NOT_DUPLICATE", score: 0, reason: "Area mismatch > 15%" };
-    }
+    if (diff <= 0.03) areaMatch = true;
+    else if (diff > 0.15) areaPenalty = -25;
   }
 
-  let score = 0;
+  let score = areaPenalty;
   const signals = [];
 
   const urlA = normUrl(a.externalUrl);
   const urlB = normUrl(b.externalUrl);
   if (urlA && urlB && urlA === urlB) {
-    score += 100;
+    score += 35;
     signals.push("exact_url");
   }
 
@@ -260,7 +275,8 @@ export function evaluatePair(a, b) {
   } else if (addrStatus === "PROBABLE") {
     score += 30;
     signals.push("probable_address");
-  } else if (distA && distB && distA === distB) {
+  }
+  if (distA && distB && distA === distB) {
     score += 15;
     signals.push("same_district");
   }
@@ -289,12 +305,13 @@ export function evaluatePair(a, b) {
     signals.push("title_overlap");
   }
 
-  if (
-    !historicalBoundaryMatch &&
-    score >= 80 &&
-    (signals.includes("exact_url") ||
-      (Boolean(distA && distB) && addrStatus === "EXACT" && areaMatch))
-  ) {
+  const hasIndependentIdentity =
+    Boolean(txA && txB && txA === txB) &&
+    Boolean(ptA && ptB && ptA === ptB) &&
+    Boolean(distA && distB && !historicalBoundaryMatch) &&
+    addrStatus === "EXACT" &&
+    areaMatch;
+  if (!ambiguousFloor && score >= 80 && hasIndependentIdentity) {
     return { level: "HIGH", decision: "DUPLICATE", score, signals };
   }
   if (score >= 45) {
@@ -303,48 +320,51 @@ export function evaluatePair(a, b) {
   return { level: "LOW", decision: "NOT_DUPLICATE", score, signals };
 }
 
-// Run evaluation
 const labels = ["DUPLICATE", "POSSIBLE_DUPLICATE", "NOT_DUPLICATE"];
-const matrix = Object.fromEntries(
-  labels.map((e) => [e, Object.fromEntries(labels.map((a) => [a, 0]))]),
-);
-
+const matrix = Object.fromEntries(labels.map((e) => [e, Object.fromEntries(labels.map((a) => [a, 0]))]));
+const failures = [];
 let matchedBoth = 0;
 let fpAutoMerge = 0;
 let fnAutoMerge = 0;
 let fnDupDetection = 0;
 let tpHigh = 0;
 let tpDupAny = 0;
+let fpDupAny = 0;
 
 for (const p of SYNTHETIC_PAIRS) {
   const res = evaluatePair(p.a, p.b);
   matrix[p.expected][res.decision]++;
   if (res.decision === p.expected && res.level === p.expectedTier) {
     matchedBoth++;
+  } else {
+    failures.push({ id: p.id, category: p.category, expected: `${p.expected}/${p.expectedTier}`, actual: `${res.decision}/${res.level}`, score: res.score, signals: res.signals });
   }
   if (res.decision === "DUPLICATE" && p.expected !== "DUPLICATE") fpAutoMerge++;
   if (p.expected === "DUPLICATE" && res.decision !== "DUPLICATE") fnAutoMerge++;
   if (p.expected !== "NOT_DUPLICATE" && res.decision === "NOT_DUPLICATE") fnDupDetection++;
   if (res.decision === "DUPLICATE" && p.expected === "DUPLICATE") tpHigh++;
   if (p.expected !== "NOT_DUPLICATE" && res.decision !== "NOT_DUPLICATE") tpDupAny++;
+  if (p.expected === "NOT_DUPLICATE" && res.decision !== "NOT_DUPLICATE") fpDupAny++;
 }
 
 const totalDupExpected = SYNTHETIC_PAIRS.filter((p) => p.expected === "DUPLICATE").length;
 const totalPositiveExpected = SYNTHETIC_PAIRS.filter((p) => p.expected !== "NOT_DUPLICATE").length;
 
 console.log(`Total pairs: ${SYNTHETIC_PAIRS.length}, Exact (decision+tier) matches: ${matchedBoth}/${SYNTHETIC_PAIRS.length}`);
-console.log("Confusion Matrix (rows=expected, cols=actual):");
 console.table(matrix);
 console.log({
   autoMergePrecision: Number((tpHigh / Math.max(1, tpHigh + fpAutoMerge)).toFixed(4)),
   autoMergeRecall: Number((tpHigh / Math.max(1, totalDupExpected)).toFixed(4)),
+  duplicateDetectionPrecision: Number((tpDupAny / Math.max(1, tpDupAny + fpDupAny)).toFixed(4)),
   duplicateDetectionRecall: Number((tpDupAny / Math.max(1, totalPositiveExpected)).toFixed(4)),
   falsePositiveAutoMerges: fpAutoMerge,
   falseNegativesAutoMerge: fnAutoMerge,
   falseNegativesDuplicateDetection: fnDupDetection,
 });
 
+if (failures.length > 0) {
+  console.table(failures);
+}
 if (fpAutoMerge > 0 || fnAutoMerge > 0) {
-  console.error("Evaluation assertions failed.");
   process.exitCode = 1;
 }
