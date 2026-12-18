@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { AlertTriangle, Check, Sparkles, X } from "lucide-react";
 import {
@@ -40,12 +40,7 @@ export function NaturalLanguageSearchBar({
       setParseResult(result);
       setDraftFilters({ ...result.filters });
       setDraftTerms([...result.recognizedTerms]);
-      const isFallback = result.status === "FALLBACK";
-      setUseFtsFallback(isFallback);
-      onConfirmSearch(
-        result.filters,
-        isFallback ? result.originalQuery : undefined,
-      );
+      setUseFtsFallback(result.status === "FALLBACK");
     },
     onError: (err) => {
       if (
@@ -62,21 +57,6 @@ export function NaturalLanguageSearchBar({
       );
     },
   });
-
-  useEffect(() => {
-    const trimmed = queryInput.trim();
-    if (!trimmed) {
-      setParseResult(null);
-      setDraftTerms([]);
-      setDraftFilters({});
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      requestSeqRef.current += 1;
-      parseMutation.mutate(trimmed);
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [queryInput]);
 
   const handleParseSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,10 +78,6 @@ export function NaturalLanguageSearchBar({
     setDraftFilters((prev) => {
       const next = { ...prev };
       delete next[filterKey];
-      onConfirmSearch(
-        next,
-        useFtsFallback ? parseResult?.originalQuery : undefined,
-      );
       return next;
     });
   };
