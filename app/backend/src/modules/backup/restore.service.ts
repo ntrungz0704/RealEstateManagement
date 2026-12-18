@@ -2,11 +2,13 @@ import type { Client } from "@libsql/client";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { z } from "zod";
 import { createSqliteConnection } from "../../core/db/sqlite.js";
 import { appMaintenanceLock } from "./backup.lock.js";
 import {
   BACKUP_FORMAT_VERSION,
   BackupManifestError,
+  GENERATION_ID_REGEX,
   isValidGenerationId,
   normalizeManifestRelativePath,
   parseBackupManifest,
@@ -130,6 +132,54 @@ export interface RecoveryResult {
 
 const JOURNAL_FILENAME = ".restore-journal.json";
 
+const restoreJournalSchema = z
+  .object({
+    restoreId: z.string().uuid(),
+    state: z.enum([
+      "RESTORE_INTENT",
+      "PRE_RESTORE_BACKUP_READY",
+      "STAGING_VALIDATED",
+      "DB_REPLACE_IN_PROGRESS",
+      "DB_REPLACED",
+      "MEDIA_REPLACE_IN_PROGRESS",
+      "MEDIA_REPLACED",
+      "POST_VALIDATE_OK",
+      "ROLLBACK_IN_PROGRESS",
+      "ROLLBACK_COMPLETED",
+      "COMPLETED",
+      "RECOVERY_REQUIRED",
+    ]),
+    startedAt: z.string().datetime(),
+    updatedAt: z.string().datetime(),
+    databasePath: z.string().refine((p) => path.isAbsolute(p)),
+    mediaStorageDir: z.string().refine((p) => path.isAbsolute(p)),
+    trustedDataDir: z.string().refine((p) => path.isAbsolute(p)),
+    safetyBackupPath: z
+      .string()
+      .refine((p) => path.isAbsolute(p))
+      .nullable(),
+    dbStagingDir: z
+      .string()
+      .refine((p) => path.isAbsolute(p))
+      .nullable(),
+    mediaStagingDir: z
+      .string()
+      .refine((p) => path.isAbsolute(p))
+      .nullable(),
+    dbPrevPath: z
+      .string()
+      .refine((p) => path.isAbsolute(p))
+      .nullable(),
+    mediaPrevDir: z
+      .string()
+      .refine((p) => path.isAbsolute(p))
+      .nullable(),
+    originalGenerationId: z.string().regex(GENERATION_ID_REGEX).nullable(),
+    restoredGenerationId: z.string().regex(GENERATION_ID_REGEX).nullable(),
+    errorSummary: z.string().optional(),
+  })
+  .strict();
+
 async function sha256File(
   filePath: string,
 ): Promise<{ sha256: string; sizeBytes: number }> {
@@ -236,7 +286,13 @@ async function writeJournalDurable(
 ): Promise<void> {
   const tmpPath = `${journalPath}.tmp-${crypto.randomBytes(6).toString("hex")}`;
   await fs.mkdir(path.dirname(journalPath), { recursive: true });
-  await fs.writeFile(tmpPath, JSON.stringify(journal, null, 2), "utf8");
+  const fh = await fs.open(tmpPath, "w");
+  try {
+    await fh.writeFile(JSON.stringify(journal, null, 2), "utf8");
+    await fh.sync();
+  } finally {
+    await fh.close();
+  }
   await fs.rename(tmpPath, journalPath);
 }
 
@@ -600,8 +656,6 @@ export class RestoreService {
       );
       let safetyResult;
       try {
-        appMaintenanceLock.release(lockHandle.token);
-        lockHandle = null;
         safetyResult = await this.backupService.createBackup({
           destinationDir: safetyBackupPath,
           client: options.client,
@@ -609,16 +663,9 @@ export class RestoreService {
           mediaStorageDir: mediaDir,
           trustedDataDir: trustedDir,
           schemaVersion: manifest.schemaVersion,
+          internalLockAlreadyHeld: true,
         });
-        lockHandle = appMaintenanceLock.acquire("RESTORE");
       } catch (err) {
-        if (!lockHandle) {
-          try {
-            lockHandle = appMaintenanceLock.acquire("RESTORE");
-          } catch {
-            // ignore
-          }
-        }
         const cleanupError = await cleanupPaths([
           safetyBackupPath,
           journalPath,
@@ -810,10 +857,13 @@ export class RestoreService {
     let journal: RestoreJournal;
     try {
       const raw = await fs.readFile(journalPath, "utf8");
-      journal = JSON.parse(raw) as RestoreJournal;
-      if (!journal || typeof journal.state !== "string") {
-        throw new Error("Invalid journal structure");
+      const parsed = restoreJournalSchema.safeParse(JSON.parse(raw));
+      if (!parsed.success) {
+        throw new Error(
+          parsed.error.issues[0]?.message ?? "Invalid journal schema",
+        );
       }
+      journal = parsed.data;
     } catch (err) {
       throw new RestoreServiceError(
         "RECOVERY_REQUIRED",

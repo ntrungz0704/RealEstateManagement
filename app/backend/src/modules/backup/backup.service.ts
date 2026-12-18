@@ -51,6 +51,8 @@ export interface CreateBackupOptions {
   trustedDataDir: string;
   schemaVersion: string;
   appVersion?: string;
+  /** Internal: true when RestoreService already holds appMaintenanceLock("RESTORE"). */
+  internalLockAlreadyHeld?: boolean;
 }
 
 export interface CreateBackupResult {
@@ -80,14 +82,20 @@ export class BackupService {
   async createBackup(
     options: CreateBackupOptions,
   ): Promise<CreateBackupResult> {
-    let lockHandle;
-    try {
-      lockHandle = appMaintenanceLock.acquire("BACKUP");
-    } catch (err) {
-      if (err instanceof MaintenanceLockError) {
-        throw new BackupServiceError("OPERATION_IN_PROGRESS", err.message, 409);
+    let lockHandle: ReturnType<typeof appMaintenanceLock.acquire> | null = null;
+    if (!options.internalLockAlreadyHeld) {
+      try {
+        lockHandle = appMaintenanceLock.acquire("BACKUP");
+      } catch (err) {
+        if (err instanceof MaintenanceLockError) {
+          throw new BackupServiceError(
+            "OPERATION_IN_PROGRESS",
+            err.message,
+            409,
+          );
+        }
+        throw err;
       }
-      throw err;
     }
 
     let stagingDir: string | null = null;
@@ -394,7 +402,9 @@ export class BackupService {
         { cause: err, cleanupError },
       );
     } finally {
-      appMaintenanceLock.release(lockHandle.token);
+      if (lockHandle !== null) {
+        appMaintenanceLock.release(lockHandle.token);
+      }
     }
   }
 }

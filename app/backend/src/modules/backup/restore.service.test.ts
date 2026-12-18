@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -22,6 +23,40 @@ describe("WP-03 RestoreService Integration, Security & Crash Recovery", () => {
   const backupService = new BackupService();
   const restoreService = new RestoreService();
 
+  function createProcessIsolatedClient(targetDbPath: string) {
+    return {
+      execute: async (stmt: string | { sql: string; args?: unknown[] }) => {
+        const sql = typeof stmt === "string" ? stmt : stmt.sql;
+        const args = typeof stmt === "string" ? [] : (stmt.args ?? []);
+        const script = `
+          const { createClient } = require("@libsql/client");
+          (async () => {
+            const c = createClient({ url: process.env.DB_URL });
+            await c.execute("PRAGMA journal_mode = WAL");
+            await c.execute("PRAGMA foreign_keys = ON");
+            const res = await c.execute({ sql: process.env.SQL, args: JSON.parse(process.env.ARGS) });
+            console.log(JSON.stringify({ rows: res.rows }));
+            c.close();
+          })().catch((e) => { console.error(e); process.exit(1); });
+        `;
+        const out = execFileSync(process.execPath, ["-e", script], {
+          env: {
+            ...process.env,
+            DB_URL: "file:" + path.resolve(targetDbPath).replace(/\\/g, "/"),
+            SQL: sql,
+            ARGS: JSON.stringify(args),
+          },
+          encoding: "utf8",
+        });
+        const parsed = JSON.parse(out.trim().split("\n").pop() ?? "{}") as {
+          rows: unknown[][];
+        };
+        return { rows: parsed.rows } as never;
+      },
+      close: () => {},
+    } as never;
+  }
+
   beforeEach(async () => {
     tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), "rem-wp03-"));
     trustedDataDir = path.join(tmpRoot, "data");
@@ -35,7 +70,7 @@ describe("WP-03 RestoreService Integration, Security & Crash Recovery", () => {
       "original-media-content",
     );
 
-    dbConn = await createSqliteConnection(dbPath);
+    dbConn = { client: createProcessIsolatedClient(dbPath) } as never;
     await applyAuthMigrations(dbConn.client);
     await applySourceMigrations(dbConn.client);
     await applyPropertyMigrations(dbConn.client);
@@ -96,8 +131,7 @@ describe("WP-03 RestoreService Integration, Security & Crash Recovery", () => {
         activeClient.close();
       },
       reopenClient: async () => {
-        const reopened = await createSqliteConnection(dbPath);
-        activeClient = reopened.client;
+        activeClient = createProcessIsolatedClient(dbPath);
         return activeClient;
       },
     });
@@ -287,7 +321,7 @@ describe("WP-03 RestoreService Integration, Security & Crash Recovery", () => {
       action: "NONE",
     });
 
-    const verifyConn = await createSqliteConnection(dbPath);
+    const verifyConn = { client: createProcessIsolatedClient(dbPath) };
     const users = await verifyConn.client.execute("SELECT id FROM test_items");
     expect(users.rows.map((r) => r[0])).toEqual(["u-orig"]);
     verifyConn.client.close();
@@ -324,7 +358,7 @@ describe("WP-03 RestoreService Integration, Security & Crash Recovery", () => {
       action: "ROLLED_BACK",
     });
 
-    const verifyConn = await createSqliteConnection(dbPath);
+    const verifyConn = { client: createProcessIsolatedClient(dbPath) };
     const users = await verifyConn.client.execute("SELECT id FROM test_items");
     expect(users.rows.map((r) => r[0])).toEqual(["u-orig"]);
     verifyConn.client.close();
@@ -360,7 +394,7 @@ describe("WP-03 RestoreService Integration, Security & Crash Recovery", () => {
       action: "FINALIZED_CLEANUP",
     });
 
-    const verifyConn = await createSqliteConnection(dbPath);
+    const verifyConn = { client: createProcessIsolatedClient(dbPath) };
     const users = await verifyConn.client.execute(
       "SELECT id FROM test_items ORDER BY id",
     );
@@ -384,7 +418,7 @@ describe("WP-03 RestoreService Integration, Security & Crash Recovery", () => {
     await fs.writeFile(
       journalPath,
       JSON.stringify({
-        restoreId: "r-missing-safety",
+        restoreId: "00000000-0000-4000-8000-000000000001",
         state: "DB_REPLACED",
         startedAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
