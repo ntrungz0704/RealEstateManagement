@@ -33,12 +33,10 @@ export function registerDuplicateRoutes(
     async (request, reply) => {
       const parsed = statusQuerySchema.safeParse(request.query);
       if (!parsed.success) {
-        return reply
-          .status(400)
-          .send({
-            error: "VALIDATION_ERROR",
-            message: "Trạng thái lọc không hợp lệ.",
-          });
+        return reply.status(400).send({
+          error: "VALIDATION_ERROR",
+          message: "Trạng thái lọc không hợp lệ.",
+        });
       }
       const items = await service.listCandidates(parsed.data.status);
       return reply.send({ items });
@@ -70,12 +68,10 @@ export function registerDuplicateRoutes(
     async (request, reply) => {
       const parsed = mergeBodySchema.safeParse(request.body);
       if (!parsed.success) {
-        return reply
-          .status(400)
-          .send({
-            error: "VALIDATION_ERROR",
-            message: "Dữ liệu gộp trùng lặp không hợp lệ.",
-          });
+        return reply.status(400).send({
+          error: "VALIDATION_ERROR",
+          message: "Dữ liệu gộp trùng lặp không hợp lệ.",
+        });
       }
       try {
         const merged = await service.mergeDuplicate(parsed.data);
@@ -107,12 +103,10 @@ export function registerDuplicateRoutes(
       const { id } = request.params as { id: string };
       const parsed = undoBodySchema.safeParse(request.body ?? {});
       if (!parsed.success) {
-        return reply
-          .status(400)
-          .send({
-            error: "VALIDATION_ERROR",
-            message: "Lý do hoàn tác không hợp lệ.",
-          });
+        return reply.status(400).send({
+          error: "VALIDATION_ERROR",
+          message: "Lý do hoàn tác không hợp lệ.",
+        });
       }
       try {
         const undone = await service.undoMerge(id, parsed.data.reason);
