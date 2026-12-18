@@ -34,15 +34,22 @@ export function NaturalLanguageSearchBar({
   const requestSeqRef = useRef(0);
 
   const parseMutation = useMutation({
-    mutationFn: async (q: string) => parseNaturalLanguageSearch(q),
-    onSuccess: (result) => {
+    mutationFn: async (vars: { query: string; seq: number }) =>
+      parseNaturalLanguageSearch(vars.query),
+    onSuccess: (result, vars) => {
+      if (vars.seq !== requestSeqRef.current) {
+        return;
+      }
       setValidationError(null);
       setParseResult(result);
       setDraftFilters({ ...result.filters });
       setDraftTerms([...result.recognizedTerms]);
       setUseFtsFallback(result.status === "FALLBACK");
     },
-    onError: (err) => {
+    onError: (err, vars) => {
+      if (vars.seq !== requestSeqRef.current) {
+        return;
+      }
       if (
         (err instanceof PropertyApiError && err.status === 401) ||
         (err instanceof Error &&
@@ -69,8 +76,9 @@ export function NaturalLanguageSearchBar({
       return;
     }
     setValidationError(null);
-    requestSeqRef.current += 1;
-    parseMutation.mutate(trimmed);
+    const nextSeq = requestSeqRef.current + 1;
+    requestSeqRef.current = nextSeq;
+    parseMutation.mutate({ query: trimmed, seq: nextSeq });
   };
 
   const handleRemoveDraftTerm = (filterKey: keyof PropertySearchFilters) => {
@@ -83,6 +91,7 @@ export function NaturalLanguageSearchBar({
   };
 
   const handleClearParse = () => {
+    requestSeqRef.current += 1;
     setQueryInput("");
     setValidationError(null);
     setParseResult(null);
@@ -114,8 +123,15 @@ export function NaturalLanguageSearchBar({
           aria-label="Tìm kiếm ngôn ngữ tự nhiên"
           value={queryInput}
           onChange={(e) => {
+            requestSeqRef.current += 1;
             setQueryInput(e.target.value);
             if (validationError) setValidationError(null);
+            if (parseResult) {
+              setParseResult(null);
+              setDraftFilters({});
+              setDraftTerms([]);
+              setUseFtsFallback(false);
+            }
           }}
           placeholder="Ví dụ: nhà phố quận 7 dưới 8 tỷ đã xác minh"
           className="flex-1 min-w-[240px] rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"

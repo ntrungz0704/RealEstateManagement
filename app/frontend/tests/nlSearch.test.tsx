@@ -169,4 +169,111 @@ describe("PBI-008 Frontend 4-step Natural Language Search", () => {
       );
     });
   });
+
+  it("editing the query invalidates the previous preview so stale criteria cannot be confirmed", async () => {
+    vi.mocked(propertyApi.parseNaturalLanguageSearch).mockResolvedValueOnce({
+      originalQuery: "nhà phố quận 7",
+      normalizedQuery: "nhà phố quận 7",
+      status: "STRUCTURED",
+      filters: { propertyTypeCode: "TOWNHOUSE" },
+      recognizedTerms: [
+        {
+          sourceText: "nhà phố",
+          filterKey: "propertyTypeCode",
+          parsedValue: "TOWNHOUSE",
+          displayLabel: "Loại: Nhà phố",
+        },
+      ],
+      unrecognizedTerms: [],
+      warnings: [],
+      ftsQuery: undefined,
+    });
+
+    renderListPage();
+    const nlInput = await screen.findByLabelText("Tìm kiếm ngôn ngữ tự nhiên");
+    fireEvent.change(nlInput, { target: { value: "nhà phố quận 7" } });
+    fireEvent.click(screen.getByRole("button", { name: "Phân tích" }));
+
+    expect(await screen.findByText("Loại: Nhà phố")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Xác nhận & Tìm kiếm" }),
+    ).toBeTruthy();
+
+    // Edit query -> preview and confirm button must disappear
+    fireEvent.change(nlInput, { target: { value: "biệt thự quận 2" } });
+    expect(screen.queryByText("Loại: Nhà phố")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Xác nhận & Tìm kiếm" }),
+    ).toBeNull();
+  });
+
+  it("canceling a preview while a parse request is pending prevents the late response from restoring the preview", async () => {
+    let resolvePending!: (
+      value: propertyApi.NaturalLanguageParseResult,
+    ) => void;
+    const pendingPromise = new Promise<propertyApi.NaturalLanguageParseResult>(
+      (resolve) => {
+        resolvePending = resolve;
+      },
+    );
+
+    vi.mocked(propertyApi.parseNaturalLanguageSearch)
+      .mockResolvedValueOnce({
+        originalQuery: "nhà phố",
+        normalizedQuery: "nhà phố",
+        status: "STRUCTURED",
+        filters: { propertyTypeCode: "TOWNHOUSE" },
+        recognizedTerms: [
+          {
+            sourceText: "nhà phố",
+            filterKey: "propertyTypeCode",
+            parsedValue: "TOWNHOUSE",
+            displayLabel: "Loại: Nhà phố",
+          },
+        ],
+        unrecognizedTerms: [],
+        warnings: [],
+        ftsQuery: undefined,
+      })
+      .mockReturnValueOnce(pendingPromise);
+
+    renderListPage();
+    const nlInput = await screen.findByLabelText("Tìm kiếm ngôn ngữ tự nhiên");
+
+    // 1. First parse succeeds and shows preview
+    fireEvent.change(nlInput, { target: { value: "nhà phố" } });
+    fireEvent.click(screen.getByRole("button", { name: "Phân tích" }));
+    expect(await screen.findByText("Loại: Nhà phố")).toBeTruthy();
+
+    // 2. Start a second parse (pending), then cancel
+    fireEvent.click(screen.getByRole("button", { name: "Phân tích" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hủy phân tích" }));
+    expect(screen.queryByText("Loại: Nhà phố")).toBeNull();
+
+    // 3. Resolve the pending request -> preview must stay cleared
+    resolvePending({
+      originalQuery: "biệt thự",
+      normalizedQuery: "biệt thự",
+      status: "STRUCTURED",
+      filters: { propertyTypeCode: "VILLA" },
+      recognizedTerms: [
+        {
+          sourceText: "biệt thự",
+          filterKey: "propertyTypeCode",
+          parsedValue: "VILLA",
+          displayLabel: "Loại: Biệt thự",
+        },
+      ],
+      unrecognizedTerms: [],
+      warnings: [],
+      ftsQuery: undefined,
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText("Loại: Biệt thự")).toBeNull();
+    });
+    expect(
+      screen.queryByRole("button", { name: "Xác nhận & Tìm kiếm" }),
+    ).toBeNull();
+  });
 });
