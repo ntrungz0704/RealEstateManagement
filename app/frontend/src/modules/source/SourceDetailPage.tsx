@@ -116,54 +116,60 @@ export function SourceDetailPage({ onSessionExpired }: SourceDetailPageProps) {
 
   if (loading) {
     return (
-      <div className="rounded-lg border border-border-subtle bg-surface p-8 text-center text-sm text-text-muted">
-        Đang tải chi tiết nguồn hàng...
-      </div>
+      <PageContainer>
+        <div className="rounded-lg border border-border-subtle bg-surface p-8 text-center text-sm text-text-muted">
+          Đang tải chi tiết nguồn hàng...
+        </div>
+      </PageContainer>
     );
   }
 
   if (notFound) {
     return (
-      <div className="mx-auto max-w-lg rounded-lg border border-border-subtle bg-surface p-8 text-center">
-        <h1 className="text-lg font-semibold text-text-primary">
-          Không tìm thấy Source Profile
-        </h1>
-        <p className="mt-2 text-sm text-text-secondary">
-          Nguồn hàng này không tồn tại hoặc đã bị lưu trữ (xóa mềm).
-        </p>
-        <Link
-          to="/sources"
-          className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>Quay lại danh sách nguồn hàng</span>
-        </Link>
-      </div>
+      <PageContainer>
+        <div className="rounded-lg border border-border-subtle bg-surface p-8 text-center">
+          <h1 className="text-lg font-semibold text-text-primary">
+            Không tìm thấy Source Profile
+          </h1>
+          <p className="mt-2 text-sm text-text-secondary">
+            Nguồn hàng này không tồn tại hoặc đã bị lưu trữ (xóa mềm).
+          </p>
+          <Link
+            to="/sources"
+            className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Quay lại danh sách nguồn hàng</span>
+          </Link>
+        </div>
+      </PageContainer>
     );
   }
 
   if (error || !source) {
     return (
-      <div className="rounded-lg border border-red-200 bg-red-50 p-6 text-sm text-red-700">
-        <p role="alert">
-          {error ?? "Đã xảy ra lỗi khi tải chi tiết nguồn hàng."}
-        </p>
-        <div className="mt-4 flex gap-2">
-          <button
-            type="button"
-            onClick={() => void fetchDetail()}
-            className="rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100"
-          >
-            Thử lại
-          </button>
-          <Link
-            to="/sources"
-            className="rounded-md border border-border-strong bg-white px-3 py-1.5 text-xs font-medium text-text-primary hover:bg-subtle"
-          >
-            Quay lại danh sách
-          </Link>
+      <PageContainer>
+        <div className="rounded-lg border border-red-200 bg-red-50 p-6 text-sm text-red-700">
+          <p role="alert">
+            {error ?? "Đã xảy ra lỗi khi tải chi tiết nguồn hàng."}
+          </p>
+          <div className="mt-4 flex gap-2">
+            <button
+              type="button"
+              onClick={() => void fetchDetail()}
+              className="rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100"
+            >
+              Thử lại
+            </button>
+            <Link
+              to="/sources"
+              className="rounded-md border border-border-strong bg-white px-3 py-1.5 text-xs font-medium text-text-primary hover:bg-subtle"
+            >
+              Quay lại danh sách
+            </Link>
+          </div>
         </div>
-      </div>
+      </PageContainer>
     );
   }
 

@@ -229,9 +229,11 @@ export function PropertyDetailPage({
 
   if (propertyQuery.isLoading) {
     return (
-      <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-        Đang tải chi tiết bất động sản...
-      </div>
+      <PageContainer>
+        <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+          Đang tải chi tiết bất động sản...
+        </div>
+      </PageContainer>
     );
   }
 
@@ -241,19 +243,21 @@ export function PropertyDetailPage({
         ? propertyQuery.error.message
         : "Không tìm thấy bất động sản.";
     return (
-      <div className="space-y-4">
-        <button
-          type="button"
-          onClick={() => navigate(returnTo)}
-          className="inline-flex items-center gap-2 text-sm text-slate-600 hover:text-slate-900"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Quay lại danh sách
-        </button>
-        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-          {errorMsg}
+      <PageContainer>
+        <div className="space-y-4">
+          <button
+            type="button"
+            onClick={() => navigate(returnTo)}
+            className="inline-flex items-center gap-2 text-sm text-slate-600 hover:text-slate-900"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Quay lại danh sách
+          </button>
+          <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+            {errorMsg}
+          </div>
         </div>
-      </div>
+      </PageContainer>
     );
   }
 
