@@ -4,10 +4,11 @@
 **PASS WITH LIMITATIONS — READY FOR PROJECT OWNER POLICY APPROVAL** (`TQ-01 POLICY STATUS: NOT APPROVED — AWAITING PROJECT OWNER SIGN-OFF.`)
 
 ## 2. Git Evidence
-- **Base branch:** `research/tq-01-final-documentation-test-closure` (`5538171c7c5020e7495a33682662273c139c256a`)
-- **Target branch:** `research/tq-01-final-policy-gate-closure`
-- **Key changes:** Added `VALID_PROVINCES` check in `hasIndependentIdentity` so unsupported structured provinces never satisfy HIGH, added 5 R4 regression tests in `research/tq01/parser.test.mjs`, and fixed stale confusion matrix counts in `TQ01_DUPLICATE_MATCHING_RESEARCH.md`.
-- **CI:** `CI NOT RUN` (local Windows Node.js `v26.14.0` execution only; independent review not yet performed).
+- **Base branch:** `research/tq-01-final-policy-gate-closure` (`25c55e9129c2b0ab6a65eb3b0889a4c485fda3ac`)
+- **Target branch:** `research/tq-01-final-documentation-consistency`
+- **Key changes (R4):** Enforced `VALID_PROVINCES` (`tp hcm`, `ha noi`) in `hasIndependentIdentity` so unsupported structured provinces never satisfy HIGH, added 5 R4 regression tests in `research/tq01/parser.test.mjs`, and synchronized `TQ01_DECISION_RECORD.md`, `TQ01_DUPLICATE_MATCHING_RESEARCH.md`, and `TQ01_FINAL_VALIDATION_REPORT.md` with the HIGH gate and province coverage limitation.
+- **Province Coverage Limitation:** Only `tp hcm` and `ha noi` are currently recognized in `VALID_PROVINCES`; other legitimate Vietnamese provinces/cities remain `MEDIUM` (`POSSIBLE_DUPLICATE`) rather than `HIGH`.
+- **CI:** `CI NOT RUN` (local Windows Node.js `v26.14.0` execution only; independent test execution not yet performed).
 - **Scope Confirmation:** No production source code, database schema, migration, PBI-010 implementation, `main` branch, merge, or deployment was modified.
 
 ## 3. Remediation Summary
