@@ -97,6 +97,9 @@ export type DuplicateDecision =
   | {
       decision: "PENDING_REVIEW";
       candidatePropertyId?: string;
+      score?: number;
+      tier?: "MEDIUM";
+      signals?: string[];
       reason?: string;
     };
 

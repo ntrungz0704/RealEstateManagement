@@ -41,8 +41,11 @@ export async function applyDuplicateMigrations(client: Client): Promise<void> {
   for (const col of ["reassigned_source_record_ids_json TEXT", "merge_owned_mutations_json TEXT"]) {
     try {
       await client.execute(`ALTER TABLE duplicate_merge_history ADD COLUMN ${col}`);
-    } catch {
-      // Column already exists
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!msg.toLowerCase().includes("duplicate column name")) {
+        throw err;
+      }
     }
   }
 }

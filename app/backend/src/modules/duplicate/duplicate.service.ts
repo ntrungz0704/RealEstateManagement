@@ -30,11 +30,32 @@ export class DuplicateService implements DuplicateDecisionProvider {
       .where(isNull(properties.deletedAt));
 
     let bestHigh: { propertyId: string; score: number } | null = null;
-    let bestMedium: { propertyId: string; score: number; reason: string } | null = null;
+    let bestMedium: { propertyId: string; score: number; signals: string[]; reason: string } | null = null;
 
     for (const row of activeProps) {
       const prop = row.properties;
       const loc = row.property_locations;
+
+      const [existingSr] = await this.db
+        .select({ externalUrl: sourceRecords.externalUrl, normalizedPayload: sourceRecords.normalizedPayload })
+        .from(sourceRecords)
+        .where(eq(sourceRecords.propertyId, prop.id))
+        .orderBy(desc(sourceRecords.createdAt))
+        .limit(1);
+
+      let existingAreaType: string | null = null;
+      if (existingSr?.normalizedPayload) {
+        try {
+          const parsedSr = JSON.parse(existingSr.normalizedPayload) as NormalizedPropertyPayload;
+          const f = parsedSr.customFields?.find(
+            (cf) => cf.fieldKey === "area_measurement_type" || cf.fieldKey === "areaMeasurementType",
+          );
+          if (typeof f?.fieldValue === "string") existingAreaType = f.fieldValue;
+        } catch {
+          // ignore malformed JSON
+        }
+      }
+
       const areaMeasurementField = normalized.customFields?.find(
         (f) => f.fieldKey === "area_measurement_type" || f.fieldKey === "areaMeasurementType",
       );
@@ -53,7 +74,7 @@ export class DuplicateService implements DuplicateDecisionProvider {
           areaMeasurementType: importedAreaType,
           priceVnd: normalized.priceVnd ?? null,
           title: normalized.title,
-          externalUrl: null,
+          externalUrl: normalized.externalUrl ?? null,
         },
         {
           id: prop.id,
@@ -64,10 +85,10 @@ export class DuplicateService implements DuplicateDecisionProvider {
           ward: loc?.ward ?? null,
           addressLine: loc?.fullAddress ?? loc?.street ?? null,
           areaSqm: prop.areaSqm,
-          areaMeasurementType: null,
+          areaMeasurementType: existingAreaType,
           priceVnd: prop.priceVnd,
           title: prop.title,
-          externalUrl: null,
+          externalUrl: existingSr?.externalUrl ?? null,
         },
       );
 
@@ -80,6 +101,7 @@ export class DuplicateService implements DuplicateDecisionProvider {
           bestMedium = {
             propertyId: prop.id,
             score: res.score,
+            signals: res.signals,
             reason: `Nghi vấn trùng lặp (điểm ${res.score}, tín hiệu: ${res.signals.join(", ")})`,
           };
         }
@@ -93,6 +115,9 @@ export class DuplicateService implements DuplicateDecisionProvider {
       return {
         decision: "PENDING_REVIEW",
         candidatePropertyId: bestMedium.propertyId,
+        score: bestMedium.score,
+        tier: "MEDIUM",
+        signals: bestMedium.signals,
         reason: bestMedium.reason,
       };
     }
@@ -177,6 +202,7 @@ export class DuplicateService implements DuplicateDecisionProvider {
     return withDbTransaction(this.db, async () => {
       const now = new Date().toISOString();
 
+      let candSourceRecordId: string | null = null;
       if (input.candidateId) {
         const [cand] = await this.db
           .select()
@@ -194,6 +220,7 @@ export class DuplicateService implements DuplicateDecisionProvider {
         if ((cand.sourcePropertyId ?? null) !== (input.sourcePropertyId ?? null)) {
           throw new DuplicateError("CANDIDATE_SOURCE_MISMATCH", "Bất động sản nguồn không khớp với bản ghi nghi vấn.", 409);
         }
+        candSourceRecordId = cand.sourceRecordId ?? null;
       }
 
       const [targetProp] = await this.db
@@ -312,6 +339,83 @@ export class DuplicateService implements DuplicateDecisionProvider {
           .where(eq(properties.id, sourceProp.id));
       }
 
+      if (!sourceProp && candSourceRecordId) {
+        const [sr] = await this.db
+          .select()
+          .from(sourceRecords)
+          .where(eq(sourceRecords.id, candSourceRecordId));
+        if (!sr) {
+          throw new DuplicateError("SOURCE_RECORD_NOT_FOUND", "Không tìm thấy bản ghi nguồn.", 404);
+        }
+        if (sr.propertyId && sr.propertyId !== targetProp.id) {
+          throw new DuplicateError("SOURCE_RECORD_ALREADY_LINKED", "Bản ghi nguồn đã được gắn với bất động sản khác.", 409);
+        }
+        const importedPayload = JSON.parse(sr.normalizedPayload) as NormalizedPropertyPayload;
+        const [targetLoc] = await this.db
+          .select()
+          .from(propertyLocations)
+          .where(eq(propertyLocations.propertyId, targetProp.id));
+        const reval = evaluatePair(
+          {
+            transactionType: importedPayload.transactionType,
+            propertyTypeCode: importedPayload.propertyTypeCode,
+            province: importedPayload.province ?? null,
+            district: importedPayload.district ?? null,
+            ward: importedPayload.ward ?? null,
+            addressLine: importedPayload.addressLine ?? null,
+            areaSqm: importedPayload.areaSqm ?? null,
+            areaMeasurementType: null,
+            priceVnd: importedPayload.priceVnd ?? null,
+            title: importedPayload.title,
+            externalUrl: importedPayload.externalUrl ?? null,
+          },
+          {
+            id: targetProp.id,
+            transactionType: targetProp.transactionType,
+            propertyTypeCode: targetProp.propertyTypeCode,
+            province: targetLoc?.province ?? null,
+            district: targetLoc?.district ?? null,
+            ward: targetLoc?.ward ?? null,
+            addressLine: targetLoc?.fullAddress ?? targetLoc?.street ?? null,
+            areaSqm: targetProp.areaSqm,
+            areaMeasurementType: null,
+            priceVnd: targetProp.priceVnd,
+            title: targetProp.title,
+            externalUrl: null,
+          },
+        );
+        if (reval.decision === "NOT_DUPLICATE") {
+          throw new DuplicateError(
+            "STALE_OR_CONFLICTING_CANDIDATE",
+            "Bản ghi nghi vấn không còn phù hợp hoặc có xung đột dữ liệu.",
+            409,
+          );
+        }
+        if (targetProp.verificationStatus !== "VERIFIED") {
+          const patch: Partial<typeof targetProp> = { updatedAt: now };
+          if (!targetProp.notes && importedPayload.notes) {
+            patch.notes = importedPayload.notes;
+            mergeOwnedMutations.push({ field: "notes", oldValue: targetProp.notes, newValue: importedPayload.notes });
+          }
+          if (!targetProp.areaSqm && importedPayload.areaSqm) {
+            patch.areaSqm = importedPayload.areaSqm;
+            mergeOwnedMutations.push({ field: "areaSqm", oldValue: targetProp.areaSqm, newValue: importedPayload.areaSqm });
+          }
+          if (!targetProp.priceVnd && importedPayload.priceVnd) {
+            patch.priceVnd = importedPayload.priceVnd;
+            mergeOwnedMutations.push({ field: "priceVnd", oldValue: targetProp.priceVnd, newValue: importedPayload.priceVnd });
+          }
+          if (mergeOwnedMutations.length > 0) {
+            await this.db.update(properties).set(patch).where(eq(properties.id, targetProp.id));
+          }
+        }
+        reassignedSourceRecordIds.push(sr.id);
+        await this.db
+          .update(sourceRecords)
+          .set({ propertyId: targetProp.id, status: "IMPORTED", updatedAt: now })
+          .where(eq(sourceRecords.id, sr.id));
+      }
+
       if (input.candidateId) {
         const [candUpdated] = await this.db
           .update(duplicateCandidates)
@@ -408,15 +512,19 @@ export class DuplicateService implements DuplicateDecisionProvider {
           .update(properties)
           .set({ deletedAt: null, updatedAt: now })
           .where(eq(properties.id, mergeRow.sourcePropertyId));
+      }
 
-        if (mergeRow.previousSourceRecordPropertyId && mergeRow.reassignedSourceRecordIdsJson) {
-          const idsToRestore = JSON.parse(mergeRow.reassignedSourceRecordIdsJson) as string[];
-          if (idsToRestore.length > 0) {
-            await this.db
-              .update(sourceRecords)
-              .set({ propertyId: mergeRow.previousSourceRecordPropertyId, updatedAt: now })
-              .where(inArray(sourceRecords.id, idsToRestore));
-          }
+      if (mergeRow.reassignedSourceRecordIdsJson) {
+        const idsToRestore = JSON.parse(mergeRow.reassignedSourceRecordIdsJson) as string[];
+        if (idsToRestore.length > 0) {
+          await this.db
+            .update(sourceRecords)
+            .set({
+              propertyId: mergeRow.previousSourceRecordPropertyId ?? null,
+              status: mergeRow.previousSourceRecordPropertyId ? "IMPORTED" : "PENDING_REVIEW",
+              updatedAt: now,
+            })
+            .where(inArray(sourceRecords.id, idsToRestore));
         }
       }
 
