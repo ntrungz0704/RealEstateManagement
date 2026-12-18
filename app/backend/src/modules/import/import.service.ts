@@ -385,6 +385,18 @@ export class ImportService {
             });
 
             if (decision.candidatePropertyId) {
+              if (
+                typeof decision.score !== "number" ||
+                !Number.isFinite(decision.score) ||
+                decision.tier !== "MEDIUM" ||
+                !Array.isArray(decision.signals)
+              ) {
+                throw new ImportHttpError(
+                  500,
+                  "MISSING_MATCHING_EVIDENCE",
+                  "Thiếu dữ liệu bằng chứng trùng lặp hợp lệ từ bộ đối chiếu.",
+                );
+              }
               const existingCand = await this.db
                 .select({ id: duplicateCandidates.id })
                 .from(duplicateCandidates)
@@ -402,9 +414,9 @@ export class ImportService {
                   targetPropertyId: decision.candidatePropertyId,
                   sourceRecordId,
                   crawlResultId,
-                  score: decision.score ?? 60,
-                  tier: decision.tier ?? "MEDIUM",
-                  signalsJson: JSON.stringify(decision.signals ?? []),
+                  score: decision.score,
+                  tier: decision.tier,
+                  signalsJson: JSON.stringify(decision.signals),
                   status: "PENDING_REVIEW",
                   reason: decision.reason ?? "Nghi vấn trùng lặp từ import",
                   createdAt: now,

@@ -22,6 +22,35 @@ export class DuplicateError extends Error {
 export class DuplicateService implements DuplicateDecisionProvider {
   constructor(private readonly db: LibSQLDatabase<typeof schema>) {}
 
+  private async getPropertyMatchingEvidence(propertyId: string): Promise<{
+    externalUrl: string | null;
+    areaMeasurementType: string | null;
+  }> {
+    const [latestSr] = await this.db
+      .select({ externalUrl: sourceRecords.externalUrl, normalizedPayload: sourceRecords.normalizedPayload })
+      .from(sourceRecords)
+      .where(eq(sourceRecords.propertyId, propertyId))
+      .orderBy(desc(sourceRecords.createdAt))
+      .limit(1);
+
+    let areaMeasurementType: string | null = null;
+    if (latestSr?.normalizedPayload) {
+      try {
+        const parsed = JSON.parse(latestSr.normalizedPayload) as NormalizedPropertyPayload;
+        const f = parsed.customFields?.find(
+          (cf) => cf.fieldKey === "area_measurement_type" || cf.fieldKey === "areaMeasurementType",
+        );
+        if (typeof f?.fieldValue === "string") areaMeasurementType = f.fieldValue;
+      } catch {
+        // ignore malformed JSON
+      }
+    }
+    return {
+      externalUrl: latestSr?.externalUrl ?? null,
+      areaMeasurementType,
+    };
+  }
+
   async evaluate(normalized: NormalizedPropertyPayload, _sourceId: string): Promise<DuplicateDecision> {
     const activeProps = await this.db
       .select()
@@ -36,25 +65,8 @@ export class DuplicateService implements DuplicateDecisionProvider {
       const prop = row.properties;
       const loc = row.property_locations;
 
-      const [existingSr] = await this.db
-        .select({ externalUrl: sourceRecords.externalUrl, normalizedPayload: sourceRecords.normalizedPayload })
-        .from(sourceRecords)
-        .where(eq(sourceRecords.propertyId, prop.id))
-        .orderBy(desc(sourceRecords.createdAt))
-        .limit(1);
-
-      let existingAreaType: string | null = null;
-      if (existingSr?.normalizedPayload) {
-        try {
-          const parsedSr = JSON.parse(existingSr.normalizedPayload) as NormalizedPropertyPayload;
-          const f = parsedSr.customFields?.find(
-            (cf) => cf.fieldKey === "area_measurement_type" || cf.fieldKey === "areaMeasurementType",
-          );
-          if (typeof f?.fieldValue === "string") existingAreaType = f.fieldValue;
-        } catch {
-          // ignore malformed JSON
-        }
-      }
+      const { externalUrl: existingUrl, areaMeasurementType: existingAreaType } =
+        await this.getPropertyMatchingEvidence(prop.id);
 
       const areaMeasurementField = normalized.customFields?.find(
         (f) => f.fieldKey === "area_measurement_type" || f.fieldKey === "areaMeasurementType",
@@ -88,7 +100,7 @@ export class DuplicateService implements DuplicateDecisionProvider {
           areaMeasurementType: existingAreaType,
           priceVnd: prop.priceVnd,
           title: prop.title,
-          externalUrl: existingSr?.externalUrl ?? null,
+          externalUrl: existingUrl,
         },
       );
 
@@ -252,6 +264,8 @@ export class DuplicateService implements DuplicateDecisionProvider {
           .select()
           .from(propertyLocations)
           .where(eq(propertyLocations.propertyId, sourceProp.id));
+        const targetEv = await this.getPropertyMatchingEvidence(targetProp.id);
+        const sourceEv = await this.getPropertyMatchingEvidence(sourceProp.id);
         const reval = evaluatePair(
           {
             id: sourceProp.id,
@@ -262,10 +276,10 @@ export class DuplicateService implements DuplicateDecisionProvider {
             ward: sourceLoc?.ward ?? null,
             addressLine: sourceLoc?.fullAddress ?? sourceLoc?.street ?? null,
             areaSqm: sourceProp.areaSqm,
-            areaMeasurementType: null,
+            areaMeasurementType: sourceEv.areaMeasurementType,
             priceVnd: sourceProp.priceVnd,
             title: sourceProp.title,
-            externalUrl: null,
+            externalUrl: sourceEv.externalUrl,
           },
           {
             id: targetProp.id,
@@ -276,10 +290,10 @@ export class DuplicateService implements DuplicateDecisionProvider {
             ward: targetLoc?.ward ?? null,
             addressLine: targetLoc?.fullAddress ?? targetLoc?.street ?? null,
             areaSqm: targetProp.areaSqm,
-            areaMeasurementType: null,
+            areaMeasurementType: targetEv.areaMeasurementType,
             priceVnd: targetProp.priceVnd,
             title: targetProp.title,
-            externalUrl: null,
+            externalUrl: targetEv.externalUrl,
           },
         );
         if (reval.decision === "NOT_DUPLICATE") {
@@ -355,6 +369,12 @@ export class DuplicateService implements DuplicateDecisionProvider {
           .select()
           .from(propertyLocations)
           .where(eq(propertyLocations.propertyId, targetProp.id));
+        const targetEv = await this.getPropertyMatchingEvidence(targetProp.id);
+        const importedAreaField = importedPayload.customFields?.find(
+          (cf) => cf.fieldKey === "area_measurement_type" || cf.fieldKey === "areaMeasurementType",
+        );
+        const importedAreaType =
+          typeof importedAreaField?.fieldValue === "string" ? importedAreaField.fieldValue : null;
         const reval = evaluatePair(
           {
             transactionType: importedPayload.transactionType,
@@ -364,7 +384,7 @@ export class DuplicateService implements DuplicateDecisionProvider {
             ward: importedPayload.ward ?? null,
             addressLine: importedPayload.addressLine ?? null,
             areaSqm: importedPayload.areaSqm ?? null,
-            areaMeasurementType: null,
+            areaMeasurementType: importedAreaType,
             priceVnd: importedPayload.priceVnd ?? null,
             title: importedPayload.title,
             externalUrl: importedPayload.externalUrl ?? null,
@@ -378,10 +398,10 @@ export class DuplicateService implements DuplicateDecisionProvider {
             ward: targetLoc?.ward ?? null,
             addressLine: targetLoc?.fullAddress ?? targetLoc?.street ?? null,
             areaSqm: targetProp.areaSqm,
-            areaMeasurementType: null,
+            areaMeasurementType: targetEv.areaMeasurementType,
             priceVnd: targetProp.priceVnd,
             title: targetProp.title,
-            externalUrl: null,
+            externalUrl: targetEv.externalUrl,
           },
         );
         if (reval.decision === "NOT_DUPLICATE") {
@@ -435,7 +455,7 @@ export class DuplicateService implements DuplicateDecisionProvider {
           candidateId: input.candidateId ?? null,
           sourcePropertyId: sourceProp?.id ?? null,
           targetPropertyId: targetProp.id,
-          sourceRecordId: null,
+          sourceRecordId: candSourceRecordId ?? null,
           previousTargetSnapshotJson,
           previousSourceSnapshotJson,
           previousSourceRecordPropertyId,
@@ -497,10 +517,15 @@ export class DuplicateService implements DuplicateDecisionProvider {
         const revertPatch: Record<string, unknown> = { updatedAt: now };
         let hasRevert = false;
         for (const m of mutations) {
-          if (currentTarget[m.field] === m.newValue) {
-            revertPatch[m.field] = m.oldValue;
-            hasRevert = true;
+          if (currentTarget[m.field] !== m.newValue) {
+            throw new DuplicateError(
+              "UNDO_MERGE_CONFLICT",
+              `Dữ liệu trường "${m.field}" đã bị chỉnh sửa sau khi gộp, không thể hoàn tác tự động.`,
+              409,
+            );
           }
+          revertPatch[m.field] = m.oldValue;
+          hasRevert = true;
         }
         if (hasRevert) {
           await this.db.update(properties).set(revertPatch).where(eq(properties.id, mergeRow.targetPropertyId));
