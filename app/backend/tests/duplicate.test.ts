@@ -319,26 +319,68 @@ describe("PBI-010 Duplicate Merge & Undo Merge Integrity", () => {
 
   it("rejects legacy merge history without reassignedSourceRecordsJson with 409 and rolls back atomically", async () => {
     const now = new Date().toISOString();
-    const targetId = randomUUID();
-    await dbConn.db.insert(properties).values({
-      id: targetId,
-      code: "BDS-0201",
-      title: "Nhà phố Legacy",
-      transactionType: "SALE",
-      propertyTypeCode: "TOWNHOUSE",
-      availabilityStatus: "AVAILABLE",
-      verificationStatus: "UNVERIFIED",
-      notes: "",
+    const srcProfileId = randomUUID();
+    await dbConn.db.insert(propertySources).values({
+      id: srcProfileId,
+      name: "Nguồn Legacy",
+      normalizedName: "nguon legacy",
+      sourceType: "MANUAL",
+      status: "ACTIVE",
       createdAt: now,
       updatedAt: now,
     });
+
+    const targetId = randomUUID();
+    const sourcePropId = randomUUID();
+    await dbConn.db.insert(properties).values([
+      {
+        id: targetId,
+        code: "BDS-0201",
+        title: "Nhà phố Legacy Target",
+        transactionType: "SALE",
+        propertyTypeCode: "TOWNHOUSE",
+        availabilityStatus: "AVAILABLE",
+        verificationStatus: "UNVERIFIED",
+        notes: "Merged note",
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: sourcePropId,
+        code: "BDS-0202",
+        title: "Nhà phố Legacy Source",
+        transactionType: "SALE",
+        propertyTypeCode: "TOWNHOUSE",
+        availabilityStatus: "NEWLY_COLLECTED",
+        verificationStatus: "UNVERIFIED",
+        notes: "Merged note",
+        deletedAt: now,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+
+    const srId = randomUUID();
+    await dbConn.db.insert(sourceRecords).values({
+      id: srId,
+      sourceId: srcProfileId,
+      propertyId: targetId,
+      status: "IMPORTED",
+      rawPayload: "{}",
+      normalizedPayload: "{}",
+      createdAt: now,
+      updatedAt: now,
+    });
+
     const mergeId = randomUUID();
     await dbConn.db.insert(duplicateMergeHistory).values({
       id: mergeId,
+      sourcePropertyId: sourcePropId,
       targetPropertyId: targetId,
       previousTargetSnapshotJson: "{}",
-      reassignedSourceRecordIdsJson: JSON.stringify([randomUUID()]),
+      reassignedSourceRecordIdsJson: JSON.stringify([srId]),
       reassignedSourceRecordsJson: null,
+      mergeOwnedMutationsJson: JSON.stringify([{ field: "notes", oldValue: "", newValue: "Merged note" }]),
       status: "MERGED",
       mergedAt: now,
       createdAt: now,
@@ -348,7 +390,18 @@ describe("PBI-010 Duplicate Merge & Undo Merge Integrity", () => {
       code: "LEGACY_MERGE_UNDO_UNSUPPORTED",
       statusCode: 409,
     });
-    const [row] = await dbConn.db.select().from(duplicateMergeHistory).where(eq(duplicateMergeHistory.id, mergeId));
-    expect(row.status).toBe("MERGED");
+
+    const [sourceAfter] = await dbConn.db.select().from(properties).where(eq(properties.id, sourcePropId));
+    const [targetAfter] = await dbConn.db.select().from(properties).where(eq(properties.id, targetId));
+    const [srAfter] = await dbConn.db.select().from(sourceRecords).where(eq(sourceRecords.id, srId));
+    const [mergeAfter] = await dbConn.db.select().from(duplicateMergeHistory).where(eq(duplicateMergeHistory.id, mergeId));
+    const histAfter = await dbConn.db.select().from(propertyHistory).where(eq(propertyHistory.propertyId, targetId));
+
+    expect(sourceAfter.deletedAt).toBe(now);
+    expect(targetAfter.notes).toBe("Merged note");
+    expect(srAfter.propertyId).toBe(targetId);
+    expect(srAfter.status).toBe("IMPORTED");
+    expect(mergeAfter.status).toBe("MERGED");
+    expect(histAfter).toHaveLength(0);
   });
 });
