@@ -168,4 +168,17 @@ describe("WP-02 BackupService Integration & Security", () => {
       ),
     ).toBe(true);
   });
+
+  it("rejects destination containing database/media directory", async () => {
+    await expect(
+      service.createBackup({
+        destinationDir: tmpRoot,
+        client: dbConn.client,
+        databasePath: dbPath,
+        mediaStorageDir: mediaDir,
+        trustedDataDir,
+        schemaVersion: "v1-test",
+      }),
+    ).rejects.toMatchObject({ code: "INVALID_DESTINATION" });
+  });
 });
