@@ -384,45 +384,55 @@ export class ImportService {
               createdAt: now,
             });
 
-            if (decision.candidatePropertyId) {
-              if (
-                typeof decision.score !== "number" ||
-                !Number.isFinite(decision.score) ||
-                decision.tier !== "MEDIUM" ||
-                !Array.isArray(decision.signals)
-              ) {
-                throw new ImportHttpError(
-                  500,
-                  "MISSING_MATCHING_EVIDENCE",
-                  "Thiếu dữ liệu bằng chứng trùng lặp hợp lệ từ bộ đối chiếu.",
-                );
-              }
-              const existingCand = await this.db
-                .select({ id: duplicateCandidates.id })
-                .from(duplicateCandidates)
-                .where(
-                  and(
-                    eq(duplicateCandidates.sourceRecordId, sourceRecordId),
-                    eq(duplicateCandidates.targetPropertyId, decision.candidatePropertyId),
-                    eq(duplicateCandidates.status, "PENDING_REVIEW"),
-                  ),
-                );
-              if (existingCand.length === 0) {
-                await this.db.insert(duplicateCandidates).values({
-                  id: crypto.randomUUID(),
-                  sourcePropertyId: null,
-                  targetPropertyId: decision.candidatePropertyId,
-                  sourceRecordId,
-                  crawlResultId,
-                  score: decision.score,
-                  tier: decision.tier,
-                  signalsJson: JSON.stringify(decision.signals),
-                  status: "PENDING_REVIEW",
-                  reason: decision.reason ?? "Nghi vấn trùng lặp từ import",
-                  createdAt: now,
-                  updatedAt: now,
-                });
-              }
+            if (
+              !decision.candidatePropertyId ||
+              typeof decision.score !== "number" ||
+              !Number.isFinite(decision.score) ||
+              decision.tier !== "MEDIUM" ||
+              !Array.isArray(decision.signals)
+            ) {
+              throw new ImportHttpError(
+                500,
+                "MISSING_MATCHING_EVIDENCE",
+                "Thiếu dữ liệu bằng chứng trùng lặp hợp lệ từ bộ đối chiếu.",
+              );
+            }
+            const [targetProp] = await this.db
+              .select({ id: properties.id })
+              .from(properties)
+              .where(and(eq(properties.id, decision.candidatePropertyId), isNull(properties.deletedAt)));
+            if (!targetProp) {
+              throw new ImportHttpError(
+                409,
+                "CANDIDATE_TARGET_NOT_FOUND",
+                "Bất động sản đích cho nghi vấn trùng lặp không tồn tại hoặc đã bị xóa.",
+              );
+            }
+            const existingCand = await this.db
+              .select({ id: duplicateCandidates.id })
+              .from(duplicateCandidates)
+              .where(
+                and(
+                  eq(duplicateCandidates.sourceRecordId, sourceRecordId),
+                  eq(duplicateCandidates.targetPropertyId, decision.candidatePropertyId),
+                  eq(duplicateCandidates.status, "PENDING_REVIEW"),
+                ),
+              );
+            if (existingCand.length === 0) {
+              await this.db.insert(duplicateCandidates).values({
+                id: crypto.randomUUID(),
+                sourcePropertyId: null,
+                targetPropertyId: decision.candidatePropertyId,
+                sourceRecordId,
+                crawlResultId,
+                score: decision.score,
+                tier: decision.tier,
+                signalsJson: JSON.stringify(decision.signals),
+                status: "PENDING_REVIEW",
+                reason: decision.reason ?? "Nghi vấn trùng lặp từ import",
+                createdAt: now,
+                updatedAt: now,
+              });
             }
           });
 

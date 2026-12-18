@@ -332,13 +332,17 @@ export class DuplicateService implements DuplicateDecisionProvider {
       // Preserve source records by reassigning only sourceProp's source_records to targetPropertyId
       let previousSourceRecordPropertyId: string | null = null;
       const reassignedSourceRecordIds: string[] = [];
+      const reassignedSourceRecords: Array<{ id: string; propertyId: string | null; status: string }> = [];
       if (sourceProp) {
         previousSourceRecordPropertyId = sourceProp.id;
         const rowsToMove = await this.db
-          .select({ id: sourceRecords.id })
+          .select({ id: sourceRecords.id, propertyId: sourceRecords.propertyId, status: sourceRecords.status })
           .from(sourceRecords)
           .where(eq(sourceRecords.propertyId, sourceProp.id));
-        for (const r of rowsToMove) reassignedSourceRecordIds.push(r.id);
+        for (const r of rowsToMove) {
+          reassignedSourceRecordIds.push(r.id);
+          reassignedSourceRecords.push({ id: r.id, propertyId: r.propertyId ?? null, status: r.status });
+        }
 
         if (reassignedSourceRecordIds.length > 0) {
           await this.db
@@ -430,6 +434,7 @@ export class DuplicateService implements DuplicateDecisionProvider {
           }
         }
         reassignedSourceRecordIds.push(sr.id);
+        reassignedSourceRecords.push({ id: sr.id, propertyId: sr.propertyId ?? null, status: sr.status });
         await this.db
           .update(sourceRecords)
           .set({ propertyId: targetProp.id, status: "IMPORTED", updatedAt: now })
@@ -460,6 +465,7 @@ export class DuplicateService implements DuplicateDecisionProvider {
           previousSourceSnapshotJson,
           previousSourceRecordPropertyId,
           reassignedSourceRecordIdsJson: JSON.stringify(reassignedSourceRecordIds),
+          reassignedSourceRecordsJson: JSON.stringify(reassignedSourceRecords),
           mergeOwnedMutationsJson: JSON.stringify(mergeOwnedMutations),
           status: "MERGED",
           mergedAt: now,
@@ -539,17 +545,30 @@ export class DuplicateService implements DuplicateDecisionProvider {
           .where(eq(properties.id, mergeRow.sourcePropertyId));
       }
 
-      if (mergeRow.reassignedSourceRecordIdsJson) {
-        const idsToRestore = JSON.parse(mergeRow.reassignedSourceRecordIdsJson) as string[];
-        if (idsToRestore.length > 0) {
+      if (mergeRow.reassignedSourceRecordsJson) {
+        const recordsToRestore = JSON.parse(mergeRow.reassignedSourceRecordsJson) as Array<{
+          id: string;
+          propertyId: string | null;
+          status: string;
+        }>;
+        for (const rec of recordsToRestore) {
           await this.db
             .update(sourceRecords)
             .set({
-              propertyId: mergeRow.previousSourceRecordPropertyId ?? null,
-              status: mergeRow.previousSourceRecordPropertyId ? "IMPORTED" : "PENDING_REVIEW",
+              propertyId: rec.propertyId,
+              status: rec.status,
               updatedAt: now,
             })
-            .where(inArray(sourceRecords.id, idsToRestore));
+            .where(eq(sourceRecords.id, rec.id));
+        }
+      } else if (mergeRow.reassignedSourceRecordIdsJson) {
+        const legacyIds = JSON.parse(mergeRow.reassignedSourceRecordIdsJson) as string[];
+        if (legacyIds.length > 0) {
+          throw new DuplicateError(
+            "LEGACY_MERGE_UNDO_UNSUPPORTED",
+            "Bản ghi lịch sử gộp cũ không có trạng thái gốc của SourceRecord, không thể hoàn tác an toàn.",
+            409,
+          );
         }
       }
 
