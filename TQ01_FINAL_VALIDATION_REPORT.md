@@ -1,11 +1,11 @@
-# TQ-01 Final Policy Gate & Documentation Closure Report
+# TQ-01 Final Policy Gate & Documentation Closure Report (Approved 2026-12-18)
 
 ## 1. Overall Result
-**PASS WITH LIMITATIONS — READY FOR PROJECT OWNER POLICY APPROVAL** (`TQ-01 POLICY STATUS: NOT APPROVED — AWAITING PROJECT OWNER SIGN-OFF.`)
+**PASS WITH LIMITATIONS — TQ-01 POLICY APPROVED BY PROJECT OWNER ON 2026-12-18** (`TQ01_DECISION_RECORD.md` updated).
 
 ## 2. Git Evidence
-- **Base branch:** `research/tq-01-final-documentation-consistency` (`9d64e6c99d89b1a58090a20cef67a53d5c65155f`)
-- **Target branch:** `research/tq-01-final-documentation-consistency-remediation`
+- **Base branch:** `research/tq-01-final-documentation-consistency-remediation` (`f4fba0713aec1c1b9cf4846514fb0fe097127ba2`)
+- **Target branch:** `docs/tq-01-project-owner-approval`
 - **Key changes (R4):** Enforced `VALID_PROVINCES` (`tp hcm`, `ha noi`) in `hasIndependentIdentity` so unsupported structured provinces never satisfy HIGH, added 5 R4 regression tests in `research/tq01/parser.test.mjs`, and synchronized `TQ01_DECISION_RECORD.md`, `TQ01_DUPLICATE_MATCHING_RESEARCH.md`, and `TQ01_FINAL_VALIDATION_REPORT.md` with the HIGH gate and province coverage limitation.
 - **Province Coverage Limitation:** Only `tp hcm` and `ha noi` are currently recognized in `VALID_PROVINCES`; other legitimate Vietnamese provinces/cities remain `MEDIUM` (`POSSIBLE_DUPLICATE`) rather than `HIGH`.
 - **CI:** `CI NOT RUN` (local Windows Node.js `v26.14.0` execution only; independent test execution not yet performed).
