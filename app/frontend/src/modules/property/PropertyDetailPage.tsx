@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PageContainer } from "../../components/layout/PageContainer";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -267,357 +268,359 @@ export function PropertyDetailPage({
     : "";
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => navigate(returnTo)}
-            className="rounded-md border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
-            aria-label="Quay lại danh sách"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </button>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700">
-                {property.code}
-              </span>
-              <span className="text-xs font-medium text-slate-500">
-                {TRANSACTION_TYPE_LABELS[property.transactionType]} •{" "}
-                {typeDisplay}
-              </span>
-            </div>
-            <h1 className="mt-1 text-xl font-semibold text-slate-900">
-              {property.title}
-            </h1>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(true)}
-            className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            <Pencil className="h-4 w-4" />
-            Chỉnh sửa
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleDeleteProperty()}
-            className="inline-flex items-center gap-2 rounded-md border border-red-200 bg-white px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
-          >
-            <Trash2 className="h-4 w-4" />
-            Xóa
-          </button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="space-y-4 lg:col-span-2">
-          <div
-            role="tablist"
-            aria-label="Chi tiết hồ sơ bất động sản"
-            className="flex flex-wrap gap-2 border-b border-slate-200 pb-2"
-          >
+    <PageContainer>
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
             <button
               type="button"
-              role="tab"
-              aria-selected={activeTab === "info"}
-              onClick={() => handleTabChange("info")}
-              className={`rounded-md px-3.5 py-2 text-sm font-medium transition-colors ${
-                activeTab === "info"
-                  ? "bg-slate-900 text-white"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-              }`}
+              onClick={() => navigate(returnTo)}
+              className="rounded-md border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
+              aria-label="Quay lại danh sách"
             >
-              Thông tin & Tài liệu
+              <ArrowLeft className="h-4 w-4" />
             </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "verification"}
-              onClick={() => handleTabChange("verification")}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-sm font-medium transition-colors ${
-                activeTab === "verification"
-                  ? "bg-slate-900 text-white"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-              }`}
-            >
-              <ShieldCheck className="h-4 w-4" />
-              Xác minh{verifiedBadgeText}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "history"}
-              onClick={() => handleTabChange("history")}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-sm font-medium transition-colors ${
-                activeTab === "history"
-                  ? "bg-slate-900 text-white"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-              }`}
-            >
-              <History className="h-4 w-4" />
-              Lịch sử thay đổi
-            </button>
-          </div>
-
-          {activeTab === "info" && (
-            <div className="space-y-6">
-              <div className="rounded-lg border border-slate-200 bg-white p-6">
-                <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
-                  Thông tin cơ bản
-                </h2>
-                <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
-                  <div>
-                    <dt className="text-xs text-slate-500">Giá</dt>
-                    <dd className="mt-1 text-base font-semibold text-slate-900">
-                      {formatVnd(property.priceVnd)}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-slate-500">Diện tích</dt>
-                    <dd className="mt-1 text-base font-semibold text-slate-900">
-                      {property.areaSqm !== null
-                        ? `${property.areaSqm} m²`
-                        : "—"}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-slate-500">Đơn giá / m²</dt>
-                    <dd className="mt-1 text-base font-semibold text-slate-900">
-                      {property.unitPricePerSqm !== null
-                        ? `${formatVnd(property.unitPricePerSqm)}/m²`
-                        : "—"}
-                    </dd>
-                  </div>
-                </dl>
-                {property.location?.fullAddress && (
-                  <div className="mt-4 border-t border-slate-100 pt-4 text-sm text-slate-700">
-                    <span className="font-medium text-slate-500">
-                      Địa chỉ:{" "}
-                    </span>
-                    {property.location.fullAddress}
-                  </div>
-                )}
-                {property.notes && (
-                  <div className="mt-4 border-t border-slate-100 pt-4 text-sm text-slate-700">
-                    <span className="font-medium text-slate-500">
-                      Ghi chú:{" "}
-                    </span>
-                    {property.notes}
-                  </div>
-                )}
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700">
+                  {property.code}
+                </span>
+                <span className="text-xs font-medium text-slate-500">
+                  {TRANSACTION_TYPE_LABELS[property.transactionType]} •{" "}
+                  {typeDisplay}
+                </span>
               </div>
+              <h1 className="mt-1 text-xl font-semibold text-slate-900">
+                {property.title}
+              </h1>
+            </div>
+          </div>
 
-              {property.customFields.length > 0 && (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <Pencil className="h-4 w-4" />
+              Chỉnh sửa
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleDeleteProperty()}
+              className="inline-flex items-center gap-2 rounded-md border border-red-200 bg-white px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
+            >
+              <Trash2 className="h-4 w-4" />
+              Xóa
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <div className="space-y-4 lg:col-span-2">
+            <div
+              role="tablist"
+              aria-label="Chi tiết hồ sơ bất động sản"
+              className="flex flex-wrap gap-2 border-b border-slate-200 pb-2"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "info"}
+                onClick={() => handleTabChange("info")}
+                className={`rounded-md px-3.5 py-2 text-sm font-medium transition-colors ${
+                  activeTab === "info"
+                    ? "bg-slate-900 text-white"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                Thông tin & Tài liệu
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "verification"}
+                onClick={() => handleTabChange("verification")}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-sm font-medium transition-colors ${
+                  activeTab === "verification"
+                    ? "bg-slate-900 text-white"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                <ShieldCheck className="h-4 w-4" />
+                Xác minh{verifiedBadgeText}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "history"}
+                onClick={() => handleTabChange("history")}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-sm font-medium transition-colors ${
+                  activeTab === "history"
+                    ? "bg-slate-900 text-white"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                <History className="h-4 w-4" />
+                Lịch sử thay đổi
+              </button>
+            </div>
+
+            {activeTab === "info" && (
+              <div className="space-y-6">
                 <div className="rounded-lg border border-slate-200 bg-white p-6">
                   <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
-                    Thông số bổ sung
+                    Thông tin cơ bản
                   </h2>
-                  <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
-                    {property.customFields.map((cf) => (
-                      <div key={cf.fieldKey}>
-                        <dt className="text-xs text-slate-500">
-                          {cf.fieldLabel}
-                        </dt>
-                        <dd className="mt-1 text-sm font-medium text-slate-900">
-                          {cf.valueType === "BOOLEAN"
-                            ? cf.fieldValue === "true"
-                              ? "Có"
-                              : "Không"
-                            : (cf.fieldValue ?? "—")}
-                        </dd>
-                      </div>
-                    ))}
+                  <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div>
+                      <dt className="text-xs text-slate-500">Giá</dt>
+                      <dd className="mt-1 text-base font-semibold text-slate-900">
+                        {formatVnd(property.priceVnd)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-slate-500">Diện tích</dt>
+                      <dd className="mt-1 text-base font-semibold text-slate-900">
+                        {property.areaSqm !== null
+                          ? `${property.areaSqm} m²`
+                          : "—"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-slate-500">Đơn giá / m²</dt>
+                      <dd className="mt-1 text-base font-semibold text-slate-900">
+                        {property.unitPricePerSqm !== null
+                          ? `${formatVnd(property.unitPricePerSqm)}/m²`
+                          : "—"}
+                      </dd>
+                    </div>
                   </dl>
-                </div>
-              )}
-
-              <div className="rounded-lg border border-slate-200 bg-white p-6">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
-                    Hình ảnh & Tài liệu PDF ({media.length})
-                  </h2>
-                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800">
-                    <Upload className="h-3.5 w-3.5" />
-                    {uploading ? "Đang tải lên..." : "Tải ảnh / PDF"}
-                    <input
-                      type="file"
-                      multiple
-                      accept=".jpg,.jpeg,.png,.webp,.pdf"
-                      disabled={uploading}
-                      onChange={handleUploadFiles}
-                      className="hidden"
-                    />
-                  </label>
+                  {property.location?.fullAddress && (
+                    <div className="mt-4 border-t border-slate-100 pt-4 text-sm text-slate-700">
+                      <span className="font-medium text-slate-500">
+                        Địa chỉ:{" "}
+                      </span>
+                      {property.location.fullAddress}
+                    </div>
+                  )}
+                  {property.notes && (
+                    <div className="mt-4 border-t border-slate-100 pt-4 text-sm text-slate-700">
+                      <span className="font-medium text-slate-500">
+                        Ghi chú:{" "}
+                      </span>
+                      {property.notes}
+                    </div>
+                  )}
                 </div>
 
-                {mediaError && (
-                  <div className="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-                    {mediaError}
+                {property.customFields.length > 0 && (
+                  <div className="rounded-lg border border-slate-200 bg-white p-6">
+                    <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
+                      Thông số bổ sung
+                    </h2>
+                    <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
+                      {property.customFields.map((cf) => (
+                        <div key={cf.fieldKey}>
+                          <dt className="text-xs text-slate-500">
+                            {cf.fieldLabel}
+                          </dt>
+                          <dd className="mt-1 text-sm font-medium text-slate-900">
+                            {cf.valueType === "BOOLEAN"
+                              ? cf.fieldValue === "true"
+                                ? "Có"
+                                : "Không"
+                              : (cf.fieldValue ?? "—")}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
                   </div>
                 )}
 
-                {images.length > 0 && (
-                  <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                    {images.map((img) => (
-                      <div
-                        key={img.id}
-                        className="group relative overflow-hidden rounded-md border border-slate-200"
-                      >
-                        <img
-                          src={img.url}
-                          alt={img.fileName}
-                          className="h-32 w-full object-cover"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => void handleDeleteMedia(img.id)}
-                          className="absolute right-1.5 top-1.5 rounded bg-white/90 p-1 text-red-600 shadow hover:bg-white"
-                          title="Xóa ảnh"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    ))}
+                <div className="rounded-lg border border-slate-200 bg-white p-6">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
+                      Hình ảnh & Tài liệu PDF ({media.length})
+                    </h2>
+                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800">
+                      <Upload className="h-3.5 w-3.5" />
+                      {uploading ? "Đang tải lên..." : "Tải ảnh / PDF"}
+                      <input
+                        type="file"
+                        multiple
+                        accept=".jpg,.jpeg,.png,.webp,.pdf"
+                        disabled={uploading}
+                        onChange={handleUploadFiles}
+                        className="hidden"
+                      />
+                    </label>
                   </div>
-                )}
 
-                {documents.length > 0 && (
-                  <ul className="mt-4 divide-y divide-slate-100 rounded-md border border-slate-200">
-                    {documents.map((doc) => (
-                      <li
-                        key={doc.id}
-                        className="flex items-center justify-between px-3 py-2 text-sm"
-                      >
-                        <a
-                          href={doc.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-2 text-slate-700 hover:underline"
+                  {mediaError && (
+                    <div className="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                      {mediaError}
+                    </div>
+                  )}
+
+                  {images.length > 0 && (
+                    <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                      {images.map((img) => (
+                        <div
+                          key={img.id}
+                          className="group relative overflow-hidden rounded-md border border-slate-200"
                         >
-                          <FileText className="h-4 w-4 text-red-500" />
-                          {doc.fileName}
-                        </a>
-                        <button
-                          type="button"
-                          onClick={() => void handleDeleteMedia(doc.id)}
-                          className="rounded p-1 text-slate-400 hover:text-red-600"
-                          title="Xóa tài liệu"
+                          <img
+                            src={img.url}
+                            alt={img.fileName}
+                            className="h-32 w-full object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteMedia(img.id)}
+                            className="absolute right-1.5 top-1.5 rounded bg-white/90 p-1 text-red-600 shadow hover:bg-white"
+                            title="Xóa ảnh"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {documents.length > 0 && (
+                    <ul className="mt-4 divide-y divide-slate-100 rounded-md border border-slate-200">
+                      {documents.map((doc) => (
+                        <li
+                          key={doc.id}
+                          className="flex items-center justify-between px-3 py-2 text-sm"
                         >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                          <a
+                            href={doc.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-2 text-slate-700 hover:underline"
+                          >
+                            <FileText className="h-4 w-4 text-red-500" />
+                            {doc.fileName}
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteMedia(doc.id)}
+                            className="rounded p-1 text-slate-400 hover:text-red-600"
+                            title="Xóa tài liệu"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
 
-                {media.length === 0 && (
-                  <p className="mt-4 text-sm text-slate-500">
-                    Chưa có hình ảnh hoặc tài liệu PDF nào.
-                  </p>
-                )}
-              </div>
-            </div>
-          )}
-
-          {activeTab === "verification" && (
-            <PropertyVerificationTab
-              propertyId={property.id}
-              onSessionExpired={onSessionExpired}
-              onDirtyChange={setVerificationDirty}
-            />
-          )}
-
-          {activeTab === "history" && (
-            <PropertyHistoryTab
-              propertyId={property.id}
-              onSessionExpired={onSessionExpired}
-            />
-          )}
-        </div>
-
-        <div className="space-y-4">
-          <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
-              Trạng thái độc lập
-            </h2>
-            {statusError && (
-              <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-                {statusError}
+                  {media.length === 0 && (
+                    <p className="mt-4 text-sm text-slate-500">
+                      Chưa có hình ảnh hoặc tài liệu PDF nào.
+                    </p>
+                  )}
+                </div>
               </div>
             )}
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">
-                Trạng thái khả dụng
-              </label>
-              <select
-                value={property.availabilityStatus}
-                onChange={(e) =>
-                  void handleStatusChange(
-                    "availabilityStatus",
-                    e.target.value as AvailabilityStatus,
-                  )
-                }
-                className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-              >
-                {(
-                  Object.keys(
-                    AVAILABILITY_STATUS_LABELS,
-                  ) as AvailabilityStatus[]
-                ).map((k) => (
-                  <option key={k} value={k}>
-                    {AVAILABILITY_STATUS_LABELS[k]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">
-                Trạng thái xác minh
-              </label>
-              <select
-                value={property.verificationStatus}
-                onChange={(e) =>
-                  void handleStatusChange(
-                    "verificationStatus",
-                    e.target.value as VerificationStatus,
-                  )
-                }
-                className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-              >
-                {(
-                  Object.keys(
-                    VERIFICATION_STATUS_LABELS,
-                  ) as VerificationStatus[]
-                ).map((k) => (
-                  <option key={k} value={k}>
-                    {VERIFICATION_STATUS_LABELS[k]}
-                  </option>
-                ))}
-              </select>
+
+            {activeTab === "verification" && (
+              <PropertyVerificationTab
+                propertyId={property.id}
+                onSessionExpired={onSessionExpired}
+                onDirtyChange={setVerificationDirty}
+              />
+            )}
+
+            {activeTab === "history" && (
+              <PropertyHistoryTab
+                propertyId={property.id}
+                onSessionExpired={onSessionExpired}
+              />
+            )}
+          </div>
+
+          <div className="space-y-4">
+            <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
+                Trạng thái độc lập
+              </h2>
+              {statusError && (
+                <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                  {statusError}
+                </div>
+              )}
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Trạng thái khả dụng
+                </label>
+                <select
+                  value={property.availabilityStatus}
+                  onChange={(e) =>
+                    void handleStatusChange(
+                      "availabilityStatus",
+                      e.target.value as AvailabilityStatus,
+                    )
+                  }
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                >
+                  {(
+                    Object.keys(
+                      AVAILABILITY_STATUS_LABELS,
+                    ) as AvailabilityStatus[]
+                  ).map((k) => (
+                    <option key={k} value={k}>
+                      {AVAILABILITY_STATUS_LABELS[k]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Trạng thái xác minh
+                </label>
+                <select
+                  value={property.verificationStatus}
+                  onChange={(e) =>
+                    void handleStatusChange(
+                      "verificationStatus",
+                      e.target.value as VerificationStatus,
+                    )
+                  }
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                >
+                  {(
+                    Object.keys(
+                      VERIFICATION_STATUS_LABELS,
+                    ) as VerificationStatus[]
+                  ).map((k) => (
+                    <option key={k} value={k}>
+                      {VERIFICATION_STATUS_LABELS[k]}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      <PropertyFormDrawer
-        open={drawerOpen}
-        propertyTypes={propertyTypes}
-        editingProperty={property}
-        onClose={() => setDrawerOpen(false)}
-        onSaved={(saved) => {
-          queryClient.setQueryData(["property", saved.id], saved);
-          void queryClient.invalidateQueries({
-            queryKey: ["property", saved.id],
-          });
-          setDrawerOpen(false);
-        }}
-        onSessionExpired={onSessionExpired}
-      />
-    </div>
+        <PropertyFormDrawer
+          open={drawerOpen}
+          propertyTypes={propertyTypes}
+          editingProperty={property}
+          onClose={() => setDrawerOpen(false)}
+          onSaved={(saved) => {
+            queryClient.setQueryData(["property", saved.id], saved);
+            void queryClient.invalidateQueries({
+              queryKey: ["property", saved.id],
+            });
+            setDrawerOpen(false);
+          }}
+          onSessionExpired={onSessionExpired}
+        />
+      </div>
+    </PageContainer>
   );
 }
