@@ -541,16 +541,37 @@ describe("PBI-009 Import API, Persistence & Duplicate Boundary", () => {
       },
     ]);
 
-    const invalidRow = mapAndNormalizeRow(
-      3,
-      { "Tiêu đề": "Nhà phố B", "Ngày bàn giao": "khong-phai-ngay" },
+    const validLeap = mapAndNormalizeRow(
+      2,
+      { "Tiêu đề": "Nhà phố Leap", "Ngày bàn giao": "2024-02-29" },
       { "Tiêu đề": "title", "Ngày bàn giao": "custom:handover_date" },
       dateCatalog,
       "TOWNHOUSE",
     );
-    expect(invalidRow.normalized).toBeNull();
-    expect(invalidRow.errors).toHaveLength(1);
-    expect(invalidRow.errors[0]!.targetField).toBe("custom:handover_date");
+    expect(validLeap.errors).toHaveLength(0);
+    expect(validLeap.normalized?.customFields[0]?.fieldValue).toBe(
+      "2024-02-29",
+    );
+
+    const invalidDates = [
+      "2025-02-29",
+      "2026-02-31",
+      "2026-01-00",
+      "2026-13-01",
+      "khong-phai-ngay",
+    ];
+    for (const badDate of invalidDates) {
+      const invalidRow = mapAndNormalizeRow(
+        3,
+        { "Tiêu đề": "Nhà phố B", "Ngày bàn giao": badDate },
+        { "Tiêu đề": "title", "Ngày bàn giao": "custom:handover_date" },
+        dateCatalog,
+        "TOWNHOUSE",
+      );
+      expect(invalidRow.normalized).toBeNull();
+      expect(invalidRow.errors).toHaveLength(1);
+      expect(invalidRow.errors[0]!.targetField).toBe("custom:handover_date");
+    }
 
     const emptyRow = mapAndNormalizeRow(
       4,
@@ -585,6 +606,35 @@ describe("PBI-009 Import API, Persistence & Duplicate Boundary", () => {
         customFields: validRow.normalized!.customFields,
       });
       expect(created.id).toBeDefined();
+
+      // PropertyService rejects impossible calendar dates directly
+      await expect(
+        propertyService.createProperty({
+          title: "Nhà phố Invalid Date",
+          transactionType: "SALE",
+          propertyTypeCode: "TOWNHOUSE",
+          customFields: [
+            {
+              fieldKey: "handover_date",
+              fieldValue: "2026-02-31",
+            },
+          ],
+        }),
+      ).rejects.toThrow(/ngày hợp lệ/);
+
+      await expect(
+        propertyService.createProperty({
+          title: "Nhà phố Invalid Leap",
+          transactionType: "SALE",
+          propertyTypeCode: "TOWNHOUSE",
+          customFields: [
+            {
+              fieldKey: "handover_date",
+              fieldValue: "2025-02-29",
+            },
+          ],
+        }),
+      ).rejects.toThrow(/ngày hợp lệ/);
     } finally {
       mutableFields.pop();
     }

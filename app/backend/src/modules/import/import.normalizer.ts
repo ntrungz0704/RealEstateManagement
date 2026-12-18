@@ -3,7 +3,10 @@ import type {
   NormalizedPropertyPayload,
   RowValidationError,
 } from "./import.types.js";
-import type { PropertyTypeDefinition } from "../property/propertyTypeConfig.js";
+import {
+  isValidCalendarDate,
+  type PropertyTypeDefinition,
+} from "../property/propertyTypeConfig.js";
 
 const VALID_AVAILABILITY_STATUSES = [
   "NEWLY_COLLECTED",
@@ -406,13 +409,13 @@ export function mapAndNormalizeRow(
           valueType: "SELECT",
         });
       } else if (fieldDef.valueType === "DATE") {
-        if (Number.isNaN(Date.parse(val))) {
+        if (!isValidCalendarDate(val)) {
           errors.push({
             rowNumber,
             sourceColumn: col,
             targetField: target,
             originalValue: val,
-            message: `Trường "${fieldDef.fieldLabel}" phải là ngày hợp lệ.`,
+            message: `Trường "${fieldDef.fieldLabel}" phải là ngày hợp lệ (YYYY-MM-DD).`,
           });
           continue;
         }

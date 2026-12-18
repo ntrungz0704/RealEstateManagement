@@ -30,6 +30,7 @@ import {
 import {
   DEFAULT_PROPERTY_TYPES,
   getPropertyTypeDefinition,
+  isValidCalendarDate,
   type CustomFieldDefinition,
 } from "./propertyTypeConfig.js";
 import { VERIFICATION_GROUPS } from "./verificationConstants.js";
@@ -282,11 +283,11 @@ function validateCustomFieldValue(
       return trimmed;
     }
     case "DATE": {
-      if (Number.isNaN(Date.parse(trimmed))) {
+      if (!isValidCalendarDate(trimmed)) {
         throw new PropertyError(
           "INVALID_CUSTOM_FIELD_VALUE",
           400,
-          `Trường "${def.fieldLabel}" phải là ngày hợp lệ.`,
+          `Trường "${def.fieldLabel}" phải là ngày hợp lệ (YYYY-MM-DD).`,
         );
       }
       return trimmed;
