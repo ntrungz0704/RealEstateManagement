@@ -49,7 +49,12 @@ export const HISTORICAL_PARENT_MAP: Record<string, string> = {
 };
 
 export const VALID_TX = new Set(["SALE", "RENT"]);
-export const VALID_AREA_MEASUREMENT_TYPES = new Set(["LAND", "FLOOR", "GROSS", "NET"]);
+export const VALID_AREA_MEASUREMENT_TYPES = new Set([
+  "LAND",
+  "FLOOR",
+  "GROSS",
+  "NET",
+]);
 
 export const PROVINCE_ALIASES: Record<string, string> = {
   "tp.hcm": "tp hcm",
@@ -84,7 +89,10 @@ export function normDistrict(s: unknown): string {
   return DISTRICT_ALIASES[n] ?? DISTRICT_ALIASES[norm(s)] ?? n;
 }
 
-function normalizeAreaMeasurementType(raw: unknown): { type: string; valid: boolean } {
+function normalizeAreaMeasurementType(raw: unknown): {
+  type: string;
+  valid: boolean;
+} {
   if (typeof raw !== "string") return { type: "UNKNOWN", valid: false };
   const upper = raw.trim().toUpperCase();
   if (VALID_AREA_MEASUREMENT_TYPES.has(upper)) {
@@ -104,7 +112,9 @@ function normUrl(u: unknown): string {
 }
 
 function extractUnitToken(title: unknown): string | null {
-  const m = norm(title).match(/\b([a-z]\d{1,2}\.\d{2}|t\d+-\d{2}\.\d{2}|p\.\d{3,4})\b/);
+  const m = norm(title).match(
+    /\b([a-z]\d{1,2}\.\d{2}|t\d+-\d{2}\.\d{2}|p\.\d{3,4})\b/,
+  );
   return m && m[1] ? m[1] : null;
 }
 
@@ -128,7 +138,10 @@ export interface ParsedAddress {
 export function parseAddress(raw: unknown): ParsedAddress | null {
   const n = norm(raw);
   if (!n) return null;
-  const parts = n.split(",").map((p) => p.trim()).filter(Boolean);
+  const parts = n
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
   let main = "";
   let ward: string | null = null;
   let district: string | null = null;
@@ -147,17 +160,31 @@ export function parseAddress(raw: unknown): ParsedAddress | null {
       if (province && province !== p) duplicateComponents = true;
       province = p || null;
     } else if (
-      /^(?:q\.?\s*\d+|quan\s+|h\.?\s+|huyen\s+|tx\.?\s+|thi xa\s+|tp\.?\s*thu duc\b)/.test(seg) ||
+      /^(?:q\.?\s*\d+|quan\s+|h\.?\s+|huyen\s+|tx\.?\s+|thi xa\s+|tp\.?\s*thu duc\b)/.test(
+        seg,
+      ) ||
       DISTRICT_ALIASES[segNoDot]
     ) {
       const d = normDistrict(seg);
       if (district && district !== d) duplicateComponents = true;
       district = d;
-    } else if (/^(?:p\.?\s+|phuong\s+|x\.?\s+|xa\s+|tt\.?\s+|thi tran\s+)/.test(seg)) {
-      const w = seg.replace(/^(?:p\.?\s+|phuong\s+|x\.?\s+|xa\s+|tt\.?\s+|thi tran\s+)/, "").trim();
+    } else if (
+      /^(?:p\.?\s+|phuong\s+|x\.?\s+|xa\s+|tt\.?\s+|thi tran\s+)/.test(seg)
+    ) {
+      const w = seg
+        .replace(
+          /^(?:p\.?\s+|phuong\s+|x\.?\s+|xa\s+|tt\.?\s+|thi tran\s+)/,
+          "",
+        )
+        .trim();
       if (ward && ward !== w) duplicateComponents = true;
       ward = w;
-    } else if (!main && /^\d+(?:\/\d+)*\s+/.test(seg.replace(/(^|\s)(?:d\.|duong)(?=\s|$)/g, "$1duong"))) {
+    } else if (
+      !main &&
+      /^\d+(?:\/\d+)*\s+/.test(
+        seg.replace(/(^|\s)(?:d\.|duong)(?=\s|$)/g, "$1duong"),
+      )
+    ) {
       main = seg;
     } else if (!main && /^(?:d\.|duong)\s+/.test(seg)) {
       main = seg;
@@ -180,7 +207,10 @@ export function parseAddress(raw: unknown): ParsedAddress | null {
     };
   }
 
-  const normalizedMain = main.replace(/(^|\s)(?:d\.|duong)(?=\s|$)/g, "$1duong").replace(/\s+/g, " ").trim();
+  const normalizedMain = main
+    .replace(/(^|\s)(?:d\.|duong)(?=\s|$)/g, "$1duong")
+    .replace(/\s+/g, " ")
+    .trim();
   const numMatch = normalizedMain.match(/^(\d+(?:\/\d+)*)\s+(.+)$/);
   if (numMatch && numMatch[1] && numMatch[2]) {
     const street = numMatch[2].replace(/^duong\s+/, "").trim();
@@ -209,14 +239,19 @@ export function parseAddress(raw: unknown): ParsedAddress | null {
   };
 }
 
-export function classifyAddress(rawA: unknown, rawB: unknown): "EXACT" | "PARTIAL" | "CONFLICT" | "UNKNOWN" {
+export function classifyAddress(
+  rawA: unknown,
+  rawB: unknown,
+): "EXACT" | "PARTIAL" | "CONFLICT" | "UNKNOWN" {
   const pa = parseAddress(rawA);
   const pb = parseAddress(rawB);
   if (!pa || !pb) return "UNKNOWN";
   if (pa.duplicateComponents || pb.duplicateComponents) return "CONFLICT";
-  if (pa.province && pb.province && pa.province !== pb.province) return "CONFLICT";
+  if (pa.province && pb.province && pa.province !== pb.province)
+    return "CONFLICT";
   if (pa.ward && pb.ward && pa.ward !== pb.ward) return "CONFLICT";
-  if (pa.district && pb.district && pa.district !== pb.district) return "CONFLICT";
+  if (pa.district && pb.district && pa.district !== pb.district)
+    return "CONFLICT";
   if (
     pa.unrecognizedSegments.length > 0 &&
     pb.unrecognizedSegments.length > 0 &&
@@ -225,7 +260,8 @@ export function classifyAddress(rawA: unknown, rawB: unknown): "EXACT" | "PARTIA
     return "CONFLICT";
   }
   if (pa.houseNumber && pb.houseNumber) {
-    if (pa.houseNumber !== pb.houseNumber || pa.street !== pb.street) return "CONFLICT";
+    if (pa.houseNumber !== pb.houseNumber || pa.street !== pb.street)
+      return "CONFLICT";
     if (pa.hasUnrecognized || pb.hasUnrecognized) return "PARTIAL";
     if ((pa.ward && !pb.ward) || (!pa.ward && pb.ward)) return "PARTIAL";
     return "EXACT";
@@ -234,23 +270,63 @@ export function classifyAddress(rawA: unknown, rawB: unknown): "EXACT" | "PARTIA
   return "PARTIAL";
 }
 
-export function evaluatePair(a: MatchableProperty, b: MatchableProperty): MatchEvaluationResult {
-  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) || Array.isArray(b)) {
-    return { level: "LOW", decision: "NOT_DUPLICATE", score: 0, signals: [], reason: "Malformed record" };
+export function evaluatePair(
+  a: MatchableProperty,
+  b: MatchableProperty,
+): MatchEvaluationResult {
+  if (
+    !a ||
+    !b ||
+    typeof a !== "object" ||
+    typeof b !== "object" ||
+    Array.isArray(a) ||
+    Array.isArray(b)
+  ) {
+    return {
+      level: "LOW",
+      decision: "NOT_DUPLICATE",
+      score: 0,
+      signals: [],
+      reason: "Malformed record",
+    };
   }
 
-  const txA = typeof a.transactionType === "string" && VALID_TX.has(a.transactionType) ? a.transactionType : null;
-  const txB = typeof b.transactionType === "string" && VALID_TX.has(b.transactionType) ? b.transactionType : null;
+  const txA =
+    typeof a.transactionType === "string" && VALID_TX.has(a.transactionType)
+      ? a.transactionType
+      : null;
+  const txB =
+    typeof b.transactionType === "string" && VALID_TX.has(b.transactionType)
+      ? b.transactionType
+      : null;
   if (txA && txB && txA !== txB) {
-    return { level: "LOW", decision: "NOT_DUPLICATE", score: 0, signals: [], reason: "TransactionType conflict" };
+    return {
+      level: "LOW",
+      decision: "NOT_DUPLICATE",
+      score: 0,
+      signals: [],
+      reason: "TransactionType conflict",
+    };
   }
 
-  const rawPtA = typeof a.propertyTypeCode === "string" ? a.propertyTypeCode.trim().toUpperCase() : "";
-  const rawPtB = typeof b.propertyTypeCode === "string" ? b.propertyTypeCode.trim().toUpperCase() : "";
+  const rawPtA =
+    typeof a.propertyTypeCode === "string"
+      ? a.propertyTypeCode.trim().toUpperCase()
+      : "";
+  const rawPtB =
+    typeof b.propertyTypeCode === "string"
+      ? b.propertyTypeCode.trim().toUpperCase()
+      : "";
   const ptA = CANONICAL_PROPERTY_TYPES.has(rawPtA) ? rawPtA : null;
   const ptB = CANONICAL_PROPERTY_TYPES.has(rawPtB) ? rawPtB : null;
   if (ptA && ptB && ptA !== ptB) {
-    return { level: "LOW", decision: "NOT_DUPLICATE", score: 0, signals: [], reason: "PropertyTypeCode conflict" };
+    return {
+      level: "LOW",
+      decision: "NOT_DUPLICATE",
+      score: 0,
+      signals: [],
+      reason: "PropertyTypeCode conflict",
+    };
   }
 
   let ambiguousFloor = false;
@@ -258,7 +334,13 @@ export function evaluatePair(a: MatchableProperty, b: MatchableProperty): MatchE
     const unitA = extractUnitToken(a.title);
     const unitB = extractUnitToken(b.title);
     if (unitA && unitB && unitA !== unitB) {
-      return { level: "LOW", decision: "NOT_DUPLICATE", score: 0, signals: [], reason: "Apartment unit mismatch" };
+      return {
+        level: "LOW",
+        decision: "NOT_DUPLICATE",
+        score: 0,
+        signals: [],
+        reason: "Apartment unit mismatch",
+      };
     }
     if (!unitA && !unitB) {
       const fA = extractFloorOnly(a.title);
@@ -273,36 +355,81 @@ export function evaluatePair(a: MatchableProperty, b: MatchableProperty): MatchE
   const provB = normProvince(b.province);
   const embProvA = pa?.province || "";
   const embProvB = pb?.province || "";
-  if ((provA && embProvA && provA !== embProvA) || (provB && embProvB && provB !== embProvB)) {
-    return { level: "LOW", decision: "NOT_DUPLICATE", score: 0, signals: [], reason: "Structured vs embedded province conflict" };
+  if (
+    (provA && embProvA && provA !== embProvA) ||
+    (provB && embProvB && provB !== embProvB)
+  ) {
+    return {
+      level: "LOW",
+      decision: "NOT_DUPLICATE",
+      score: 0,
+      signals: [],
+      reason: "Structured vs embedded province conflict",
+    };
   }
   if (provA && provB && provA !== provB) {
-    return { level: "LOW", decision: "NOT_DUPLICATE", score: 0, signals: [], reason: "Province conflict" };
+    return {
+      level: "LOW",
+      decision: "NOT_DUPLICATE",
+      score: 0,
+      signals: [],
+      reason: "Province conflict",
+    };
   }
 
   const distA = normDistrict(a.district);
   const distB = normDistrict(b.district);
   const embDistA = pa?.district || "";
   const embDistB = pb?.district || "";
-  if ((distA && embDistA && distA !== embDistA) || (distB && embDistB && distB !== embDistB)) {
-    return { level: "LOW", decision: "NOT_DUPLICATE", score: 0, signals: [], reason: "Structured vs embedded district conflict" };
+  if (
+    (distA && embDistA && distA !== embDistA) ||
+    (distB && embDistB && distB !== embDistB)
+  ) {
+    return {
+      level: "LOW",
+      decision: "NOT_DUPLICATE",
+      score: 0,
+      signals: [],
+      reason: "Structured vs embedded district conflict",
+    };
   }
   let historicalBoundaryMatch = false;
   if (distA && distB && distA !== distB) {
-    if (HISTORICAL_PARENT_MAP[distA] === distB || HISTORICAL_PARENT_MAP[distB] === distA) {
+    if (
+      HISTORICAL_PARENT_MAP[distA] === distB ||
+      HISTORICAL_PARENT_MAP[distB] === distA
+    ) {
       historicalBoundaryMatch = true;
     } else {
-      return { level: "LOW", decision: "NOT_DUPLICATE", score: 0, signals: [], reason: "District conflict" };
+      return {
+        level: "LOW",
+        decision: "NOT_DUPLICATE",
+        score: 0,
+        signals: [],
+        reason: "District conflict",
+      };
     }
   }
 
   const addrStatus = classifyAddress(a.addressLine, b.addressLine);
   if (addrStatus === "CONFLICT") {
-    return { level: "LOW", decision: "NOT_DUPLICATE", score: 0, signals: [], reason: "Address contradiction" };
+    return {
+      level: "LOW",
+      decision: "NOT_DUPLICATE",
+      score: 0,
+      signals: [],
+      reason: "Address contradiction",
+    };
   }
 
-  const areaA = typeof a.areaSqm === "number" && Number.isFinite(a.areaSqm) && a.areaSqm > 0 ? a.areaSqm : null;
-  const areaB = typeof b.areaSqm === "number" && Number.isFinite(b.areaSqm) && b.areaSqm > 0 ? b.areaSqm : null;
+  const areaA =
+    typeof a.areaSqm === "number" && Number.isFinite(a.areaSqm) && a.areaSqm > 0
+      ? a.areaSqm
+      : null;
+  const areaB =
+    typeof b.areaSqm === "number" && Number.isFinite(b.areaSqm) && b.areaSqm > 0
+      ? b.areaSqm
+      : null;
   const semA = normalizeAreaMeasurementType(a.areaMeasurementType);
   const semB = normalizeAreaMeasurementType(b.areaMeasurementType);
   const areaComparable = semA.valid && semB.valid && semA.type === semB.type;
@@ -341,8 +468,18 @@ export function evaluatePair(a: MatchableProperty, b: MatchableProperty): MatchE
     signals.push("area_match");
   }
 
-  const priceA = typeof a.priceVnd === "number" && Number.isFinite(a.priceVnd) && a.priceVnd > 0 ? a.priceVnd : null;
-  const priceB = typeof b.priceVnd === "number" && Number.isFinite(b.priceVnd) && b.priceVnd > 0 ? b.priceVnd : null;
+  const priceA =
+    typeof a.priceVnd === "number" &&
+    Number.isFinite(a.priceVnd) &&
+    a.priceVnd > 0
+      ? a.priceVnd
+      : null;
+  const priceB =
+    typeof b.priceVnd === "number" &&
+    Number.isFinite(b.priceVnd) &&
+    b.priceVnd > 0
+      ? b.priceVnd
+      : null;
   if (priceA && priceB) {
     const diff = Math.abs(priceA - priceB) / Math.max(priceA, priceB);
     if (diff <= 0.1) {
@@ -351,8 +488,16 @@ export function evaluatePair(a: MatchableProperty, b: MatchableProperty): MatchE
     }
   }
 
-  const tokensA = new Set(norm(a.title).split(" ").filter((t) => t.length > 1));
-  const tokensB = new Set(norm(b.title).split(" ").filter((t) => t.length > 1));
+  const tokensA = new Set(
+    norm(a.title)
+      .split(" ")
+      .filter((t) => t.length > 1),
+  );
+  const tokensB = new Set(
+    norm(b.title)
+      .split(" ")
+      .filter((t) => t.length > 1),
+  );
   const inter = [...tokensA].filter((t) => tokensB.has(t)).length;
   const jaccard = inter / Math.max(1, new Set([...tokensA, ...tokensB]).size);
   if (jaccard >= 0.4) {

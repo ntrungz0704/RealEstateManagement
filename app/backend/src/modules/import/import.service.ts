@@ -400,7 +400,12 @@ export class ImportService {
             const [targetProp] = await this.db
               .select({ id: properties.id })
               .from(properties)
-              .where(and(eq(properties.id, decision.candidatePropertyId), isNull(properties.deletedAt)));
+              .where(
+                and(
+                  eq(properties.id, decision.candidatePropertyId),
+                  isNull(properties.deletedAt),
+                ),
+              );
             if (!targetProp) {
               throw new ImportHttpError(
                 409,
@@ -414,7 +419,10 @@ export class ImportService {
               .where(
                 and(
                   eq(duplicateCandidates.sourceRecordId, sourceRecordId),
-                  eq(duplicateCandidates.targetPropertyId, decision.candidatePropertyId),
+                  eq(
+                    duplicateCandidates.targetPropertyId,
+                    decision.candidatePropertyId,
+                  ),
                   eq(duplicateCandidates.status, "PENDING_REVIEW"),
                 ),
               );

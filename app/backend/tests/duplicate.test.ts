@@ -1,12 +1,25 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createSqliteConnection } from "../src/core/db/sqlite.js";
-import { applyAuthMigrations, applyPropertyMigrations, applySourceMigrations } from "../src/core/db/migrate.js";
+import {
+  applyAuthMigrations,
+  applyPropertyMigrations,
+  applySourceMigrations,
+} from "../src/core/db/migrate.js";
 import { applyDuplicateMigrations } from "../src/modules/duplicate/duplicate.migrations.js";
 import { evaluatePair } from "../src/modules/duplicate/duplicate.matcher.js";
-import { DuplicateError, DuplicateService } from "../src/modules/duplicate/duplicate.service.js";
+import {
+  DuplicateError,
+  DuplicateService,
+} from "../src/modules/duplicate/duplicate.service.js";
 import { duplicateMergeHistory } from "../src/modules/duplicate/duplicate.schema.js";
-import { properties, propertyHistory, propertyLocations, propertySources, sourceRecords } from "../src/core/db/schema.js";
+import {
+  properties,
+  propertyHistory,
+  propertyLocations,
+  propertySources,
+  sourceRecords,
+} from "../src/core/db/schema.js";
 import { eq } from "drizzle-orm";
 
 const BASE = {
@@ -25,14 +38,20 @@ const BASE = {
 
 describe("PBI-010 Duplicate Matching Policy (TQ-01)", () => {
   it("approves HIGH when all 14 mandatory gates pass", () => {
-    const res = evaluatePair(BASE, { ...BASE, externalUrl: "https://a.test/1" });
+    const res = evaluatePair(BASE, {
+      ...BASE,
+      externalUrl: "https://a.test/1",
+    });
     expect(res.level).toBe("HIGH");
     expect(res.decision).toBe("DUPLICATE");
     expect(res.score).toBeGreaterThanOrEqual(80);
   });
 
   it("rejects HIGH for unsupported structured province", () => {
-    const res = evaluatePair({ ...BASE, province: "Tỉnh XYZ" }, { ...BASE, province: "Tỉnh XYZ" });
+    const res = evaluatePair(
+      { ...BASE, province: "Tỉnh XYZ" },
+      { ...BASE, province: "Tỉnh XYZ" },
+    );
     expect(res.level).toBe("MEDIUM");
     expect(res.decision).toBe("POSSIBLE_DUPLICATE");
   });
@@ -44,13 +63,19 @@ describe("PBI-010 Duplicate Matching Policy (TQ-01)", () => {
   });
 
   it("rejects HIGH and forces LOW on structured vs embedded province conflict", () => {
-    const res = evaluatePair({ ...BASE, addressLine: "123 Nguyễn Thị Thập, Hà Nội" }, BASE);
+    const res = evaluatePair(
+      { ...BASE, addressLine: "123 Nguyễn Thị Thập, Hà Nội" },
+      BASE,
+    );
     expect(res.level).toBe("LOW");
     expect(res.decision).toBe("NOT_DUPLICATE");
   });
 
   it("rejects HIGH for incompatible areaMeasurementType", () => {
-    const res = evaluatePair({ ...BASE, areaMeasurementType: "LAND" }, { ...BASE, areaMeasurementType: "FLOOR" });
+    const res = evaluatePair(
+      { ...BASE, areaMeasurementType: "LAND" },
+      { ...BASE, areaMeasurementType: "FLOOR" },
+    );
     expect(res.level).toBe("MEDIUM");
     expect(res.decision).toBe("POSSIBLE_DUPLICATE");
   });
@@ -66,8 +91,18 @@ describe("PBI-010 Duplicate Matching Policy (TQ-01)", () => {
 
   it("never authorizes HIGH from exact_url alone", () => {
     const res = evaluatePair(
-      { ...BASE, externalUrl: "https://site.test/p/1", addressLine: null, areaSqm: null },
-      { ...BASE, externalUrl: "https://site.test/p/1", addressLine: null, areaSqm: null },
+      {
+        ...BASE,
+        externalUrl: "https://site.test/p/1",
+        addressLine: null,
+        areaSqm: null,
+      },
+      {
+        ...BASE,
+        externalUrl: "https://site.test/p/1",
+        addressLine: null,
+        areaSqm: null,
+      },
     );
     expect(res.level).toBe("MEDIUM");
   });
@@ -198,40 +233,69 @@ describe("PBI-010 Duplicate Merge & Undo Merge Integrity", () => {
     expect(merged.status).toBe("MERGED");
 
     // Verified target notes must NOT be overwritten
-    const [targetAfterMerge] = await dbConn.db.select().from(properties).where(eq(properties.id, targetId));
+    const [targetAfterMerge] = await dbConn.db
+      .select()
+      .from(properties)
+      .where(eq(properties.id, targetId));
     expect(targetAfterMerge.notes).toBe("Verified notes");
 
     // Source property is soft-deleted, source_record reassigned to target
-    const [sourceAfterMerge] = await dbConn.db.select().from(properties).where(eq(properties.id, sourcePropId));
+    const [sourceAfterMerge] = await dbConn.db
+      .select()
+      .from(properties)
+      .where(eq(properties.id, sourcePropId));
     expect(sourceAfterMerge.deletedAt).not.toBeNull();
-    const [srAfterMerge] = await dbConn.db.select().from(sourceRecords).where(eq(sourceRecords.id, srId));
+    const [srAfterMerge] = await dbConn.db
+      .select()
+      .from(sourceRecords)
+      .where(eq(sourceRecords.id, srId));
     expect(srAfterMerge.propertyId).toBe(targetId);
 
     // Repeated merge must fail with 409
     await expect(
-      service.mergeDuplicate({ candidateId: cand.id, sourcePropertyId: sourcePropId, targetPropertyId: targetId }),
+      service.mergeDuplicate({
+        candidateId: cand.id,
+        sourcePropertyId: sourcePropId,
+        targetPropertyId: targetId,
+      }),
     ).rejects.toBeInstanceOf(DuplicateError);
 
     // Undo merge restores source property and source_record
     const undone = await service.undoMerge(merged.id, "Nhầm lẫn");
     expect(undone.status).toBe("UNDONE");
 
-    const [sourceAfterUndo] = await dbConn.db.select().from(properties).where(eq(properties.id, sourcePropId));
+    const [sourceAfterUndo] = await dbConn.db
+      .select()
+      .from(properties)
+      .where(eq(properties.id, sourcePropId));
     expect(sourceAfterUndo.deletedAt).toBeNull();
-    const [srAfterUndo] = await dbConn.db.select().from(sourceRecords).where(eq(sourceRecords.id, srId));
+    const [srAfterUndo] = await dbConn.db
+      .select()
+      .from(sourceRecords)
+      .where(eq(sourceRecords.id, srId));
     expect(srAfterUndo.propertyId).toBe(sourcePropId);
 
     // Pre-existing target source_record must remain on targetId
-    const [targetSrAfterUndo] = await dbConn.db.select().from(sourceRecords).where(eq(sourceRecords.id, targetSrId));
+    const [targetSrAfterUndo] = await dbConn.db
+      .select()
+      .from(sourceRecords)
+      .where(eq(sourceRecords.id, targetSrId));
     expect(targetSrAfterUndo.propertyId).toBe(targetId);
 
     // Repeated undo must fail with 409
-    await expect(service.undoMerge(merged.id, "Again")).rejects.toBeInstanceOf(DuplicateError);
+    await expect(service.undoMerge(merged.id, "Again")).rejects.toBeInstanceOf(
+      DuplicateError,
+    );
 
     // Property history has both MERGED and UNDONE entries
-    const history = await dbConn.db.select().from(propertyHistory).where(eq(propertyHistory.propertyId, targetId));
+    const history = await dbConn.db
+      .select()
+      .from(propertyHistory)
+      .where(eq(propertyHistory.propertyId, targetId));
     expect(history.some((h) => h.fieldName === "duplicate_merge")).toBe(true);
-    expect(history.some((h) => h.fieldName === "duplicate_undo_merge")).toBe(true);
+    expect(history.some((h) => h.fieldName === "duplicate_undo_merge")).toBe(
+      true,
+    );
   });
 
   it("restores exact original status (LINKED, AUTO_MERGED, IMPORTED, PENDING_REVIEW) for multiple SourceRecords", async () => {
@@ -280,8 +344,20 @@ describe("PBI-010 Duplicate Merge & Undo Merge Integrity", () => {
       },
     ]);
     await dbConn.db.insert(propertyLocations).values([
-      { id: randomUUID(), propertyId: targetId, province: "TP.HCM", district: "Quận 7", fullAddress: "10 Nguyễn Thị Thập" },
-      { id: randomUUID(), propertyId: sourcePropId, province: "TP.HCM", district: "Quận 7", fullAddress: "10 Nguyễn Thị Thập" },
+      {
+        id: randomUUID(),
+        propertyId: targetId,
+        province: "TP.HCM",
+        district: "Quận 7",
+        fullAddress: "10 Nguyễn Thị Thập",
+      },
+      {
+        id: randomUUID(),
+        propertyId: sourcePropId,
+        province: "TP.HCM",
+        district: "Quận 7",
+        fullAddress: "10 Nguyễn Thị Thập",
+      },
     ]);
 
     const srLinked = randomUUID();
@@ -290,21 +366,84 @@ describe("PBI-010 Duplicate Merge & Undo Merge Integrity", () => {
     const srPending = randomUUID();
     const srUnrelated = randomUUID();
     await dbConn.db.insert(sourceRecords).values([
-      { id: srLinked, sourceId: srcProfileId, propertyId: sourcePropId, status: "LINKED", rawPayload: "{}", normalizedPayload: "{}", createdAt: now, updatedAt: now },
-      { id: srAuto, sourceId: srcProfileId, propertyId: sourcePropId, status: "AUTO_MERGED", rawPayload: "{}", normalizedPayload: "{}", createdAt: now, updatedAt: now },
-      { id: srImported, sourceId: srcProfileId, propertyId: sourcePropId, status: "IMPORTED", rawPayload: "{}", normalizedPayload: "{}", createdAt: now, updatedAt: now },
-      { id: srPending, sourceId: srcProfileId, propertyId: sourcePropId, status: "PENDING_REVIEW", rawPayload: "{}", normalizedPayload: "{}", createdAt: now, updatedAt: now },
-      { id: srUnrelated, sourceId: srcProfileId, propertyId: targetId, status: "IMPORTED", rawPayload: "{}", normalizedPayload: "{}", createdAt: now, updatedAt: now },
+      {
+        id: srLinked,
+        sourceId: srcProfileId,
+        propertyId: sourcePropId,
+        status: "LINKED",
+        rawPayload: "{}",
+        normalizedPayload: "{}",
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: srAuto,
+        sourceId: srcProfileId,
+        propertyId: sourcePropId,
+        status: "AUTO_MERGED",
+        rawPayload: "{}",
+        normalizedPayload: "{}",
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: srImported,
+        sourceId: srcProfileId,
+        propertyId: sourcePropId,
+        status: "IMPORTED",
+        rawPayload: "{}",
+        normalizedPayload: "{}",
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: srPending,
+        sourceId: srcProfileId,
+        propertyId: sourcePropId,
+        status: "PENDING_REVIEW",
+        rawPayload: "{}",
+        normalizedPayload: "{}",
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: srUnrelated,
+        sourceId: srcProfileId,
+        propertyId: targetId,
+        status: "IMPORTED",
+        rawPayload: "{}",
+        normalizedPayload: "{}",
+        createdAt: now,
+        updatedAt: now,
+      },
     ]);
 
-    const merged = await service.mergeDuplicate({ sourcePropertyId: sourcePropId, targetPropertyId: targetId });
+    const merged = await service.mergeDuplicate({
+      sourcePropertyId: sourcePropId,
+      targetPropertyId: targetId,
+    });
     await service.undoMerge(merged.id, "Undo multi");
 
-    const [r1] = await dbConn.db.select().from(sourceRecords).where(eq(sourceRecords.id, srLinked));
-    const [r2] = await dbConn.db.select().from(sourceRecords).where(eq(sourceRecords.id, srAuto));
-    const [r3] = await dbConn.db.select().from(sourceRecords).where(eq(sourceRecords.id, srImported));
-    const [r4] = await dbConn.db.select().from(sourceRecords).where(eq(sourceRecords.id, srPending));
-    const [r5] = await dbConn.db.select().from(sourceRecords).where(eq(sourceRecords.id, srUnrelated));
+    const [r1] = await dbConn.db
+      .select()
+      .from(sourceRecords)
+      .where(eq(sourceRecords.id, srLinked));
+    const [r2] = await dbConn.db
+      .select()
+      .from(sourceRecords)
+      .where(eq(sourceRecords.id, srAuto));
+    const [r3] = await dbConn.db
+      .select()
+      .from(sourceRecords)
+      .where(eq(sourceRecords.id, srImported));
+    const [r4] = await dbConn.db
+      .select()
+      .from(sourceRecords)
+      .where(eq(sourceRecords.id, srPending));
+    const [r5] = await dbConn.db
+      .select()
+      .from(sourceRecords)
+      .where(eq(sourceRecords.id, srUnrelated));
     expect(r1.status).toBe("LINKED");
     expect(r1.propertyId).toBe(sourcePropId);
     expect(r2.status).toBe("AUTO_MERGED");
@@ -380,7 +519,9 @@ describe("PBI-010 Duplicate Merge & Undo Merge Integrity", () => {
       previousTargetSnapshotJson: "{}",
       reassignedSourceRecordIdsJson: JSON.stringify([srId]),
       reassignedSourceRecordsJson: null,
-      mergeOwnedMutationsJson: JSON.stringify([{ field: "notes", oldValue: "", newValue: "Merged note" }]),
+      mergeOwnedMutationsJson: JSON.stringify([
+        { field: "notes", oldValue: "", newValue: "Merged note" },
+      ]),
       status: "MERGED",
       mergedAt: now,
       createdAt: now,
@@ -391,11 +532,26 @@ describe("PBI-010 Duplicate Merge & Undo Merge Integrity", () => {
       statusCode: 409,
     });
 
-    const [sourceAfter] = await dbConn.db.select().from(properties).where(eq(properties.id, sourcePropId));
-    const [targetAfter] = await dbConn.db.select().from(properties).where(eq(properties.id, targetId));
-    const [srAfter] = await dbConn.db.select().from(sourceRecords).where(eq(sourceRecords.id, srId));
-    const [mergeAfter] = await dbConn.db.select().from(duplicateMergeHistory).where(eq(duplicateMergeHistory.id, mergeId));
-    const histAfter = await dbConn.db.select().from(propertyHistory).where(eq(propertyHistory.propertyId, targetId));
+    const [sourceAfter] = await dbConn.db
+      .select()
+      .from(properties)
+      .where(eq(properties.id, sourcePropId));
+    const [targetAfter] = await dbConn.db
+      .select()
+      .from(properties)
+      .where(eq(properties.id, targetId));
+    const [srAfter] = await dbConn.db
+      .select()
+      .from(sourceRecords)
+      .where(eq(sourceRecords.id, srId));
+    const [mergeAfter] = await dbConn.db
+      .select()
+      .from(duplicateMergeHistory)
+      .where(eq(duplicateMergeHistory.id, mergeId));
+    const histAfter = await dbConn.db
+      .select()
+      .from(propertyHistory)
+      .where(eq(propertyHistory.propertyId, targetId));
 
     expect(sourceAfter.deletedAt).toBe(now);
     expect(targetAfter.notes).toBe("Merged note");

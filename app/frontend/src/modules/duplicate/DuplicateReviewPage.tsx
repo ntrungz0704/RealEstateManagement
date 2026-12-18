@@ -27,19 +27,29 @@ interface MergeHistoryItem {
 export function DuplicateReviewPage() {
   const queryClient = useQueryClient();
 
-  const { data: candData, isLoading: loadingCands } = useQuery<{ items: DuplicateCandidate[] }>({
+  const { data: candData, isLoading: loadingCands } = useQuery<{
+    items: DuplicateCandidate[];
+  }>({
     queryKey: ["duplicates", "candidates"],
     queryFn: async () => {
-      const res = await fetch("/api/v1/duplicates/candidates?status=PENDING_REVIEW", { credentials: "include" });
-      if (!res.ok) throw new Error("Không thể tải danh sách nghi vấn trùng lặp");
+      const res = await fetch(
+        "/api/v1/duplicates/candidates?status=PENDING_REVIEW",
+        { credentials: "include" },
+      );
+      if (!res.ok)
+        throw new Error("Không thể tải danh sách nghi vấn trùng lặp");
       return res.json();
     },
   });
 
-  const { data: histData, isLoading: loadingHist } = useQuery<{ items: MergeHistoryItem[] }>({
+  const { data: histData, isLoading: loadingHist } = useQuery<{
+    items: MergeHistoryItem[];
+  }>({
     queryKey: ["duplicates", "history"],
     queryFn: async () => {
-      const res = await fetch("/api/v1/duplicates/history", { credentials: "include" });
+      const res = await fetch("/api/v1/duplicates/history", {
+        credentials: "include",
+      });
       if (!res.ok) throw new Error("Không thể tải lịch sử gộp trùng lặp");
       return res.json();
     },
@@ -85,7 +95,9 @@ export function DuplicateReviewPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ reason: "Hoàn tác từ giao diện quản lý trùng lặp" }),
+        body: JSON.stringify({
+          reason: "Hoàn tác từ giao diện quản lý trùng lặp",
+        }),
       });
       if (!res.ok) throw new Error("Không thể hoàn tác gộp trùng lặp");
       return res.json();
@@ -113,16 +125,23 @@ export function DuplicateReviewPage() {
           {loadingCands ? (
             <p className="text-sm text-slate-500">Đang tải...</p>
           ) : candidates.length === 0 ? (
-            <p className="text-sm text-slate-500">Không có bản ghi nghi vấn trùng lặp nào đang chờ duyệt.</p>
+            <p className="text-sm text-slate-500">
+              Không có bản ghi nghi vấn trùng lặp nào đang chờ duyệt.
+            </p>
           ) : (
             <div className="divide-y divide-slate-100">
               {candidates.map((c) => (
-                <div key={c.id} className="flex flex-wrap items-center justify-between gap-4 py-3">
+                <div
+                  key={c.id}
+                  className="flex flex-wrap items-center justify-between gap-4 py-3"
+                >
                   <div>
                     <div className="text-sm font-medium text-slate-900">
                       Điểm: {c.score} ({c.tier}) — Đích: {c.targetPropertyId}
                     </div>
-                    {c.reason && <div className="text-xs text-slate-500">{c.reason}</div>}
+                    {c.reason && (
+                      <div className="text-xs text-slate-500">{c.reason}</div>
+                    )}
                   </div>
                   <div className="flex items-center gap-2">
                     <button
@@ -149,15 +168,22 @@ export function DuplicateReviewPage() {
         </section>
 
         <section className="rounded-lg border border-slate-200 bg-white p-4">
-          <h2 className="mb-3 text-base font-semibold text-slate-900">Lịch sử gộp & Hoàn tác</h2>
+          <h2 className="mb-3 text-base font-semibold text-slate-900">
+            Lịch sử gộp & Hoàn tác
+          </h2>
           {loadingHist ? (
             <p className="text-sm text-slate-500">Đang tải...</p>
           ) : history.length === 0 ? (
-            <p className="text-sm text-slate-500">Chưa có lịch sử gộp trùng lặp.</p>
+            <p className="text-sm text-slate-500">
+              Chưa có lịch sử gộp trùng lặp.
+            </p>
           ) : (
             <div className="divide-y divide-slate-100">
               {history.map((h) => (
-                <div key={h.id} className="flex flex-wrap items-center justify-between gap-4 py-3">
+                <div
+                  key={h.id}
+                  className="flex flex-wrap items-center justify-between gap-4 py-3"
+                >
                   <div>
                     <div className="text-sm font-medium text-slate-900">
                       Đích: {h.targetPropertyId} — Trạng thái: {h.status}

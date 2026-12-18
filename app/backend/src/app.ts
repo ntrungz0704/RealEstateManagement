@@ -125,7 +125,11 @@ export async function buildApp(
   registerVerificationRoutes(app, authService, verificationService);
   registerMediaRoutes(app, authService, mediaService);
   const duplicateService = new DuplicateService(dbConn.db);
-  const importService = new ImportService(dbConn.db, propertyService, duplicateService);
+  const importService = new ImportService(
+    dbConn.db,
+    propertyService,
+    duplicateService,
+  );
   registerImportRoutes(app, authService, importService);
   registerDuplicateRoutes(app, authService, duplicateService);
 
