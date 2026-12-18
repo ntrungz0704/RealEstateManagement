@@ -26,13 +26,20 @@ export type BackupErrorCode =
   | "BACKUP_FINALIZATION_FAILED";
 
 export class BackupServiceError extends Error {
+  public cleanupError?: string;
+
   constructor(
     public readonly code: BackupErrorCode,
     message: string,
     public readonly statusCode: number = 500,
+    options?: { cause?: unknown; cleanupError?: string },
   ) {
-    super(message);
+    super(
+      message,
+      options?.cause !== undefined ? { cause: options.cause } : undefined,
+    );
     this.name = "BackupServiceError";
+    if (options?.cleanupError) this.cleanupError = options.cleanupError;
   }
 }
 
@@ -350,15 +357,33 @@ export class BackupService {
         createdAt,
       };
     } catch (err) {
+      let cleanupError: string | undefined;
       if (stagingDir) {
-        await fs
-          .rm(stagingDir, { recursive: true, force: true })
-          .catch(() => {});
+        try {
+          await fs.rm(stagingDir, { recursive: true, force: true });
+        } catch (cleanupErr) {
+          cleanupError =
+            cleanupErr instanceof Error
+              ? cleanupErr.message
+              : String(cleanupErr);
+        }
+      }
+      if (err instanceof BackupServiceError) {
+        if (cleanupError) err.cleanupError = cleanupError;
+        throw err;
       }
       if (err instanceof BackupManifestError) {
-        throw new BackupServiceError("INVALID_MANIFEST", err.message, 400);
+        throw new BackupServiceError("INVALID_MANIFEST", err.message, 400, {
+          cause: err,
+          cleanupError,
+        });
       }
-      throw err;
+      throw new BackupServiceError(
+        "BACKUP_FINALIZATION_FAILED",
+        "Lỗi hệ thống tệp trong quá trình sao lưu.",
+        500,
+        { cause: err, cleanupError },
+      );
     } finally {
       appMaintenanceLock.release(lockHandle.token);
     }
