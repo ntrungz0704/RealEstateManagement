@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSqliteConnection } from "../../core/db/sqlite.js";
 import {
   applyAuthMigrations,
@@ -19,6 +19,10 @@ describe("WP-02 BackupService Integration & Security", () => {
   let mediaDir: string;
   let dbConn: Awaited<ReturnType<typeof createSqliteConnection>>;
   const service = new BackupService();
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
   beforeEach(async () => {
     tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), "rem-wp02-"));
@@ -189,5 +193,74 @@ describe("WP-02 BackupService Integration & Security", () => {
         .rm(isolatedTrusted, { recursive: true, force: true })
         .catch(() => {});
     }
+  });
+
+  it("maps non-ENOENT fs.access errors (e.g. EACCES) to BackupServiceError INVALID_DESTINATION and releases lock", async () => {
+    const destDir = path.join(tmpRoot, "backup-eacces");
+    const eacces = Object.assign(new Error("permission denied"), {
+      code: "EACCES",
+    });
+    const origAccess = fs.access.bind(fs);
+    vi.spyOn(fs, "access").mockImplementation(async (target, mode) => {
+      if (path.resolve(String(target)) === path.resolve(destDir)) {
+        throw eacces;
+      }
+      return origAccess(target, mode);
+    });
+
+    await expect(
+      service.createBackup({
+        destinationDir: destDir,
+        client: dbConn.client,
+        databasePath: dbPath,
+        mediaStorageDir: mediaDir,
+        trustedDataDir,
+        schemaVersion: "v1-test",
+      }),
+    ).rejects.toMatchObject({
+      name: "BackupServiceError",
+      code: "INVALID_DESTINATION",
+      statusCode: 400,
+      cause: eacces,
+    });
+    expect(appMaintenanceLock.getStatus().locked).toBe(false);
+  });
+
+  it("maps fs.copyFile failure to BackupServiceError, preserves primary error when fs.rm cleanup fails, exposes cleanupError, and releases lock", async () => {
+    const destDir = path.join(tmpRoot, "backup-copy-rm-fail");
+    await fs.writeFile(path.join(mediaDir, "photo.jpg"), "fake-image-bytes");
+    const copyErr = Object.assign(new Error("disk full"), { code: "ENOSPC" });
+    const rmErr = Object.assign(new Error("cleanup failed"), { code: "EPERM" });
+
+    vi.spyOn(fs, "copyFile").mockRejectedValueOnce(copyErr);
+    const origRm = fs.rm.bind(fs);
+    vi.spyOn(fs, "rm").mockImplementation(async (target, options) => {
+      if (String(target).includes(".staging-")) {
+        throw rmErr;
+      }
+      return origRm(target, options);
+    });
+
+    let caught: unknown;
+    try {
+      await service.createBackup({
+        destinationDir: destDir,
+        client: dbConn.client,
+        databasePath: dbPath,
+        mediaStorageDir: mediaDir,
+        trustedDataDir,
+        schemaVersion: "v1-test",
+      });
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(BackupServiceError);
+    expect(caught).toMatchObject({
+      code: "BACKUP_FINALIZATION_FAILED",
+      cleanupError: "cleanup failed",
+    });
+    expect((caught as BackupServiceError).cause).toBe(copyErr);
+    expect(appMaintenanceLock.getStatus().locked).toBe(false);
   });
 });
