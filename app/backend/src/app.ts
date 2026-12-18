@@ -127,7 +127,7 @@ export async function buildApp(
   const duplicateService = new DuplicateService(dbConn.db);
   const importService = new ImportService(dbConn.db, propertyService, duplicateService);
   registerImportRoutes(app, authService, importService);
-  registerDuplicateRoutes(app, duplicateService);
+  registerDuplicateRoutes(app, authService, duplicateService);
 
   app.addHook("onClose", async () => {
     dbConn.close();

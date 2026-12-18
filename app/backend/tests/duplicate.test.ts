@@ -5,7 +5,7 @@ import { applyAuthMigrations, applyPropertyMigrations, applySourceMigrations } f
 import { applyDuplicateMigrations } from "../src/modules/duplicate/duplicate.migrations.js";
 import { evaluatePair } from "../src/modules/duplicate/duplicate.matcher.js";
 import { DuplicateError, DuplicateService } from "../src/modules/duplicate/duplicate.service.js";
-import { properties, propertyHistory, propertySources, sourceRecords } from "../src/core/db/schema.js";
+import { properties, propertyHistory, propertyLocations, propertySources, sourceRecords } from "../src/core/db/schema.js";
 import { eq } from "drizzle-orm";
 
 const BASE = {
@@ -136,17 +136,49 @@ describe("PBI-010 Duplicate Merge & Undo Merge Integrity", () => {
       },
     ]);
 
+    await dbConn.db.insert(propertyLocations).values([
+      {
+        id: randomUUID(),
+        propertyId: targetId,
+        province: "TP.HCM",
+        district: "Quận 7",
+        ward: "Tân Phong",
+        fullAddress: "123 Nguyễn Thị Thập, P. Tân Phong, Quận 7, TP.HCM",
+      },
+      {
+        id: randomUUID(),
+        propertyId: sourcePropId,
+        province: "TP.HCM",
+        district: "Quận 7",
+        ward: "Tân Phong",
+        fullAddress: "123 Nguyễn Thị Thập, P. Tân Phong, Quận 7, TP.HCM",
+      },
+    ]);
+
+    const targetSrId = randomUUID();
     const srId = randomUUID();
-    await dbConn.db.insert(sourceRecords).values({
-      id: srId,
-      sourceId: srcProfileId,
-      propertyId: sourcePropId,
-      status: "IMPORTED",
-      rawPayload: "{}",
-      normalizedPayload: "{}",
-      createdAt: now,
-      updatedAt: now,
-    });
+    await dbConn.db.insert(sourceRecords).values([
+      {
+        id: targetSrId,
+        sourceId: srcProfileId,
+        propertyId: targetId,
+        status: "IMPORTED",
+        rawPayload: "{}",
+        normalizedPayload: "{}",
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: srId,
+        sourceId: srcProfileId,
+        propertyId: sourcePropId,
+        status: "IMPORTED",
+        rawPayload: "{}",
+        normalizedPayload: "{}",
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
 
     const cand = await service.createCandidate({
       sourcePropertyId: sourcePropId,
@@ -187,6 +219,10 @@ describe("PBI-010 Duplicate Merge & Undo Merge Integrity", () => {
     expect(sourceAfterUndo.deletedAt).toBeNull();
     const [srAfterUndo] = await dbConn.db.select().from(sourceRecords).where(eq(sourceRecords.id, srId));
     expect(srAfterUndo.propertyId).toBe(sourcePropId);
+
+    // Pre-existing target source_record must remain on targetId
+    const [targetSrAfterUndo] = await dbConn.db.select().from(sourceRecords).where(eq(sourceRecords.id, targetSrId));
+    expect(targetSrAfterUndo.propertyId).toBe(targetId);
 
     // Repeated undo must fail with 409
     await expect(service.undoMerge(merged.id, "Again")).rejects.toBeInstanceOf(DuplicateError);

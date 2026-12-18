@@ -1,6 +1,12 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import type { AuthService } from "../auth/auth.service.js";
+import { createRequireAuth } from "../auth/auth.routes.js";
 import { DuplicateError, DuplicateService } from "./duplicate.service.js";
+
+const statusQuerySchema = z.object({
+  status: z.enum(["PENDING_REVIEW", "MERGED", "DISMISSED", "UNDONE"]).optional(),
+});
 
 const mergeBodySchema = z.object({
   candidateId: z.string().min(1).optional().nullable(),
@@ -12,14 +18,19 @@ const undoBodySchema = z.object({
   reason: z.string().max(500).optional().nullable(),
 });
 
-export function registerDuplicateRoutes(app: FastifyInstance, service: DuplicateService) {
-  app.get("/api/v1/duplicates/candidates", async (request, reply) => {
-    const query = request.query as { status?: string };
-    const items = await service.listCandidates(query.status);
+export function registerDuplicateRoutes(app: FastifyInstance, authService: AuthService, service: DuplicateService) {
+  const requireAuth = createRequireAuth(authService);
+
+  app.get("/api/v1/duplicates/candidates", { preHandler: [requireAuth] }, async (request, reply) => {
+    const parsed = statusQuerySchema.safeParse(request.query);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "VALIDATION_ERROR", message: "Trạng thái lọc không hợp lệ." });
+    }
+    const items = await service.listCandidates(parsed.data.status);
     return reply.send({ items });
   });
 
-  app.post("/api/v1/duplicates/candidates/:id/dismiss", async (request, reply) => {
+  app.post("/api/v1/duplicates/candidates/:id/dismiss", { preHandler: [requireAuth] }, async (request, reply) => {
     const { id } = request.params as { id: string };
     try {
       const updated = await service.dismissCandidate(id);
@@ -32,7 +43,7 @@ export function registerDuplicateRoutes(app: FastifyInstance, service: Duplicate
     }
   });
 
-  app.post("/api/v1/duplicates/merge", async (request, reply) => {
+  app.post("/api/v1/duplicates/merge", { preHandler: [requireAuth] }, async (request, reply) => {
     const parsed = mergeBodySchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.status(400).send({ error: "VALIDATION_ERROR", message: "Dữ liệu gộp trùng lặp không hợp lệ." });
@@ -48,12 +59,12 @@ export function registerDuplicateRoutes(app: FastifyInstance, service: Duplicate
     }
   });
 
-  app.get("/api/v1/duplicates/history", async (_request, reply) => {
+  app.get("/api/v1/duplicates/history", { preHandler: [requireAuth] }, async (_request, reply) => {
     const items = await service.listMergeHistory();
     return reply.send({ items });
   });
 
-  app.post("/api/v1/duplicates/history/:id/undo", async (request, reply) => {
+  app.post("/api/v1/duplicates/history/:id/undo", { preHandler: [requireAuth] }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const parsed = undoBodySchema.safeParse(request.body ?? {});
     if (!parsed.success) {

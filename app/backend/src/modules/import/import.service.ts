@@ -12,6 +12,7 @@ import {
 import { withDbTransaction } from "../../core/db/transaction.js";
 import { DEFAULT_PROPERTY_TYPES } from "../property/propertyTypeConfig.js";
 import type { PropertyService } from "../property/property.service.js";
+import { duplicateCandidates } from "../duplicate/duplicate.schema.js";
 import { mapAndNormalizeRow } from "./import.normalizer.js";
 import {
   defaultDuplicateDecisionProvider,
@@ -373,14 +374,44 @@ export class ImportService {
               updatedAt: now,
             });
 
+            const crawlResultId = crypto.randomUUID();
             await this.db.insert(crawlResults).values({
-              id: crypto.randomUUID(),
+              id: crawlResultId,
               crawlJobId: jobId,
               sourceRecordId,
               rowNumber: row.rowNumber,
               status: "PENDING_REVIEW",
               createdAt: now,
             });
+
+            if (decision.candidatePropertyId) {
+              const existingCand = await this.db
+                .select({ id: duplicateCandidates.id })
+                .from(duplicateCandidates)
+                .where(
+                  and(
+                    eq(duplicateCandidates.sourceRecordId, sourceRecordId),
+                    eq(duplicateCandidates.targetPropertyId, decision.candidatePropertyId),
+                    eq(duplicateCandidates.status, "PENDING_REVIEW"),
+                  ),
+                );
+              if (existingCand.length === 0) {
+                await this.db.insert(duplicateCandidates).values({
+                  id: crypto.randomUUID(),
+                  sourcePropertyId: null,
+                  targetPropertyId: decision.candidatePropertyId,
+                  sourceRecordId,
+                  crawlResultId,
+                  score: 60,
+                  tier: "MEDIUM",
+                  signalsJson: JSON.stringify([]),
+                  status: "PENDING_REVIEW",
+                  reason: decision.reason ?? "Nghi vấn trùng lặp từ import",
+                  createdAt: now,
+                  updatedAt: now,
+                });
+              }
+            }
           });
 
           pendingDuplicateCount++;

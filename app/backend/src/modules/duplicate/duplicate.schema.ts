@@ -24,6 +24,8 @@ export const duplicateMergeHistory = sqliteTable("duplicate_merge_history", {
   previousTargetSnapshotJson: text("previous_target_snapshot_json").notNull(),
   previousSourceSnapshotJson: text("previous_source_snapshot_json"),
   previousSourceRecordPropertyId: text("previous_source_record_property_id"),
+  reassignedSourceRecordIdsJson: text("reassigned_source_record_ids_json"),
+  mergeOwnedMutationsJson: text("merge_owned_mutations_json"),
   status: text("status").notNull(), // MERGED | UNDONE
   mergedAt: text("merged_at").notNull(),
   undoneAt: text("undone_at"),

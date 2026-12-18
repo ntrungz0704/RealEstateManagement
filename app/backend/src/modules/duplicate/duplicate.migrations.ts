@@ -28,6 +28,8 @@ export async function applyDuplicateMigrations(client: Client): Promise<void> {
       previous_target_snapshot_json TEXT NOT NULL,
       previous_source_snapshot_json TEXT,
       previous_source_record_property_id TEXT,
+      reassigned_source_record_ids_json TEXT,
+      merge_owned_mutations_json TEXT,
       status TEXT NOT NULL,
       merged_at TEXT NOT NULL,
       undone_at TEXT,
@@ -35,4 +37,12 @@ export async function applyDuplicateMigrations(client: Client): Promise<void> {
       created_at TEXT NOT NULL
     )
   `);
+
+  for (const col of ["reassigned_source_record_ids_json TEXT", "merge_owned_mutations_json TEXT"]) {
+    try {
+      await client.execute(`ALTER TABLE duplicate_merge_history ADD COLUMN ${col}`);
+    } catch {
+      // Column already exists
+    }
+  }
 }
