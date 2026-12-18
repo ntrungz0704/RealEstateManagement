@@ -182,7 +182,16 @@ export class BackupService {
         );
       } catch (err) {
         if (err instanceof BackupServiceError) throw err;
-        // Destination does not exist — expected
+        const code = (err as NodeJS.ErrnoException)?.code;
+        if (code !== "ENOENT") {
+          throw new BackupServiceError(
+            "INVALID_DESTINATION",
+            "Không thể kiểm tra thư mục đích sao lưu.",
+            400,
+            { cause: err },
+          );
+        }
+        // Destination does not exist (ENOENT) — expected
       }
 
       const generationId = createGenerationId();
