@@ -51,6 +51,7 @@ describe("WP-02 BackupService Integration & Security", () => {
       databasePath: dbPath,
       mediaStorageDir: mediaDir,
       trustedDataDir,
+      schemaVersion: "v1-test",
     });
 
     expect(res.mediaFileCount).toBe(1);
@@ -86,6 +87,7 @@ describe("WP-02 BackupService Integration & Security", () => {
         databasePath: dbPath,
         mediaStorageDir: mediaDir,
         trustedDataDir,
+        schemaVersion: "v1-test",
       }),
     ).rejects.toMatchObject({ code: "DESTINATION_EXISTS" });
 
@@ -96,6 +98,7 @@ describe("WP-02 BackupService Integration & Security", () => {
         databasePath: dbPath,
         mediaStorageDir: mediaDir,
         trustedDataDir,
+        schemaVersion: "v1-test",
       }),
     ).rejects.toMatchObject({ code: "INVALID_DESTINATION" });
 
@@ -112,11 +115,57 @@ describe("WP-02 BackupService Integration & Security", () => {
           databasePath: dbPath,
           mediaStorageDir: mediaDir,
           trustedDataDir,
+          schemaVersion: "v1-test",
         }),
       ).rejects.toBeInstanceOf(BackupServiceError);
     } finally {
       appMaintenanceLock.release(handle.token);
     }
     expect(appMaintenanceLock.getStatus().locked).toBe(false);
+  });
+
+  it("fails closed when media root is missing or schemaVersion is missing, and preserves filename whitespace", async () => {
+    await expect(
+      service.createBackup({
+        destinationDir: path.join(tmpRoot, "bk-no-schema"),
+        client: dbConn.client,
+        databasePath: dbPath,
+        mediaStorageDir: mediaDir,
+        trustedDataDir,
+        schemaVersion: "",
+      }),
+    ).rejects.toMatchObject({ code: "INVALID_MANIFEST" });
+
+    await expect(
+      service.createBackup({
+        destinationDir: path.join(tmpRoot, "bk-missing-media"),
+        client: dbConn.client,
+        databasePath: dbPath,
+        mediaStorageDir: path.join(tmpRoot, "nonexistent-media"),
+        trustedDataDir,
+        schemaVersion: "v1-test",
+      }),
+    ).rejects.toMatchObject({ code: "MEDIA_COPY_FAILED" });
+
+    const spacedFile = path.join(mediaDir, "prop-1", "my photo.jpg");
+    await fs.mkdir(path.dirname(spacedFile), { recursive: true });
+    await fs.writeFile(spacedFile, Buffer.from("spaced"));
+    const dest = path.join(tmpRoot, "bk-spaced");
+    const res = await service.createBackup({
+      destinationDir: dest,
+      client: dbConn.client,
+      databasePath: dbPath,
+      mediaStorageDir: mediaDir,
+      trustedDataDir,
+      schemaVersion: "v1-test",
+    });
+    const manifest = parseBackupManifest(
+      JSON.parse(await fs.readFile(res.manifestPath, "utf8")),
+    );
+    expect(
+      manifest.files.some(
+        (f) => f.relativePath === "media/prop-1/my photo.jpg",
+      ),
+    ).toBe(true);
   });
 });

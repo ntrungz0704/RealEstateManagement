@@ -30,13 +30,13 @@ export function normalizeManifestRelativePath(raw: unknown): string {
       "Đường dẫn tệp trong manifest phải là chuỗi.",
     );
   }
-  const trimmed = raw.trim();
-  if (!trimmed) {
+  if (raw.trim().length === 0) {
     throw new BackupManifestError(
       "EMPTY_PATH",
       "Đường dẫn tệp trong manifest không được rỗng.",
     );
   }
+  const trimmed = raw;
   if (
     trimmed.startsWith("/") ||
     trimmed.startsWith("\\") ||

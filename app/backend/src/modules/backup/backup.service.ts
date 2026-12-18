@@ -42,8 +42,8 @@ export interface CreateBackupOptions {
   databasePath: string;
   mediaStorageDir: string;
   trustedDataDir: string;
+  schemaVersion: string;
   appVersion?: string;
-  schemaVersion?: string;
 }
 
 export interface CreateBackupResult {
@@ -85,6 +85,14 @@ export class BackupService {
 
     let stagingDir: string | null = null;
     try {
+      if (!options.schemaVersion || !options.schemaVersion.trim()) {
+        throw new BackupServiceError(
+          "INVALID_MANIFEST",
+          "Thiếu schemaVersion hợp lệ.",
+          400,
+        );
+      }
+
       const rawDest = options.destinationDir?.trim();
       if (!rawDest) {
         throw new BackupServiceError(
@@ -93,10 +101,40 @@ export class BackupService {
           400,
         );
       }
-      const destResolved = path.resolve(rawDest);
-      const trustedResolved = path.resolve(options.trustedDataDir);
-      const dbDirResolved = path.dirname(path.resolve(options.databasePath));
-      const mediaResolved = path.resolve(options.mediaStorageDir);
+      const destLexical = path.resolve(rawDest);
+      const destParent = path.dirname(destLexical);
+      let destParentReal: string;
+      try {
+        const parentLstat = await fs.lstat(destParent);
+        if (parentLstat.isSymbolicLink()) {
+          throw new BackupServiceError(
+            "UNSAFE_BACKUP_PATH",
+            "Thư mục cha của đích sao lưu không được là symlink.",
+            400,
+          );
+        }
+        destParentReal = await fs.realpath(destParent);
+      } catch (err) {
+        if (err instanceof BackupServiceError) throw err;
+        throw new BackupServiceError(
+          "INVALID_DESTINATION",
+          "Thư mục cha của đích sao lưu không hợp lệ.",
+          400,
+        );
+      }
+      const destResolved = path.join(
+        destParentReal,
+        path.basename(destLexical),
+      );
+      const trustedResolved = await fs
+        .realpath(path.resolve(options.trustedDataDir))
+        .catch(() => path.resolve(options.trustedDataDir));
+      const dbDirResolved = await fs
+        .realpath(path.dirname(path.resolve(options.databasePath)))
+        .catch(() => path.dirname(path.resolve(options.databasePath)));
+      const mediaResolved = await fs
+        .realpath(path.resolve(options.mediaStorageDir))
+        .catch(() => path.resolve(options.mediaStorageDir));
 
       if (
         isSubPathOrEqual(destResolved, trustedResolved) ||
@@ -164,7 +202,31 @@ export class BackupService {
         },
       ];
 
-      // 3. Media snapshot
+      // 3. Media snapshot (fail-closed)
+      const mediaLstat = await fs
+        .lstat(path.resolve(options.mediaStorageDir))
+        .catch((err) => {
+          throw new BackupServiceError(
+            "MEDIA_COPY_FAILED",
+            `Không thể truy cập thư mục media: ${err instanceof Error ? err.message : String(err)}`,
+            500,
+          );
+        });
+      if (mediaLstat.isSymbolicLink()) {
+        throw new BackupServiceError(
+          "UNSAFE_BACKUP_PATH",
+          "Thư mục media gốc không được là symlink.",
+          400,
+        );
+      }
+      if (!mediaLstat.isDirectory()) {
+        throw new BackupServiceError(
+          "MEDIA_COPY_FAILED",
+          "Đường dẫn media không phải là thư mục.",
+          500,
+        );
+      }
+
       const stagedMediaRoot = path.join(stagingDir, "media");
       await fs.mkdir(stagedMediaRoot, { recursive: true });
       const seenLower = new Set<string>();
@@ -174,8 +236,12 @@ export class BackupService {
         let entries;
         try {
           entries = await fs.readdir(currentDir, { withFileTypes: true });
-        } catch {
-          return;
+        } catch (err) {
+          throw new BackupServiceError(
+            "MEDIA_COPY_FAILED",
+            `Không thể đọc thư mục media: ${err instanceof Error ? err.message : String(err)}`,
+            500,
+          );
         }
         for (const entry of entries) {
           const fullSrc = path.join(currentDir, entry.name);
@@ -228,7 +294,7 @@ export class BackupService {
       const manifest = parseBackupManifest({
         backupFormatVersion: BACKUP_FORMAT_VERSION,
         appVersion: options.appVersion ?? "0.1.0",
-        schemaVersion: options.schemaVersion ?? "2026-12-18",
+        schemaVersion: options.schemaVersion,
         generationId,
         createdAt,
         files: manifestFiles,
