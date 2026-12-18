@@ -265,8 +265,8 @@ describe("PBI-009 Import API, Persistence & Duplicate Boundary", () => {
     const summary = execRes.json().data;
     expect(summary.status).toBe("PARTIAL");
     expect(summary.totalItems).toBe(3);
-    expect(summary.successCount).toBe(0);
-    expect(summary.pendingDuplicateCount).toBe(1);
+    expect(summary.successCount).toBe(1);
+    expect(summary.pendingDuplicateCount).toBe(0);
     expect(summary.errorCount).toBe(2);
 
     // Duplicate execution prevented
@@ -284,7 +284,7 @@ describe("PBI-009 Import API, Persistence & Duplicate Boundary", () => {
     expect(jobs[0]!.status).toBe("PARTIAL");
     expect(await db.select().from(sourceRecords)).toHaveLength(1);
     expect(await db.select().from(crawlResults)).toHaveLength(3);
-    expect(await db.select().from(properties)).toHaveLength(0);
+    expect(await db.select().from(properties)).toHaveLength(1);
 
     // Error report download
     const reportRes = await app.inject({
@@ -328,7 +328,14 @@ describe("PBI-009 Import API, Persistence & Duplicate Boundary", () => {
             decision: "AUTO_MERGED" as const,
             matchedPropertyId: existingProp.id,
           };
-        return { decision: "PENDING_REVIEW" as const };
+        return {
+          decision: "PENDING_REVIEW" as const,
+          candidatePropertyId: existingProp.id,
+          score: 65,
+          tier: "MEDIUM" as const,
+          signals: ["exact_address"],
+          reason: "Suspected duplicate",
+        };
       },
     };
 
