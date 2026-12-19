@@ -182,13 +182,17 @@ export class ImportService {
     };
   }
 
-  private async hasExistingSourceCode(sourceCode: string): Promise<boolean> {
+  private async hasExistingSourceCode(
+    sourceId: string,
+    sourceCode: string,
+  ): Promise<boolean> {
     const rows = await this.db
       .select({ propertyId: propertyFeatures.propertyId })
       .from(propertyFeatures)
       .innerJoin(properties, eq(propertyFeatures.propertyId, properties.id))
       .where(
         and(
+          eq(properties.sourceId, sourceId),
           eq(propertyFeatures.fieldKey, "source_code"),
           eq(propertyFeatures.fieldValue, sourceCode),
           isNull(properties.deletedAt),
@@ -317,7 +321,7 @@ export class ImportService {
               sourceCode &&
               (seenSourceCodesInBatch.has(sourceCode) ||
                 chunkSeenCodes.includes(sourceCode) ||
-                (await this.hasExistingSourceCode(sourceCode)))
+                (await this.hasExistingSourceCode(sourceId, sourceCode)))
             ) {
               chunkSkipped++;
               await this.db.insert(crawlResults).values({

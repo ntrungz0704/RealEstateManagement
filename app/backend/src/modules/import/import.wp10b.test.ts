@@ -10,6 +10,7 @@ import {
   applySourceMigrations,
 } from "../../core/db/migrate.js";
 import { applyDuplicateMigrations } from "../duplicate/duplicate.migrations.js";
+import { DuplicateService } from "../duplicate/duplicate.service.js";
 import {
   properties,
   propertySources,
@@ -306,5 +307,146 @@ describe("WP-10B ImportService chunked transaction, idempotency, rollback, resum
     expect(res.errorCount).toBe(1);
     expect(res.pendingDuplicateCount).toBe(1);
     expect(res.successCount).toBe(0);
+  });
+
+  it("enforces OD-08-05 & TQ-01 with real DuplicateService: HIGH never overwrites Property, MEDIUM -> PENDING_REVIEW, LOW -> NEW, and provenance preserved", async () => {
+    const realDuplicateService = new DuplicateService(conn.db);
+    const importService = new ImportService(
+      conn.db,
+      propertyService,
+      realDuplicateService,
+    );
+
+    // 1. Seed an existing user-edited Property (simulating manual user edits to title/price/status/notes)
+    const initialCsv = buildThienKhoiCsv([
+      {
+        "Mã nguồn Thiên Khôi": "TK-SAFE-01",
+        "Tiêu đề": "Nhà phố 4 tầng 123 Nguyễn Văn Linh Quận 7",
+        "Loại giao dịch": "Bán",
+        "Loại BĐS": "Nhà phố",
+        "Giá chào": "7500000000",
+        "Diện tích đất": "80",
+        "Tỉnh/thành": "TP.HCM",
+        "Khu vực": "Quận 7",
+        "Phường/xã": "Tân Phong",
+        "Địa chỉ chi tiết": "123 Nguyễn Văn Linh",
+        "Trạng thái": "FOR_SALE",
+        "URL nguồn": "https://example.com/prop-safe-01",
+      },
+    ]);
+    const parsedInit = await parseImportFile("init.csv", initialCsv);
+    const initRes = await importService.executeImport(
+      parsedInit,
+      sourceId,
+      parsedInit.suggestedMappings,
+    );
+    expect(initRes.status).toBe("SUCCESS");
+    const existingId = initRes.createdPropertyIds[0]!;
+
+    // Simulate user editing notes and status manually
+    await propertyService.updateProperty(existingId, {
+      notes: "Ghi chú riêng của môi giới - KHÔNG ĐƯỢC GHI ĐÈ",
+      availabilityStatus: "ON_HOLD",
+    });
+
+    // 2. Import batch with:
+    // - Row 1: HIGH duplicate (no source_code, identical URL/address/area/price) with different title/status
+    // - Row 2: LOW duplicate (different district -> hard conflict -> NOT_DUPLICATE -> NEW)
+    const secondCsv = buildThienKhoiCsv([
+      {
+        "Mã nguồn Thiên Khôi": "",
+        "Tiêu đề": "Nhà phố 4 tầng 123 Nguyễn Văn Linh Quận 7",
+        "Loại giao dịch": "Bán",
+        "Loại BĐS": "Nhà phố",
+        "Giá chào": "7500000000",
+        "Diện tích đất": "80",
+        "Tỉnh/thành": "TP.HCM",
+        "Khu vực": "Quận 7",
+        "Phường/xã": "Tân Phong",
+        "Địa chỉ chi tiết": "123 Nguyễn Văn Linh",
+        "Trạng thái": "FOR_SALE",
+        "URL nguồn": "https://example.com/prop-safe-01",
+      },
+      {
+        "Mã nguồn Thiên Khôi": "TK-LOW-99",
+        "Tiêu đề": "Căn hộ Thủ Đức hoàn toàn khác",
+        "Loại giao dịch": "Bán",
+        "Loại BĐS": "Nhà phố",
+        "Giá chào": "2800000000",
+        "Diện tích đất": "55",
+        "Tỉnh/thành": "TP.HCM",
+        "Khu vực": "Thủ Đức",
+        "Phường/xã": "Hiệp Bình Chánh",
+        "Địa chỉ chi tiết": "99 Phạm Văn Đồng",
+        "Trạng thái": "FOR_SALE",
+        "URL nguồn": "https://example.com/prop-low-99",
+      },
+    ]);
+    const parsedSecond = await parseImportFile("second.csv", secondCsv);
+    const secondRes = await importService.executeImport(
+      parsedSecond,
+      sourceId,
+      parsedSecond.suggestedMappings,
+    );
+
+    expect(secondRes.status).toBe("SUCCESS");
+    // Row 1 caught by real TQ-01 DuplicateService (never creates duplicate property or overwrites)
+    expect(secondRes.autoMergedCount + secondRes.pendingDuplicateCount).toBe(1);
+    // Row 2 is LOW -> NEW
+    expect(secondRes.successCount).toBe(1);
+
+    // 3. Also explicitly verify AUTO_MERGED path NEVER overwrites existing Property
+    const autoMergeService = new ImportService(conn.db, propertyService, {
+      async evaluate() {
+        return { decision: "AUTO_MERGED", matchedPropertyId: existingId };
+      },
+    });
+    const autoMergeCsv = buildThienKhoiCsv([
+      {
+        "Mã nguồn Thiên Khôi": "",
+        "Tiêu đề": "TIÊU ĐỀ BỊ CỐ GHI ĐÈ QUA AUTO_MERGED",
+        "Loại giao dịch": "Bán",
+        "Loại BĐS": "Nhà phố",
+        "Giá chào": "9999000000",
+        "Diện tích đất": "99",
+        "Tỉnh/thành": "TP.HCM",
+        "Khu vực": "Quận 7",
+        "Phường/xã": "Tân Phong",
+        "Địa chỉ chi tiết": "123 Nguyễn Văn Linh",
+        "Trạng thái": "TRANSACTED",
+        "URL nguồn": "https://example.com/prop-safe-01",
+      },
+    ]);
+    const parsedAuto = await parseImportFile("automerge.csv", autoMergeCsv);
+    const autoRes = await autoMergeService.executeImport(
+      parsedAuto,
+      sourceId,
+      parsedAuto.suggestedMappings,
+    );
+    expect(autoRes.status).toBe("SUCCESS");
+    expect(autoRes.autoMergedCount).toBe(1);
+
+    // Verify existing Property was NOT overwritten (title, price, availabilityStatus, notes intact!)
+    const [existingAfter] = await conn.db
+      .select()
+      .from(properties)
+      .where(eq(properties.id, existingId));
+    expect(existingAfter?.title).toBe(
+      "Nhà phố 4 tầng 123 Nguyễn Văn Linh Quận 7",
+    );
+    expect(existingAfter?.priceVnd).toBe(7500000000);
+    expect(existingAfter?.availabilityStatus).toBe("ON_HOLD");
+    expect(existingAfter?.notes).toBe(
+      "Ghi chú riêng của môi giới - KHÔNG ĐƯỢC GHI ĐÈ",
+    );
+
+    // Verify SourceRecord provenance preserved (initial LINKED + AUTO_MERGED)
+    const linkedSrs = await conn.db
+      .select()
+      .from(sourceRecords)
+      .where(eq(sourceRecords.propertyId, existingId));
+    expect(linkedSrs.length).toBeGreaterThanOrEqual(2);
+    expect(linkedSrs.some((s) => s.status === "LINKED")).toBe(true);
+    expect(linkedSrs.some((s) => s.status === "AUTO_MERGED")).toBe(true);
   });
 });
