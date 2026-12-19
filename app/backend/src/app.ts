@@ -41,6 +41,8 @@ import { registerCustomerRoutes } from "./modules/customer/customer.routes.js";
 import { CustomerService } from "./modules/customer/customer.service.js";
 import { registerFollowUpRoutes } from "./modules/followup/followup.routes.js";
 import { FollowUpService } from "./modules/followup/followup.service.js";
+import { registerDashboardRoutes } from "./modules/dashboard/dashboard.routes.js";
+import { DashboardService } from "./modules/dashboard/dashboard.service.js";
 import { SourceService } from "./modules/source/source.service.js";
 import {
   AuthService,
@@ -175,6 +177,8 @@ export async function buildApp(
   registerCustomerRoutes(app, authService, customerService);
   const followUpService = new FollowUpService(dbConn.client);
   registerFollowUpRoutes(app, authService, followUpService);
+  const dashboardService = new DashboardService(dbConn.client);
+  registerDashboardRoutes(app, authService, dashboardService);
 
   app.addHook("onClose", async () => {
     dbConn.close();
