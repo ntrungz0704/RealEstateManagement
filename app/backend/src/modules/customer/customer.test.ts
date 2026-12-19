@@ -302,4 +302,61 @@ describe("WP-04 Customer CRM Backend", () => {
       sorted.json().items.map((i: { fullName: string }) => i.fullName),
     ).toEqual(["Alpha", "Zebra"]);
   });
+
+  it("enforces Phone Policy B (Vietnamese mobile + geographic landline normalization, duplicates, and rejections)", async () => {
+    const hn = await built.app.inject({
+      method: "POST",
+      url: "/api/v1/customers",
+      headers: { cookie: authCookie },
+      payload: { fullName: "Công ty HN", phone: "+84 24 3825 1234" },
+    });
+    expect(hn.statusCode).toBe(201);
+    expect(hn.json().phone).toBe("02438251234");
+
+    const dupHn = await built.app.inject({
+      method: "POST",
+      url: "/api/v1/customers",
+      headers: { cookie: authCookie },
+      payload: { fullName: "Dup HN", phone: "842438251234" },
+    });
+    expect(dupHn.statusCode).toBe(409);
+
+    const dn = await built.app.inject({
+      method: "POST",
+      url: "/api/v1/customers",
+      headers: { cookie: authCookie },
+      payload: { fullName: "Công ty ĐN", phone: "0236.382.1234" },
+    });
+    expect(dn.statusCode).toBe(201);
+    expect(dn.json().phone).toBe("02363821234");
+
+    for (const bad of [
+      "02981234567",
+      "0241234567",
+      "0123456789",
+      "+14155552671",
+      "09123abcde",
+    ]) {
+      const res = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/customers",
+        headers: { cookie: authCookie },
+        payload: { fullName: "Invalid", phone: bad },
+      });
+      expect(res.statusCode).toBe(400);
+    }
+
+    await built.app.inject({
+      method: "DELETE",
+      url: `/api/v1/customers/${hn.json().id}`,
+      headers: { cookie: authCookie },
+    });
+    const reuseHn = await built.app.inject({
+      method: "POST",
+      url: "/api/v1/customers",
+      headers: { cookie: authCookie },
+      payload: { fullName: "Công ty HN Mới", phone: "02438251234" },
+    });
+    expect(reuseHn.statusCode).toBe(201);
+  });
 });
