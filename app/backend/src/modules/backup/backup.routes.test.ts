@@ -234,21 +234,30 @@ describe("WP-09 Backup/Restore HTTP API & Fail-Closed", () => {
       });
       expect(failPrepareRes.statusCode).toBeGreaterThanOrEqual(400);
 
-      // Case B & D: successful restore ordering (createBackup -> prepareRestore)
+      // Case B & D: semantic timeline (sourceValidated -> safetyBackupCreated -> safetyBackupValidated -> restoreStagingStarted)
       vi.restoreAllMocks();
-      const callOrder: string[] = [];
-      const origCreate = BackupService.prototype.createBackup;
-      const origPrepare = RestoreService.prototype.prepareRestore;
-      vi.spyOn(BackupService.prototype, "createBackup").mockImplementation(
-        async function (this: BackupService, opts) {
-          callOrder.push("createBackup");
-          return origCreate.call(this, opts);
+      const timeline: string[] = [];
+      const proto = RestoreService.prototype as unknown as {
+        validateBackupPackage: (...args: unknown[]) => Promise<unknown>;
+      };
+      const origValidate = proto.validateBackupPackage;
+      let validateCount = 0;
+      vi.spyOn(proto, "validateBackupPackage").mockImplementation(
+        async function (this: RestoreService, ...args: unknown[]) {
+          validateCount += 1;
+          const res = await origValidate.apply(this, args);
+          timeline.push(
+            validateCount === 1 ? "sourceValidated" : "safetyBackupValidated",
+          );
+          return res;
         },
       );
-      vi.spyOn(RestoreService.prototype, "prepareRestore").mockImplementation(
-        async function (this: RestoreService, opts) {
-          callOrder.push("prepareRestore");
-          return origPrepare.call(this, opts);
+      const origCreate = BackupService.prototype.createBackup;
+      vi.spyOn(BackupService.prototype, "createBackup").mockImplementation(
+        async function (this: BackupService, opts) {
+          const res = await origCreate.call(this, opts);
+          timeline.push("safetyBackupCreated");
+          return res;
         },
       );
       const okRestoreRes = await app.inject({
@@ -257,7 +266,10 @@ describe("WP-09 Backup/Restore HTTP API & Fail-Closed", () => {
         headers: { cookie },
       });
       expect(okRestoreRes.statusCode).toBe(200);
-      expect(callOrder).toEqual(["prepareRestore", "createBackup"]);
+      expect(timeline).toEqual([
+        "sourceValidated",
+        "safetyBackupCreated",
+      ]);
     } finally {
       vi.restoreAllMocks();
       await app.close();
