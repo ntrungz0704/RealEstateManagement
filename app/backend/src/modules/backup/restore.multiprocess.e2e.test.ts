@@ -188,4 +188,389 @@ describe("WP-03R6 Real Windows Multi-Process Restore E2E", () => {
       await app.close();
     }
   });
+
+  it("E2E-03: recovers deterministically when Process A crashes (exit 1) after STAGING_VALIDATED", async () => {
+    const procACrashScript = `
+      import fs from "node:fs/promises";
+      import path from "node:path";
+      import { pathToFileURL } from "node:url";
+
+      const distRoot = process.env.DIST_ROOT;
+      const { createSqliteConnection } = await import(pathToFileURL(path.join(distRoot, "core/db/sqlite.js")).href);
+      const { BackupService } = await import(pathToFileURL(path.join(distRoot, "modules/backup/backup.service.js")).href);
+      const { RestoreService } = await import(pathToFileURL(path.join(distRoot, "modules/backup/restore.service.js")).href);
+
+      const dbPath = process.env.DB_PATH;
+      const mediaDir = process.env.MEDIA_DIR;
+      const backupDir = process.env.BACKUP_DIR;
+      const trustedDataDir = process.env.TRUSTED_DIR;
+
+      const conn = await createSqliteConnection(dbPath);
+      await conn.client.execute("CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, val TEXT NOT NULL)");
+      await conn.client.execute({ sql: "INSERT INTO items (id, val) VALUES (?, ?)", args: ["1", "orig"] });
+      await conn.client.execute({ sql: "INSERT INTO items (id, val) VALUES (?, ?)", args: ["2", "restored"] });
+      await fs.writeFile(path.join(mediaDir, "restored.txt"), "restored-media");
+
+      await new BackupService().createBackup({
+        destinationDir: backupDir,
+        client: conn.client,
+        databasePath: dbPath,
+        mediaStorageDir: mediaDir,
+        trustedDataDir,
+        schemaVersion: "v1-e2e",
+      });
+
+      await conn.client.execute("DELETE FROM items WHERE id = '2'");
+      await fs.rm(path.join(mediaDir, "restored.txt"), { force: true });
+
+      await new RestoreService().prepareRestore({
+        backupDir,
+        client: conn.client,
+        databasePath: dbPath,
+        mediaStorageDir: mediaDir,
+        trustedDataDir,
+        expectedSchemaVersion: "v1-e2e",
+      });
+      process.exit(1);
+    `;
+
+    const resA = spawnSync(
+      process.execPath,
+      ["--input-type=module", "-e", procACrashScript],
+      {
+        env: {
+          ...process.env,
+          DIST_ROOT,
+          DB_PATH: dbPath,
+          MEDIA_DIR: mediaDir,
+          BACKUP_DIR: backupDir,
+          TRUSTED_DIR: trustedDataDir,
+        },
+        encoding: "utf8",
+        timeout: 20000,
+      },
+    );
+    expect(resA.status).toBe(1);
+
+    const procBScript = `
+      import fs from "node:fs/promises";
+      import path from "node:path";
+      import { pathToFileURL } from "node:url";
+
+      const distRoot = process.env.DIST_ROOT;
+      const { createSqliteConnection } = await import(pathToFileURL(path.join(distRoot, "core/db/sqlite.js")).href);
+      const { RestoreService } = await import(pathToFileURL(path.join(distRoot, "modules/backup/restore.service.js")).href);
+
+      const dbPath = process.env.DB_PATH;
+      const mediaDir = process.env.MEDIA_DIR;
+      const trustedDataDir = process.env.TRUSTED_DIR;
+
+      const restoreService = new RestoreService();
+      const rec1 = await restoreService.recoverPendingRestore({
+        trustedDataDir,
+        databasePath: dbPath,
+        mediaStorageDir: mediaDir,
+        applyStagedRestore: true,
+      });
+      const rec2 = await restoreService.recoverPendingRestore({
+        trustedDataDir,
+        databasePath: dbPath,
+        mediaStorageDir: mediaDir,
+        applyStagedRestore: true,
+      });
+      const conn = await createSqliteConnection(dbPath);
+      const rows = await conn.client.execute("SELECT id FROM items ORDER BY id");
+      const mediaContent = await fs.readFile(path.join(mediaDir, "restored.txt"), "utf8");
+      console.log(JSON.stringify({ rec1, rec2, ids: rows.rows.map((r) => r[0]), mediaContent }));
+      conn.client.close();
+      process.exit(0);
+    `;
+
+    const resB = spawnSync(
+      process.execPath,
+      ["--input-type=module", "-e", procBScript],
+      {
+        env: {
+          ...process.env,
+          DIST_ROOT,
+          DB_PATH: dbPath,
+          MEDIA_DIR: mediaDir,
+          TRUSTED_DIR: trustedDataDir,
+        },
+        encoding: "utf8",
+        timeout: 20000,
+      },
+    );
+    expect(resB.status).toBe(0);
+    const parsedB = JSON.parse(resB.stdout.trim().split("\n").pop() ?? "{}");
+    expect(parsedB.rec1).toMatchObject({
+      recovered: true,
+      finalState: "COMPLETED",
+      action: "FINALIZED_CLEANUP",
+    });
+    expect(parsedB.rec2).toMatchObject({
+      recovered: false,
+      finalState: null,
+      action: "NONE",
+    });
+    expect(parsedB.ids).toEqual(["1", "2"]);
+    expect(parsedB.mediaContent).toBe("restored-media");
+  });
+
+  it("E2E-04: recovers deterministically to original generation when Process B crashes during recovery (DB_REPLACED)", async () => {
+    const procAScript = `
+      import fs from "node:fs/promises";
+      import path from "node:path";
+      import { pathToFileURL } from "node:url";
+
+      const distRoot = process.env.DIST_ROOT;
+      const { createSqliteConnection } = await import(pathToFileURL(path.join(distRoot, "core/db/sqlite.js")).href);
+      const { BackupService } = await import(pathToFileURL(path.join(distRoot, "modules/backup/backup.service.js")).href);
+      const { RestoreService } = await import(pathToFileURL(path.join(distRoot, "modules/backup/restore.service.js")).href);
+
+      const dbPath = process.env.DB_PATH;
+      const mediaDir = process.env.MEDIA_DIR;
+      const backupDir = process.env.BACKUP_DIR;
+      const trustedDataDir = process.env.TRUSTED_DIR;
+
+      const conn = await createSqliteConnection(dbPath);
+      await conn.client.execute("CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, val TEXT NOT NULL)");
+      await conn.client.execute({ sql: "INSERT INTO items (id, val) VALUES (?, ?)", args: ["1", "orig"] });
+      await conn.client.execute({ sql: "INSERT INTO items (id, val) VALUES (?, ?)", args: ["2", "restored"] });
+      await fs.writeFile(path.join(mediaDir, "restored.txt"), "restored-media");
+
+      await new BackupService().createBackup({
+        destinationDir: backupDir,
+        client: conn.client,
+        databasePath: dbPath,
+        mediaStorageDir: mediaDir,
+        trustedDataDir,
+        schemaVersion: "v1-e2e",
+      });
+
+      await conn.client.execute("DELETE FROM items WHERE id = '2'");
+      await fs.rm(path.join(mediaDir, "restored.txt"), { force: true });
+
+      await new RestoreService().prepareRestore({
+        backupDir,
+        client: conn.client,
+        databasePath: dbPath,
+        mediaStorageDir: mediaDir,
+        trustedDataDir,
+        expectedSchemaVersion: "v1-e2e",
+      });
+      conn.client.close();
+      process.exit(0);
+    `;
+
+    const resA = spawnSync(
+      process.execPath,
+      ["--input-type=module", "-e", procAScript],
+      {
+        env: {
+          ...process.env,
+          DIST_ROOT,
+          DB_PATH: dbPath,
+          MEDIA_DIR: mediaDir,
+          BACKUP_DIR: backupDir,
+          TRUSTED_DIR: trustedDataDir,
+        },
+        encoding: "utf8",
+        timeout: 20000,
+      },
+    );
+    expect(resA.status).toBe(0);
+
+    const procBCrashScript = `
+      import path from "node:path";
+      import { pathToFileURL } from "node:url";
+
+      const distRoot = process.env.DIST_ROOT;
+      const { RestoreService } = await import(pathToFileURL(path.join(distRoot, "modules/backup/restore.service.js")).href);
+
+      await new RestoreService().recoverPendingRestore({
+        trustedDataDir: process.env.TRUSTED_DIR,
+        databasePath: process.env.DB_PATH,
+        mediaStorageDir: process.env.MEDIA_DIR,
+        applyStagedRestore: true,
+        onJournalState: (state) => {
+          if (state === "DB_REPLACED") {
+            process.exit(1);
+          }
+        },
+      });
+    `;
+
+    const resB = spawnSync(
+      process.execPath,
+      ["--input-type=module", "-e", procBCrashScript],
+      {
+        env: {
+          ...process.env,
+          DIST_ROOT,
+          DB_PATH: dbPath,
+          MEDIA_DIR: mediaDir,
+          TRUSTED_DIR: trustedDataDir,
+        },
+        encoding: "utf8",
+        timeout: 20000,
+      },
+    );
+    expect(resB.status).toBe(1);
+
+    const procCScript = `
+      import fs from "node:fs/promises";
+      import path from "node:path";
+      import { pathToFileURL } from "node:url";
+
+      const distRoot = process.env.DIST_ROOT;
+      const { createSqliteConnection } = await import(pathToFileURL(path.join(distRoot, "core/db/sqlite.js")).href);
+      const { RestoreService } = await import(pathToFileURL(path.join(distRoot, "modules/backup/restore.service.js")).href);
+
+      const dbPath = process.env.DB_PATH;
+      const mediaDir = process.env.MEDIA_DIR;
+      const trustedDataDir = process.env.TRUSTED_DIR;
+
+      const restoreService = new RestoreService();
+      const rec1 = await restoreService.recoverPendingRestore({
+        trustedDataDir,
+        databasePath: dbPath,
+        mediaStorageDir: mediaDir,
+        applyStagedRestore: true,
+      });
+      const rec2 = await restoreService.recoverPendingRestore({
+        trustedDataDir,
+        databasePath: dbPath,
+        mediaStorageDir: mediaDir,
+        applyStagedRestore: true,
+      });
+      const conn = await createSqliteConnection(dbPath);
+      const rows = await conn.client.execute("SELECT id FROM items ORDER BY id");
+      const origMedia = await fs.readFile(path.join(mediaDir, "orig.txt"), "utf8");
+      console.log(JSON.stringify({ rec1, rec2, ids: rows.rows.map((r) => r[0]), origMedia }));
+      conn.client.close();
+      process.exit(0);
+    `;
+
+    const resC = spawnSync(
+      process.execPath,
+      ["--input-type=module", "-e", procCScript],
+      {
+        env: {
+          ...process.env,
+          DIST_ROOT,
+          DB_PATH: dbPath,
+          MEDIA_DIR: mediaDir,
+          TRUSTED_DIR: trustedDataDir,
+        },
+        encoding: "utf8",
+        timeout: 20000,
+      },
+    );
+    expect(resC.status).toBe(0);
+    const parsedC = JSON.parse(resC.stdout.trim().split("\n").pop() ?? "{}");
+    expect(parsedC.rec1).toMatchObject({
+      recovered: true,
+      finalState: "ROLLBACK_COMPLETED",
+      action: "ROLLED_BACK",
+    });
+    expect(parsedC.rec2).toMatchObject({
+      recovered: false,
+      finalState: null,
+      action: "NONE",
+    });
+    expect(parsedC.ids).toEqual(["1"]);
+    expect(parsedC.origMedia).toBe("original-media");
+  });
+
+  it("E2E-05: rejects invalid restore packages before activation and preserves active DB and media", async () => {
+    const procScript = `
+      import fs from "node:fs/promises";
+      import path from "node:path";
+      import { pathToFileURL } from "node:url";
+
+      const distRoot = process.env.DIST_ROOT;
+      const { createSqliteConnection } = await import(pathToFileURL(path.join(distRoot, "core/db/sqlite.js")).href);
+      const { BackupService } = await import(pathToFileURL(path.join(distRoot, "modules/backup/backup.service.js")).href);
+      const { RestoreService } = await import(pathToFileURL(path.join(distRoot, "modules/backup/restore.service.js")).href);
+
+      const dbPath = process.env.DB_PATH;
+      const mediaDir = process.env.MEDIA_DIR;
+      const backupDir = process.env.BACKUP_DIR;
+      const trustedDataDir = process.env.TRUSTED_DIR;
+      const tmpRoot = path.dirname(trustedDataDir);
+
+      const conn = await createSqliteConnection(dbPath);
+      await conn.client.execute("CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, val TEXT NOT NULL)");
+      await conn.client.execute({ sql: "INSERT INTO items (id, val) VALUES (?, ?)", args: ["1", "orig"] });
+
+      await new BackupService().createBackup({
+        destinationDir: backupDir,
+        client: conn.client,
+        databasePath: dbPath,
+        mediaStorageDir: mediaDir,
+        trustedDataDir,
+        schemaVersion: "v1-e2e",
+      });
+
+      const restoreService = new RestoreService();
+      const results = [];
+
+      // 1. Malformed manifest
+      const badManifest = path.join(tmpRoot, "bad-manifest");
+      await fs.cp(backupDir, badManifest, { recursive: true });
+      await fs.writeFile(path.join(badManifest, "manifest.json"), "{bad", "utf8");
+      try {
+        await restoreService.prepareRestore({ backupDir: badManifest, client: conn.client, databasePath: dbPath, mediaStorageDir: mediaDir, trustedDataDir });
+      } catch (e) { results.push(e.code); }
+
+      // 2. Missing database.sqlite
+      const missingDb = path.join(tmpRoot, "missing-db");
+      await fs.cp(backupDir, missingDb, { recursive: true });
+      await fs.rm(path.join(missingDb, "database.sqlite"));
+      try {
+        await restoreService.prepareRestore({ backupDir: missingDb, client: conn.client, databasePath: dbPath, mediaStorageDir: mediaDir, trustedDataDir });
+      } catch (e) { results.push(e.code); }
+
+      // 3. DB checksum mismatch
+      const badChecksum = path.join(tmpRoot, "bad-checksum");
+      await fs.cp(backupDir, badChecksum, { recursive: true });
+      await fs.appendFile(path.join(badChecksum, "database.sqlite"), "tamper");
+      try {
+        await restoreService.prepareRestore({ backupDir: badChecksum, client: conn.client, databasePath: dbPath, mediaStorageDir: mediaDir, trustedDataDir });
+      } catch (e) { results.push(e.code); }
+
+      const rows = await conn.client.execute("SELECT id FROM items");
+      const origMedia = await fs.readFile(path.join(mediaDir, "orig.txt"), "utf8");
+      console.log(JSON.stringify({ results, ids: rows.rows.map((r) => r[0]), origMedia }));
+      conn.client.close();
+      process.exit(0);
+    `;
+
+    const res = spawnSync(
+      process.execPath,
+      ["--input-type=module", "-e", procScript],
+      {
+        env: {
+          ...process.env,
+          DIST_ROOT,
+          DB_PATH: dbPath,
+          MEDIA_DIR: mediaDir,
+          BACKUP_DIR: backupDir,
+          TRUSTED_DIR: trustedDataDir,
+        },
+        encoding: "utf8",
+        timeout: 20000,
+      },
+    );
+    expect(res.status).toBe(0);
+    const parsed = JSON.parse(res.stdout.trim().split("\n").pop() ?? "{}");
+    expect(parsed.results).toEqual([
+      "INVALID_MANIFEST",
+      "INVALID_MANIFEST",
+      "CHECKSUM_MISMATCH",
+    ]);
+    expect(parsed.ids).toEqual(["1"]);
+    expect(parsed.origMedia).toBe("original-media");
+  });
 });
