@@ -347,7 +347,27 @@ describe("WP-07 Shortlist Backend", () => {
       expect(items[0].createdAt).toBe(savedCreatedAt);
       expect(items[0].updatedAt).toBe(savedUpdatedAt);
 
-      // Verify PATCH & DELETE still work after restore
+      // Verify PRAGMA foreign_keys & PRAGMA foreign_key_check on restored DB
+      const fkEnabled = await built2.dbConn.client.execute(
+        "PRAGMA foreign_keys",
+      );
+      expect(Number(fkEnabled.rows[0]?.foreign_keys)).toBe(1);
+      const fkCheck = await built2.dbConn.client.execute(
+        "PRAGMA foreign_key_check",
+      );
+      expect(fkCheck.rows).toHaveLength(0);
+
+      // Verify UNIQUE constraint & duplicate 409 after restore
+      const dupAfterRestore = await built2.app.inject({
+        method: "POST",
+        url: "/api/v1/shortlist",
+        headers: { cookie: cookie2 },
+        payload: { propertyId: "p_bk" },
+      });
+      expect(dupAfterRestore.statusCode).toBe(409);
+      expect(dupAfterRestore.json().error.code).toBe("SHORTLIST_ITEM_EXISTS");
+
+      // Verify PATCH & DELETE still work after restore, and Property remains intact
       const patchRes = await built2.app.inject({
         method: "PATCH",
         url: "/api/v1/shortlist/p_bk",
@@ -356,6 +376,20 @@ describe("WP-07 Shortlist Backend", () => {
       });
       expect(patchRes.statusCode).toBe(200);
       expect(patchRes.json().item.note).toBe("Updated after restore");
+
+      const delAfterRestore = await built2.app.inject({
+        method: "DELETE",
+        url: "/api/v1/shortlist/p_bk",
+        headers: { cookie: cookie2 },
+      });
+      expect(delAfterRestore.statusCode).toBe(200);
+      expect(delAfterRestore.json()).toEqual({ deleted: true });
+
+      const propStillExists = await built2.dbConn.client.execute({
+        sql: "SELECT id FROM properties WHERE id = ?",
+        args: ["p_bk"],
+      });
+      expect(propStillExists.rows).toHaveLength(1);
     } finally {
       await built2.app.close();
     }
