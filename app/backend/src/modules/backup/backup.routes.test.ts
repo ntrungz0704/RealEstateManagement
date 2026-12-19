@@ -1,5 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  mkdirSync,
+  mkdtempSync,
+  promises as fsPromises,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -362,10 +371,17 @@ describe("WP-09 Backup/Restore HTTP API & Fail-Closed", () => {
     }
   });
 
-  it("OD-09-08 Case C: preserves safety backup and current DB data when restore staging fails", async () => {
+  it("OD-09-08R Case C: preserves safety backup, SQLite DB, and media when real fs.copyFile staging fails mid-way", async () => {
     const parentDir = createTempDir();
     const dataDir = join(parentDir, "data");
-    mkdirSync(join(dataDir, "media"), { recursive: true });
+    const mediaDir = join(dataDir, "media");
+    mkdirSync(mediaDir, { recursive: true });
+    const currentMediaPath = join(mediaDir, "current-media.txt");
+    writeFileSync(currentMediaPath, "OD0908R_CURRENT_MEDIA_CONTENT", "utf8");
+    const mediaShaBefore = createHash("sha256")
+      .update(readFileSync(currentMediaPath))
+      .digest("hex");
+
     const { app, dbConn } = await buildApp({
       env: {
         NODE_ENV: "test",
@@ -407,21 +423,26 @@ describe("WP-09 Backup/Restore HTTP API & Fail-Closed", () => {
       const now = "2026-12-19T14:00:00.000Z";
       await dbConn.client.execute({
         sql: `INSERT INTO properties (id, code, title, transaction_type, property_type_code, availability_status, price_vnd, area_sqm, created_at, updated_at)
-              VALUES ('p_od0908', 'BDS-0908', 'OD-09-08 Intact Property', 'SALE', 'TOWNHOUSE', 'AVAILABLE', 1000000000, 50, ?, ?)`,
+              VALUES ('p_od0908', 'BDS-0908', 'OD0908R_CURRENT_DB', 'SALE', 'TOWNHOUSE', 'AVAILABLE', 1000000000, 50, ?, ?)`,
         args: [now, now],
       });
 
-      const origPrepare = RestoreService.prototype.prepareRestore;
-      vi.spyOn(RestoreService.prototype, "prepareRestore").mockImplementation(
-        async function (this: RestoreService, opts) {
-          return origPrepare.call(this, {
-            ...opts,
-            onStageStart: () => {
-              throw new Error("Simulated staging failure");
-            },
-          });
-        },
-      );
+      const timeline: string[] = [];
+      const origCopyFile = fsPromises.copyFile;
+      let stagingCopyCount = 0;
+      vi.spyOn(fsPromises, "copyFile").mockImplementation(async (src, dest) => {
+        const destStr = String(dest);
+        if (destStr.includes(".restore-db-staging-")) {
+          stagingCopyCount += 1;
+          if (stagingCopyCount === 1) {
+            timeline.push("restoreStagingStarted");
+            return origCopyFile(src, dest);
+          }
+          timeline.push("restoreStagingFailed");
+          throw new Error("ENOSPC: simulated disk full during staging");
+        }
+        return origCopyFile(src, dest);
+      });
 
       const failRes = await app.inject({
         method: "POST",
@@ -429,20 +450,40 @@ describe("WP-09 Backup/Restore HTTP API & Fail-Closed", () => {
         headers: { cookie },
       });
       expect(failRes.statusCode).toBeGreaterThanOrEqual(400);
+      expect(timeline).toEqual([
+        "restoreStagingStarted",
+        "restoreStagingFailed",
+      ]);
 
       // Verify current DB data is intact
       const propRes = await dbConn.client.execute(
         "SELECT id, title FROM properties WHERE id = 'p_od0908'",
       );
       expect(propRes.rows).toHaveLength(1);
-      expect(propRes.rows[0]?.title).toBe("OD-09-08 Intact Property");
+      expect(propRes.rows[0]?.title).toBe("OD0908R_CURRENT_DB");
 
-      // Verify safety backup directory was created and preserved
+      // Verify current media file is intact
+      const mediaShaAfter = createHash("sha256")
+        .update(readFileSync(currentMediaPath))
+        .digest("hex");
+      expect(mediaShaAfter).toBe(mediaShaBefore);
+
+      // Verify safety backup directory was created and preserved, and passes production validator
       const siblingEntries = readdirSync(parentDir);
       const safetyDirs = siblingEntries.filter((e) =>
         e.startsWith(".restore-safety-"),
       );
       expect(safetyDirs.length).toBeGreaterThanOrEqual(1);
+      const safetyDir = join(parentDir, safetyDirs[0]!);
+      const proto = RestoreService.prototype as unknown as {
+        validateBackupPackage: (
+          dir: string,
+          expectedVersion?: string,
+        ) => Promise<unknown>;
+      };
+      await expect(
+        proto.validateBackupPackage(safetyDir, "1"),
+      ).resolves.toBeTruthy();
     } finally {
       vi.restoreAllMocks();
       await app.close();
