@@ -4,10 +4,10 @@
 Không mặc định mọi hoa hồng đều tính theo 1 công thức cố định và **tuyệt đối không** tính hoa hồng thực nhận dựa trên `Deal.status === COMPLETED`.
 
 ## 2. Các hình thức tính hoa hồng (Commission Basis)
-1. `PERCENTAGE`: Theo % giá trị giao dịch (`agreed_price_vnd * rate_bps / 10000`, dùng basis points để tránh lỗi floating-point).
+1. `PERCENTAGE`: Theo % giá trị giao dịch (`Math.round((agreed_price_vnd * rate_bps) / 10000)` — dùng basis points & làm tròn half-up về số nguyên VND để tránh lỗi floating-point).
 2. `FIXED`: Số tiền cố định (VND).
 3. `NEGOTIATED`: Theo thỏa thuận riêng (nhập trực tiếp `expected_amount_vnd` + ghi chú điều kiện).
-4. **Chia hoa hồng (Split):** Ghi nhận `gross_amount_vnd`, `split_out_amount_vnd` (phần chia đầu chủ/cộng tác viên/sàn), và `net_expected_amount_vnd` (phần môi giới cá nhân thực sự được hưởng).
+4. **Chia hoa hồng (Split — `OD-11A-03`, `SD-11A-03`):** Ghi nhận `gross_amount_vnd`, `split_out_vnd` (phần chia đầu chủ/cộng tác viên/sàn), và `net_expected_amount_vnd` (phần môi giới cá nhân thực sự được hưởng). Chưa triển khai bảng `commission_participants` trong MVP.
 
 ## 3. Phân biệt 7 khái niệm hoa hồng
 - **Commission Agreement (`commission_agreements`):** Thỏa thuận hoa hồng gắn với `deal_id`.

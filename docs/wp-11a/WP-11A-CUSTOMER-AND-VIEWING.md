@@ -14,7 +14,7 @@ Hiện tại `customers` chỉ chứa 1 bộ tiêu chí cố định. Để hỗ
 ## 2. Phân tách Appointment vs Property Viewing
 - **Appointment (`viewing_appointments` — đã có ở WP-05):** Là **sự kiện lịch hẹn** trên lịch làm việc (thời gian, địa điểm gặp, người liên hệ, mục đích, trạng thái `SCHEDULED`/`COMPLETED`/`CANCELLED`/`NO_SHOW`, nhắc việc).
 - **Property Viewing (`property_viewings` — đề xuất mới):** Là **kết quả thực tế của từng lượt xem 1 BĐS cụ thể**:
-  - Liên kết: `customer_id` (NOT NULL), `property_id` (NOT NULL), `appointment_id` (nullable — hỗ trợ ghi nhận dẫn khách đột xuất không có lịch hẹn trước, hoặc 1 appointment dẫn xem 2–3 căn liên tiếp).
+  - Liên kết: `customer_id` (NOT NULL), `property_id` (NOT NULL), `appointment_id` (nullable — hỗ trợ ghi nhận dẫn khách đột xuất không có lịch hẹn trước, hoặc 1 appointment dẫn xem 2–3 căn liên tiếp), `deal_id` (nullable — cho phép liên kết lượt xem với Deal khi phù hợp, không bắt buộc mọi lượt xem phải thuộc Deal; theo `SD-11A-01`).
   - `viewed_at`, `guide_name` (mặc định bản thân môi giới hoặc đầu chủ hỗ trợ).
   - `outcome` (`INTERESTED` | `CONSIDERING` | `NOT_SUITABLE` | `OFFERED` | `NO_SHOW`).
   - `interest_level` (1..5), `offered_price_vnd` (giá khách trả/đề xuất, integer VND).

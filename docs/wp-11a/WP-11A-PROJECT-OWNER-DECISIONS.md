@@ -1,6 +1,6 @@
 # WP-11A — PROJECT OWNER DECISIONS REQUIRED
 
-> **Trạng thái:** `PENDING PROJECT OWNER REVIEW` (Chưa có quyết định nào được tự động phê duyệt).
+> **Trạng thái:** `APPROVED BY PROJECT OWNER` (Đã phê duyệt toàn bộ `OD-11A-01`..`OD-11A-06` chọn **Option A** cùng 4 quyết định bổ sung `SD-11A-01`..`SD-11A-04`).
 
 ---
 
@@ -48,3 +48,13 @@
   - **Option A (Khuyến nghị):** Ngoài phạm vi MVP; MVP chỉ theo dõi công nợ **Hoa hồng phải thu (Receivable Commission)**, các khoản khác ghi chú bằng text.
   - **Option B:** Xây module công nợ phải thu/phải trả tổng quát ngay trong MVP.
 - **Recommendation:** **Option A** (giữ hệ thống gọn, không biến thành phần mềm kế toán).
+- **Decision Status:** `APPROVED — OPTION A`
+
+---
+
+## Quyết định bổ sung đã phê duyệt (Supplementary Decisions)
+
+- **SD-11A-01 (`property_viewings.deal_id`):** Cho phép `deal_id` nullable trên `property_viewings` để liên kết lượt xem với Deal khi phù hợp; **không bắt buộc** mọi lượt xem phải thuộc một Deal. (`APPROVED`)
+- **SD-11A-02 (Deal Status Enum):** Enum trạng thái của `deals` bắt đầu chính thức từ `NEGOTIATING`: `NEGOTIATING → DEPOSIT → CONTRACTED → COMPLETED | CANCELLED | LOST` (loại bỏ `QUALIFIED` để tránh mơ hồ). (`APPROVED`)
+- **SD-11A-03 (Commission Participants):** Chưa triển khai bảng `commission_participants` trong MVP; sử dụng `split_out_vnd` + `notes` trên `commission_agreements`. (`APPROVED`)
+- **SD-11A-04 (Undefined KPIs Guardrail):** Các KPI chưa đủ định nghĩa chính thức (như `Earned Commission KPI`, `Deal Conversion`, `Viewing Conversion`, `Pipeline Value`) **tuyệt đối không được tự ý triển khai bằng công thức giả định** cho đến khi được đặc tả và phê duyệt riêng. (`APPROVED`)

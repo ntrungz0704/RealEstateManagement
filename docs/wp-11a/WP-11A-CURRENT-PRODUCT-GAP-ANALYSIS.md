@@ -1,6 +1,6 @@
 # WP-11A — CURRENT PRODUCT GAP ANALYSIS
 
-## 1. Tổng quan trạng thái hệ thống hiện tại (Baseline `main` @ `7579bde`)
+## 1. Tổng quan trạng thái hệ thống hiện tại (Baseline `main` @ `8b07d67bae1a414066671bb61b4a206fef41c59f` — sau WP-10B)
 
 | Miền nghiệp vụ | Đã có trong hệ thống | Khoảng trống (Gap) cho Broker OS |
 |---|---|---|

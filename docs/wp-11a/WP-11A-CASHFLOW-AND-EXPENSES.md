@@ -24,3 +24,4 @@ Theo dõi dòng tiền thực tế vào/ra từ hoạt động môi giới cá n
 
 ## 4. Trường dữ liệu đề xuất
 - `id`, `transaction_date` (ISO `YYYY-MM-DD`), `amount_vnd` (INTEGER > 0), `currency` (mặc định `'VND'`), `direction` (`INFLOW` | `OUTFLOW`), `category_code`, `deal_id` (nullable), `property_id` (nullable), `customer_id` (nullable), `commission_receipt_id` (nullable), `payment_method` (`CASH` | `BANK_TRANSFER` | `OTHER`), `reconciliation_status` (`UNRECONCILED` | `CONFIRMED`), `reference_note`, `notes`, `created_at`, `updated_at`, `deleted_at`.
+- **Ràng buộc nhất quán (`OD-11A-05`):** Nếu cả `deal_id` và `property_id` cùng được truyền, backend bắt buộc xác minh `deal.property_id === property_id` (trả lỗi `400` nếu lệch); nếu chỉ truyền `deal_id`, cho phép suy ra `property_id` từ Deal tương ứng. Tiền đặt cọc không được ghi vào bảng này (`OD-11A-04`); công nợ ngoài hoa hồng nằm ngoài MVP (`OD-11A-06`).

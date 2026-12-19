@@ -3,6 +3,7 @@
 ## 1. Nguyên tắc KPI
 - **Không gộp các chỉ số tài chính thành một con số "Doanh thu" mơ hồ.** Luôn tách bạch Dự kiến / Đủ điều kiện / Thực nhận / Phải thu / Chi phí / Dòng tiền ròng.
 - **Không hiển thị KPI khi chưa có module dữ liệu tương ứng** (tránh hiển thị số `0` giả tạo trước khi WP-11B/11C được implement).
+- **Guardrail cho KPI chưa đủ định nghĩa (`SD-11A-04`):** Các KPI chưa có công thức và quy tắc chính thức (bao gồm `Earned Commission KPI`, `Deal Conversion`, `Viewing Conversion`, `Pipeline Value`) **tuyệt đối không được tự ý triển khai bằng công thức giả định**; chỉ được bổ sung sau khi có đặc tả chính thức và Project Owner phê duyệt.
 
 ## 2. Danh mục KPI đề xuất theo 5 nhóm
 
