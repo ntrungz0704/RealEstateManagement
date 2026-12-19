@@ -418,6 +418,24 @@ describe("WP-03R6 Real Windows Multi-Process Restore E2E", () => {
     );
     expect(resB.status).toBe(1);
 
+    // Inspect filesystem & journal from parent process after Process B crash
+    const journalPath = path.join(trustedDataDir, ".restore-journal.json");
+    const journalAfterCrash = JSON.parse(
+      await fs.readFile(journalPath, "utf8"),
+    ) as {
+      state: string;
+      dbPrevPath: string;
+      safetyBackupPath: string;
+    };
+    expect(journalAfterCrash.state).toBe("DB_REPLACED");
+    await expect(fs.lstat(journalAfterCrash.dbPrevPath)).resolves.toBeDefined();
+    await expect(
+      fs.lstat(journalAfterCrash.safetyBackupPath),
+    ).resolves.toBeDefined();
+    await expect(
+      fs.lstat(path.join(journalAfterCrash.safetyBackupPath, "manifest.json")),
+    ).resolves.toBeDefined();
+
     const procCScript = `
       import fs from "node:fs/promises";
       import path from "node:path";
@@ -481,6 +499,11 @@ describe("WP-03R6 Real Windows Multi-Process Restore E2E", () => {
     });
     expect(parsedC.ids).toEqual(["1"]);
     expect(parsedC.origMedia).toBe("original-media");
+    await expect(fs.lstat(journalPath)).rejects.toThrow();
+    await expect(fs.lstat(journalAfterCrash.dbPrevPath)).rejects.toThrow();
+    await expect(
+      fs.lstat(journalAfterCrash.safetyBackupPath),
+    ).rejects.toThrow();
   });
 
   it("E2E-05: rejects invalid restore packages before activation and preserves active DB and media", async () => {
@@ -540,6 +563,14 @@ describe("WP-03R6 Real Windows Multi-Process Restore E2E", () => {
         await restoreService.prepareRestore({ backupDir: badChecksum, client: conn.client, databasePath: dbPath, mediaStorageDir: mediaDir, trustedDataDir });
       } catch (e) { results.push(e.code); }
 
+      // 4. Missing required media file listed in manifest
+      const missingMedia = path.join(tmpRoot, "missing-media");
+      await fs.cp(backupDir, missingMedia, { recursive: true });
+      await fs.rm(path.join(missingMedia, "media", "orig.txt"));
+      try {
+        await restoreService.prepareRestore({ backupDir: missingMedia, client: conn.client, databasePath: dbPath, mediaStorageDir: mediaDir, trustedDataDir });
+      } catch (e) { results.push(e.code); }
+
       const rows = await conn.client.execute("SELECT id FROM items");
       const origMedia = await fs.readFile(path.join(mediaDir, "orig.txt"), "utf8");
       console.log(JSON.stringify({ results, ids: rows.rows.map((r) => r[0]), origMedia }));
@@ -569,6 +600,7 @@ describe("WP-03R6 Real Windows Multi-Process Restore E2E", () => {
       "INVALID_MANIFEST",
       "INVALID_MANIFEST",
       "CHECKSUM_MISMATCH",
+      "MEDIA_INVENTORY_MISMATCH",
     ]);
     expect(parsed.ids).toEqual(["1"]);
     expect(parsed.origMedia).toBe("original-media");
