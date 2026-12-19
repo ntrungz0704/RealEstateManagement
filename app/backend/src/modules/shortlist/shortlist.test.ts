@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -52,7 +53,7 @@ describe("WP-07 Shortlist Backend", () => {
         LOGIN_MAX_ATTEMPTS: 5,
         LOGIN_LOCKOUT_MINUTES: 15,
         PORT: 3001,
-        HOST: "127.0.0.1",
+        HOST: "127.0.0.1" as const,
         MAX_IMAGE_UPLOAD_MB: 10,
         MAX_PDF_UPLOAD_MB: 20,
       },
@@ -94,7 +95,7 @@ describe("WP-07 Shortlist Backend", () => {
         LOGIN_MAX_ATTEMPTS: 5,
         LOGIN_LOCKOUT_MINUTES: 15,
         PORT: 3001,
-        HOST: "127.0.0.1",
+        HOST: "127.0.0.1" as const,
         MAX_IMAGE_UPLOAD_MB: 10,
         MAX_PDF_UPLOAD_MB: 20,
       },
@@ -244,6 +245,119 @@ describe("WP-07 Shortlist Backend", () => {
       expect(delMissing.statusCode).toBe(404);
     } finally {
       await app.close();
+    }
+  });
+
+  it("TP-07-06: preserves shortlist items and notes across real WP-03 Backup & Restore lifecycle", async () => {
+    const dataDir = createTempDir();
+    const dbPath = join(dataDir, "app.sqlite");
+    const mediaDir = join(dataDir, "media");
+    mkdirSync(mediaDir, { recursive: true });
+    const backupDir = join(createTempDir(), "backup-pkg");
+
+    const env = {
+      NODE_ENV: "test" as const,
+      DATA_DIR: dataDir,
+      DATABASE_PATH: dbPath,
+      SQLITE_BUSY_TIMEOUT_MS: 5000,
+      SESSION_TIMEOUT_HOURS: 24,
+      LOGIN_MAX_ATTEMPTS: 5,
+      LOGIN_LOCKOUT_MINUTES: 15,
+      PORT: 3001,
+      HOST: "127.0.0.1" as const,
+      MAX_IMAGE_UPLOAD_MB: 10,
+      MAX_PDF_UPLOAD_MB: 20,
+    };
+
+    // Process A: seed property + shortlist item, create backup, delete item, prepareRestore, then exit so Windows releases SQLite handle
+    const procAScript = `
+      import { buildApp } from "./src/app.js";
+      import { BackupService } from "./src/modules/backup/backup.service.js";
+      import { RestoreService } from "./src/modules/backup/restore.service.js";
+      const env = ${JSON.stringify(env)};
+      const built = await buildApp({ env });
+      await built.app.inject({ method: "POST", url: "/api/v1/auth/setup", payload: { username: "admin", password: "Password123!" } });
+      const loginRes = await built.app.inject({ method: "POST", url: "/api/v1/auth/login", payload: { username: "admin", password: "Password123!" } });
+      const cookie = loginRes.cookies.map((c) => c.name + "=" + c.value).join("; ");
+      const now = "2026-12-19T10:00:00.000Z";
+      await built.dbConn.client.execute({
+        sql: "INSERT INTO properties (id, code, title, transaction_type, property_type_code, availability_status, price_vnd, area_sqm, created_at, updated_at) VALUES ('p_bk', 'BDS-0099', 'BĐS Backup Test', 'SALE', 'TOWNHOUSE', 'AVAILABLE', 4000000000, 75, ?, ?)",
+        args: [now, now],
+      });
+      const postRes = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/shortlist",
+        headers: { cookie },
+        payload: { propertyId: "p_bk", note: "Kiểm tra Shortlist Backup Restore WP-07" },
+      });
+      if (postRes.statusCode !== 201) throw new Error("POST failed: " + postRes.statusCode);
+      const created = postRes.json().item;
+      await new BackupService().createBackup({
+        client: built.dbConn.client,
+        trustedDataDir: ${JSON.stringify(dataDir)},
+        databasePath: ${JSON.stringify(dbPath)},
+        mediaStorageDir: ${JSON.stringify(mediaDir)},
+        destinationDir: ${JSON.stringify(backupDir)},
+        schemaVersion: "1",
+      });
+      await built.app.inject({ method: "DELETE", url: "/api/v1/shortlist/p_bk", headers: { cookie } });
+      await new RestoreService().prepareRestore({
+        client: built.dbConn.client,
+        backupDir: ${JSON.stringify(backupDir)},
+        trustedDataDir: ${JSON.stringify(dataDir)},
+        databasePath: ${JSON.stringify(dbPath)},
+        mediaStorageDir: ${JSON.stringify(mediaDir)},
+        expectedSchemaVersion: "1",
+      });
+      console.log(JSON.stringify({ createdAt: created.createdAt, updatedAt: created.updatedAt }));
+      await built.app.close();
+    `;
+    const procA = spawnSync(
+      process.execPath,
+      ["--import", "tsx", "--input-type=module", "-e", procAScript],
+      { cwd: process.cwd(), encoding: "utf8" },
+    );
+    expect(procA.status).toBe(0);
+    const { createdAt: savedCreatedAt, updatedAt: savedUpdatedAt } = JSON.parse(
+      procA.stdout.trim().split("\n").pop()!,
+    ) as { createdAt: string; updatedAt: string };
+
+    // Process B: Re-open app with WP-03 startup recovery
+    const built2 = await buildApp({ env });
+    try {
+      const loginRes = await built2.app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        payload: { username: "admin", password: "Password123!" },
+      });
+      const cookie2 = loginRes.cookies
+        .map((c) => `${c.name}=${c.value}`)
+        .join("; ");
+
+      const getRes = await built2.app.inject({
+        method: "GET",
+        url: "/api/v1/shortlist",
+        headers: { cookie: cookie2 },
+      });
+      expect(getRes.statusCode).toBe(200);
+      const items = getRes.json().items;
+      expect(items).toHaveLength(1);
+      expect(items[0].propertyId).toBe("p_bk");
+      expect(items[0].note).toBe("Kiểm tra Shortlist Backup Restore WP-07");
+      expect(items[0].createdAt).toBe(savedCreatedAt);
+      expect(items[0].updatedAt).toBe(savedUpdatedAt);
+
+      // Verify PATCH & DELETE still work after restore
+      const patchRes = await built2.app.inject({
+        method: "PATCH",
+        url: "/api/v1/shortlist/p_bk",
+        headers: { cookie: cookie2 },
+        payload: { note: "Updated after restore" },
+      });
+      expect(patchRes.statusCode).toBe(200);
+      expect(patchRes.json().item.note).toBe("Updated after restore");
+    } finally {
+      await built2.app.close();
     }
   });
 });

@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { PageContainer } from "../../components/layout/PageContainer";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  addToShortlist,
+  fetchShortlist,
+  removeFromShortlist,
+} from "../shortlist/shortlistApi";
 import {
   ArrowLeft,
   FileText,
@@ -77,6 +82,37 @@ export function PropertyDetailPage({
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [shortlistError, setShortlistError] = useState<string | null>(null);
+
+  const shortlistQuery = useQuery({
+    queryKey: ["shortlist"],
+    queryFn: fetchShortlist,
+  });
+  const isShortlisted = (shortlistQuery.data ?? []).some(
+    (item) => item.propertyId === id,
+  );
+  const toggleShortlistMutation = useMutation({
+    mutationFn: async () => {
+      if (!id) return;
+      setShortlistError(null);
+      if (isShortlisted) {
+        await removeFromShortlist(id);
+      } else {
+        await addToShortlist(id);
+      }
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["shortlist"] });
+    },
+    onError: (err) => {
+      void queryClient.invalidateQueries({ queryKey: ["shortlist"] });
+      setShortlistError(
+        err instanceof Error
+          ? err.message
+          : "Không thể cập nhật trạng thái Shortlist.",
+      );
+    },
+  });
 
   const propertyQuery = useQuery({
     queryKey: ["property", id],
@@ -300,7 +336,30 @@ export function PropertyDetailPage({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={
+                toggleShortlistMutation.isPending ||
+                (!isShortlisted &&
+                  Boolean(
+                    (property as { deletedAt?: string | null }).deletedAt,
+                  ))
+              }
+              onClick={() => toggleShortlistMutation.mutate()}
+              className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              {toggleShortlistMutation.isPending
+                ? "Đang xử lý..."
+                : isShortlisted
+                  ? "Đã lưu Shortlist"
+                  : "Thêm vào Shortlist"}
+            </button>
+            {shortlistError && (
+              <span className="text-xs text-red-600" role="alert">
+                {shortlistError}
+              </span>
+            )}
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
