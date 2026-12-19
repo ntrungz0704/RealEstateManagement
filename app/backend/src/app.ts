@@ -1,3 +1,4 @@
+import path from "node:path";
 import cors from "@fastify/cors";
 import multipart from "@fastify/multipart";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -13,6 +14,8 @@ import {
   type SqliteConnection,
 } from "./core/db/sqlite.js";
 import { registerErrorHandler } from "./core/errors/errorHandler.js";
+import { appMaintenanceLock } from "./modules/backup/backup.lock.js";
+import { RestoreService } from "./modules/backup/restore.service.js";
 import { registerAuthRoutes } from "./modules/auth/auth.routes.js";
 import { registerSearchRoutes } from "./modules/search/search.routes.js";
 import { registerHistoryRoutes } from "./modules/property/history.routes.js";
@@ -74,6 +77,29 @@ export async function buildApp(
   });
 
   app.setErrorHandler(registerErrorHandler);
+
+  app.addHook("onRequest", async (request, reply) => {
+    if (
+      appMaintenanceLock.getStatus().locked &&
+      ["POST", "PUT", "PATCH", "DELETE"].includes(request.method.toUpperCase())
+    ) {
+      return reply.status(503).send({
+        error: {
+          code: "MAINTENANCE_IN_PROGRESS",
+          message:
+            "Hệ thống đang bảo trì (sao lưu/khôi phục), tạm thời không nhận thay đổi dữ liệu.",
+        },
+      });
+    }
+  });
+
+  if (env.DATABASE_PATH !== ":memory:") {
+    await new RestoreService().recoverPendingRestore({
+      trustedDataDir: env.DATA_DIR,
+      databasePath: env.DATABASE_PATH,
+      mediaStorageDir: path.join(env.DATA_DIR, "media"),
+    });
+  }
 
   const dbConn = await createSqliteConnection(
     env.DATABASE_PATH,

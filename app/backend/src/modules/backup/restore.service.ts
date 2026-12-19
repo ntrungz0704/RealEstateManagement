@@ -107,6 +107,7 @@ export interface RestoreResult {
   originalGenerationId: string;
   schemaVersion: string;
   mediaFileCount: number;
+  cleanupWarning?: string;
 }
 
 export interface RecoveryOptions {
@@ -179,6 +180,112 @@ const restoreJournalSchema = z
     errorSummary: z.string().optional(),
   })
   .strict();
+
+function normalizeForCompare(p: string): string {
+  const resolved = path.resolve(p);
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+}
+
+function validateJournalSemantics(
+  journal: RestoreJournal,
+  expected: { trustedDir: string; dbPath: string; mediaDir: string },
+): void {
+  const fail = (reason: string): never => {
+    throw new RestoreServiceError("RECOVERY_REQUIRED", reason, 503);
+  };
+
+  if (
+    normalizeForCompare(journal.databasePath) !==
+    normalizeForCompare(expected.dbPath)
+  ) {
+    fail("Đường dẫn cơ sở dữ liệu trong nhật ký không khớp cấu hình.");
+  }
+  if (
+    normalizeForCompare(journal.mediaStorageDir) !==
+    normalizeForCompare(expected.mediaDir)
+  ) {
+    fail("Đường dẫn thư mục media trong nhật ký không khớp cấu hình.");
+  }
+  if (
+    normalizeForCompare(journal.trustedDataDir) !==
+    normalizeForCompare(expected.trustedDir)
+  ) {
+    fail(
+      "Đường dẫn thư mục dữ liệu tin cậy trong nhật ký không khớp cấu hình.",
+    );
+  }
+
+  const expectedDbPrev = `${expected.dbPath}.prev-${journal.restoreId}`;
+  if (
+    journal.dbPrevPath !== null &&
+    normalizeForCompare(journal.dbPrevPath) !==
+      normalizeForCompare(expectedDbPrev)
+  ) {
+    fail("Đường dẫn .prev cơ sở dữ liệu trong nhật ký không hợp lệ.");
+  }
+
+  const expectedMediaPrev = `${expected.mediaDir}.prev-${journal.restoreId}`;
+  if (
+    journal.mediaPrevDir !== null &&
+    normalizeForCompare(journal.mediaPrevDir) !==
+      normalizeForCompare(expectedMediaPrev)
+  ) {
+    fail("Đường dẫn .prev media trong nhật ký không hợp lệ.");
+  }
+
+  const expectedDbStaging = path.join(
+    path.dirname(expected.dbPath),
+    `.restore-db-staging-${journal.restoreId}`,
+  );
+  if (
+    journal.dbStagingDir !== null &&
+    normalizeForCompare(journal.dbStagingDir) !==
+      normalizeForCompare(expectedDbStaging)
+  ) {
+    fail("Đường dẫn staging cơ sở dữ liệu trong nhật ký không hợp lệ.");
+  }
+
+  const expectedMediaStaging = path.join(
+    path.dirname(expected.mediaDir),
+    `.restore-media-staging-${journal.restoreId}`,
+  );
+  if (
+    journal.mediaStagingDir !== null &&
+    normalizeForCompare(journal.mediaStagingDir) !==
+      normalizeForCompare(expectedMediaStaging)
+  ) {
+    fail("Đường dẫn staging media trong nhật ký không hợp lệ.");
+  }
+
+  const expectedSafety = path.join(
+    path.dirname(expected.trustedDir),
+    `.restore-safety-${journal.restoreId}`,
+  );
+  if (
+    journal.safetyBackupPath !== null &&
+    normalizeForCompare(journal.safetyBackupPath) !==
+      normalizeForCompare(expectedSafety)
+  ) {
+    fail("Đường dẫn bản sao lưu an toàn trong nhật ký không hợp lệ.");
+  }
+
+  const needsSafetyStates: RestoreJournalState[] = [
+    "PRE_RESTORE_BACKUP_READY",
+    "STAGING_VALIDATED",
+    "DB_REPLACE_IN_PROGRESS",
+    "DB_REPLACED",
+    "MEDIA_REPLACE_IN_PROGRESS",
+    "MEDIA_REPLACED",
+    "ROLLBACK_IN_PROGRESS",
+  ];
+  if (needsSafetyStates.includes(journal.state)) {
+    if (!journal.safetyBackupPath || !journal.originalGenerationId) {
+      fail(
+        "Nhật ký thiếu thông tin bản sao lưu an toàn bắt buộc cho trạng thái hiện tại.",
+      );
+    }
+  }
+}
 
 async function sha256File(
   filePath: string,
@@ -780,6 +887,11 @@ export class RestoreService {
       try {
         await runPostValidation(activeClient);
       } catch (valErr) {
+        try {
+          activeClient.close();
+        } catch {
+          // ignore
+        }
         // Automatic rollback on post-validation failure
         await this.recoverPendingRestore({
           trustedDataDir: trustedDir,
@@ -791,26 +903,18 @@ export class RestoreService {
 
       await advanceJournal("POST_VALIDATE_OK");
 
-      // Phase 8: Cleanup .prev, then COMPLETED, then cleanup staging/safety/journal
-      const prevCleanupErr = await cleanupPaths([
+      // Phase 8: Persist COMPLETED durably BEFORE deleting rollback sources
+      await advanceJournal("COMPLETED");
+
+      const cleanupWarning = await cleanupPaths([
         dbPrevPath,
         `${dbPrevPath}-wal`,
         `${dbPrevPath}-shm`,
         mediaPrevDir,
-      ]);
-      await advanceJournal("COMPLETED");
-
-      const finalCleanupErr = await cleanupPaths([
         dbStagingDir,
         safetyBackupPath,
         journalPath,
       ]);
-      const combinedCleanup =
-        [prevCleanupErr, finalCleanupErr].filter(Boolean).join("; ") ||
-        undefined;
-      if (combinedCleanup) {
-        // Logically completed, but surface cleanup warning if needed; do not mask success unless required.
-      }
 
       return {
         restoreId,
@@ -820,6 +924,7 @@ export class RestoreService {
         mediaFileCount: manifest.files.filter((f) =>
           f.relativePath.startsWith("media/"),
         ).length,
+        ...(cleanupWarning ? { cleanupWarning } : {}),
       };
     } catch (err) {
       if (err instanceof RestoreServiceError) {
@@ -873,6 +978,8 @@ export class RestoreService {
       );
     }
 
+    validateJournalSemantics(journal, { trustedDir, dbPath, mediaDir });
+
     const writeState = async (
       state: RestoreJournalState,
       patch?: Partial<RestoreJournal>,
@@ -910,14 +1017,35 @@ export class RestoreService {
       }
 
       case "POST_VALIDATE_OK": {
+        let activeMatchesRestored = true;
+        if (journal.dbStagingDir && journal.restoredGenerationId) {
+          const stagedManifestPath = path.join(
+            journal.dbStagingDir,
+            "manifest.json",
+          );
+          if (await pathExists(stagedManifestPath)) {
+            const stagedManifest = parseBackupManifest(
+              JSON.parse(await fs.readFile(stagedManifestPath, "utf8")),
+            );
+            const dbOk = await pathExists(dbPath);
+            const mediaOk = await verifyMediaAgainstManifest(
+              mediaDir,
+              stagedManifest,
+            );
+            activeMatchesRestored = dbOk && mediaOk.ok;
+          }
+        }
+        if (!activeMatchesRestored) {
+          await writeState("ROLLBACK_IN_PROGRESS");
+          // Fall through to rollback? Since switch doesn't fall through, throw or recurse:
+          return this.recoverPendingRestore(options);
+        }
+        await writeState("COMPLETED");
         await cleanupPaths([
           journal.dbPrevPath,
           journal.dbPrevPath ? `${journal.dbPrevPath}-wal` : null,
           journal.dbPrevPath ? `${journal.dbPrevPath}-shm` : null,
           journal.mediaPrevDir,
-        ]);
-        await writeState("COMPLETED");
-        await cleanupPaths([
           journal.dbStagingDir,
           journal.safetyBackupPath,
           journalPath,

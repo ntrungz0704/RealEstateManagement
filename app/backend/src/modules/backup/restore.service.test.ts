@@ -1,14 +1,10 @@
+import type { Client } from "@libsql/client";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSqliteConnection } from "../../core/db/sqlite.js";
-import {
-  applyAuthMigrations,
-  applyPropertyMigrations,
-  applySourceMigrations,
-} from "../../core/db/migrate.js";
 import { appMaintenanceLock } from "./backup.lock.js";
 import { BackupService } from "./backup.service.js";
 import { RestoreService, RestoreServiceError } from "./restore.service.js";
@@ -23,7 +19,7 @@ describe("WP-03 RestoreService Integration, Security & Crash Recovery", () => {
   const backupService = new BackupService();
   const restoreService = new RestoreService();
 
-  function createProcessIsolatedClient(targetDbPath: string) {
+  function createProcessIsolatedClient(targetDbPath: string): Client {
     return {
       execute: async (stmt: string | { sql: string; args?: unknown[] }) => {
         const sql = typeof stmt === "string" ? stmt : stmt.sql;
@@ -35,7 +31,7 @@ describe("WP-03 RestoreService Integration, Security & Crash Recovery", () => {
             await c.execute("PRAGMA journal_mode = WAL");
             await c.execute("PRAGMA foreign_keys = ON");
             const res = await c.execute({ sql: process.env.SQL, args: JSON.parse(process.env.ARGS) });
-            console.log(JSON.stringify({ rows: res.rows }));
+            console.log(JSON.stringify({ rows: res.rows.map((r) => Object.values(r)) }));
             c.close();
           })().catch((e) => { console.error(e); process.exit(1); });
         `;
@@ -70,23 +66,30 @@ describe("WP-03 RestoreService Integration, Security & Crash Recovery", () => {
       "original-media-content",
     );
 
-    dbConn = { client: createProcessIsolatedClient(dbPath) } as never;
-    await applyAuthMigrations(dbConn.client);
-    await applySourceMigrations(dbConn.client);
-    await applyPropertyMigrations(dbConn.client);
-    await dbConn.client.execute(
-      "CREATE TABLE IF NOT EXISTS test_items (id TEXT PRIMARY KEY, label TEXT NOT NULL)",
-    );
-    await dbConn.client.execute({
-      sql: "INSERT INTO test_items (id, label) VALUES (?, ?)",
-      args: ["u-orig", "origuser"],
+    // Seed DB in a single child process so Windows releases the file handle immediately on exit
+    const seedScript = `
+      const { createClient } = require("@libsql/client");
+      (async () => {
+        const c = createClient({ url: process.env.DB_URL });
+        await c.execute("PRAGMA journal_mode = WAL");
+        await c.execute("PRAGMA foreign_keys = ON");
+        await c.execute("CREATE TABLE IF NOT EXISTS test_items (id TEXT PRIMARY KEY, label TEXT NOT NULL)");
+        await c.execute({ sql: "INSERT INTO test_items (id, label) VALUES (?, ?)", args: ["u-orig", "origuser"] });
+        await c.execute({ sql: "INSERT INTO test_items (id, label) VALUES (?, ?)", args: ["u-restored", "restoreduser"] });
+        await c.execute("PRAGMA wal_checkpoint(TRUNCATE)");
+        c.close();
+      })().catch((e) => { console.error(e); process.exit(1); });
+    `;
+    execFileSync(process.execPath, ["-e", seedScript], {
+      env: {
+        ...process.env,
+        DB_URL: "file:" + path.resolve(dbPath).replace(/\\/g, "/"),
+      },
+      encoding: "utf8",
     });
 
-    // Create a valid backup package from a separate state ("restored" state)
-    await dbConn.client.execute({
-      sql: "INSERT INTO test_items (id, label) VALUES (?, ?)",
-      args: ["u-restored", "restoreduser"],
-    });
+    dbConn = { client: createProcessIsolatedClient(dbPath) } as never;
+
     await fs.writeFile(
       path.join(mediaDir, "restored.txt"),
       "restored-media-content",
@@ -287,6 +290,7 @@ describe("WP-03 RestoreService Integration, Security & Crash Recovery", () => {
         databasePath: dbPath,
         mediaStorageDir: mediaDir,
         trustedDataDir,
+        reopenClient: async () => createProcessIsolatedClient(dbPath),
         onJournalState: async (state) => {
           if (state === "DB_REPLACED") {
             throw new Error("SIMULATED_CRASH_AFTER_DB_REPLACED");
@@ -375,6 +379,7 @@ describe("WP-03 RestoreService Integration, Security & Crash Recovery", () => {
         databasePath: dbPath,
         mediaStorageDir: mediaDir,
         trustedDataDir,
+        reopenClient: async () => createProcessIsolatedClient(dbPath),
         onJournalState: async (state) => {
           if (state === "POST_VALIDATE_OK") {
             throw new Error("SIMULATED_CRASH_POST_VALIDATE_OK");
