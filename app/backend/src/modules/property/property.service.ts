@@ -27,6 +27,7 @@ import {
   type PropertyLocationRow,
   type PropertyRow,
 } from "../../core/db/schema.js";
+import { PRESET_METADATA_CUSTOM_FIELD_LABELS } from "../import/import.presets.js";
 import {
   DEFAULT_PROPERTY_TYPES,
   getPropertyTypeDefinition,
@@ -441,6 +442,21 @@ export class PropertyService {
     for (const item of inputs) {
       const fieldDef = allowedMap.get(item.fieldKey);
       if (!fieldDef) {
+        const presetLabel = PRESET_METADATA_CUSTOM_FIELD_LABELS[item.fieldKey];
+        if (presetLabel) {
+          if (seen.has(item.fieldKey)) continue;
+          seen.add(item.fieldKey);
+          const trimmed = item.fieldValue?.trim() ?? "";
+          if (trimmed !== "") {
+            result.push({
+              fieldKey: item.fieldKey,
+              fieldLabel: presetLabel,
+              fieldValue: trimmed,
+              valueType: "TEXT",
+            });
+          }
+          continue;
+        }
         throw new PropertyError(
           "UNKNOWN_CUSTOM_FIELD",
           400,
