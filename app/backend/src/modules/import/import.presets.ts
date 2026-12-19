@@ -8,6 +8,25 @@ export interface ImportPresetDefinition {
   columnMappings: Record<string, ImportTargetField | "">;
 }
 
+export const PRESET_METADATA_CUSTOM_FIELD_LABELS: Record<string, string> = {
+  legacy_crm_code: "Mã CRM cũ",
+  source_code: "Mã nguồn",
+  floor_area_sqm: "Diện tích sàn (m2)",
+  frontage_m: "Mặt tiền (m)",
+  depth_m: "Chiều sâu (m)",
+  floors: "Số tầng",
+  bedrooms: "Phòng ngủ",
+  bathrooms: "WC",
+  source_tags: "Tags nguồn",
+  source_category: "Loại nguồn",
+  owner_manager_info: "Người quản lý",
+  commission_info: "Trích thưởng",
+  listed_at_raw: "Thời gian niêm yết",
+  street_number: "Số nhà",
+  street_name: "Đường",
+  scraped_at: "Thời điểm quét",
+};
+
 export const THIENKHOI_29COL_PRESET: ImportPresetDefinition = {
   id: "thienkhoi-29col-v1",
   version: "1.0.0",

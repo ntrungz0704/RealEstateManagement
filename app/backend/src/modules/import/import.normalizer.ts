@@ -8,6 +8,8 @@ import {
   type PropertyTypeDefinition,
 } from "../property/propertyTypeConfig.js";
 
+import { PRESET_METADATA_CUSTOM_FIELD_LABELS } from "./import.presets.js";
+
 const VALID_AVAILABILITY_STATUSES = [
   "NEWLY_COLLECTED",
   "FOR_SALE",
@@ -336,6 +338,18 @@ export function mapAndNormalizeRow(
         (cf) => cf.fieldKey === fieldKey,
       );
       if (!fieldDef) {
+        const presetLabel = PRESET_METADATA_CUSTOM_FIELD_LABELS[fieldKey];
+        if (presetLabel) {
+          if (val !== "") {
+            customFields.push({
+              fieldKey,
+              fieldLabel: presetLabel,
+              fieldValue: val,
+              valueType: "TEXT",
+            });
+          }
+          continue;
+        }
         errors.push({
           rowNumber,
           sourceColumn: col,
