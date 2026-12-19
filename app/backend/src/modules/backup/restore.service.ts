@@ -401,6 +401,17 @@ async function writeJournalDurable(
     await fh.close();
   }
   await fs.rename(tmpPath, journalPath);
+  // Best-effort parent directory sync (supported on POSIX; Windows NTFS may reject directory fsync with EPERM/EINVAL)
+  try {
+    const dirFh = await fs.open(path.dirname(journalPath), "r");
+    try {
+      await dirFh.sync();
+    } finally {
+      await dirFh.close();
+    }
+  } catch {
+    // Platform does not support directory fsync
+  }
 }
 
 async function verifyMediaAgainstManifest(
@@ -1017,29 +1028,79 @@ export class RestoreService {
       }
 
       case "POST_VALIDATE_OK": {
-        let activeMatchesRestored = true;
-        if (journal.dbStagingDir && journal.restoredGenerationId) {
-          const stagedManifestPath = path.join(
-            journal.dbStagingDir,
-            "manifest.json",
+        if (!journal.dbStagingDir || !journal.restoredGenerationId) {
+          await writeState("RECOVERY_REQUIRED", {
+            errorSummary:
+              "POST_VALIDATE_OK missing dbStagingDir or restoredGenerationId",
+          });
+          throw new RestoreServiceError(
+            "RECOVERY_REQUIRED",
+            "Thiếu thông tin manifest khôi phục ở trạng thái POST_VALIDATE_OK.",
+            503,
           );
-          if (await pathExists(stagedManifestPath)) {
-            const stagedManifest = parseBackupManifest(
-              JSON.parse(await fs.readFile(stagedManifestPath, "utf8")),
-            );
-            const dbOk = await pathExists(dbPath);
-            const mediaOk = await verifyMediaAgainstManifest(
-              mediaDir,
-              stagedManifest,
-            );
-            activeMatchesRestored = dbOk && mediaOk.ok;
-          }
         }
-        if (!activeMatchesRestored) {
-          await writeState("ROLLBACK_IN_PROGRESS");
-          // Fall through to rollback? Since switch doesn't fall through, throw or recurse:
-          return this.recoverPendingRestore(options);
+        const stagedManifestPath = path.join(
+          journal.dbStagingDir,
+          "manifest.json",
+        );
+        if (!(await pathExists(stagedManifestPath))) {
+          await writeState("RECOVERY_REQUIRED", {
+            errorSummary: "POST_VALIDATE_OK missing staged manifest.json",
+          });
+          throw new RestoreServiceError(
+            "RECOVERY_REQUIRED",
+            "Thiếu manifest.json của bản khôi phục ở trạng thái POST_VALIDATE_OK.",
+            503,
+          );
         }
+        let stagedManifest: BackupManifest;
+        try {
+          stagedManifest = parseBackupManifest(
+            JSON.parse(await fs.readFile(stagedManifestPath, "utf8")),
+          );
+        } catch (err) {
+          await writeState("RECOVERY_REQUIRED", {
+            errorSummary: "POST_VALIDATE_OK invalid staged manifest.json",
+          });
+          throw new RestoreServiceError(
+            "RECOVERY_REQUIRED",
+            "Manifest bản khôi phục không hợp lệ ở trạng thái POST_VALIDATE_OK.",
+            503,
+            { cause: err },
+          );
+        }
+        if (stagedManifest.generationId !== journal.restoredGenerationId) {
+          await writeState("RECOVERY_REQUIRED", {
+            errorSummary: "POST_VALIDATE_OK generationId mismatch",
+          });
+          throw new RestoreServiceError(
+            "RECOVERY_REQUIRED",
+            "Generation ID không khớp giữa nhật ký và manifest bản khôi phục.",
+            503,
+          );
+        }
+        const dbOk = await verifyDbAgainstManifest(
+          dbPath,
+          stagedManifest,
+          journal.restoredGenerationId,
+        );
+        const mediaOk = await verifyMediaAgainstManifest(
+          mediaDir,
+          stagedManifest,
+        );
+        if (!dbOk || !mediaOk.ok) {
+          await writeState("RECOVERY_REQUIRED", {
+            errorSummary: !dbOk
+              ? "Active DB checksum/generation mismatch at POST_VALIDATE_OK"
+              : `Active media mismatch at POST_VALIDATE_OK: ${mediaOk.reason ?? "unknown"}`,
+          });
+          throw new RestoreServiceError(
+            "RECOVERY_REQUIRED",
+            "Dữ liệu đang hoạt động không khớp bản khôi phục ở trạng thái POST_VALIDATE_OK.",
+            503,
+          );
+        }
+
         await writeState("COMPLETED");
         await cleanupPaths([
           journal.dbPrevPath,

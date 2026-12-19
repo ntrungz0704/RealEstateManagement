@@ -28,8 +28,11 @@ describe("WP-03 RestoreService Integration, Security & Crash Recovery", () => {
           const { createClient } = require("@libsql/client");
           (async () => {
             const c = createClient({ url: process.env.DB_URL });
-            await c.execute("PRAGMA journal_mode = WAL");
-            await c.execute("PRAGMA foreign_keys = ON");
+            const sqlUpper = process.env.SQL.trim().toUpperCase();
+            if (!sqlUpper.startsWith("PRAGMA INTEGRITY_CHECK") && !sqlUpper.startsWith("PRAGMA FOREIGN_KEY_CHECK") && !sqlUpper.startsWith("SELECT ")) {
+              await c.execute("PRAGMA journal_mode = WAL");
+              await c.execute("PRAGMA foreign_keys = ON");
+            }
             const res = await c.execute({ sql: process.env.SQL, args: JSON.parse(process.env.ARGS) });
             console.log(JSON.stringify({ rows: res.rows.map((r) => Object.values(r)) }));
             c.close();
