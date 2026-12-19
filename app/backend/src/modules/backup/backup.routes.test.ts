@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -304,7 +304,7 @@ describe("WP-09 Backup/Restore HTTP API & Fail-Closed", () => {
       });
       const backupId = createRes.json().backup.id as string;
 
-      // Case D: semantic timeline (sourceValidated -> safetyBackupCreated -> safetyBackupValidated -> restorePrepared)
+      // Case D: semantic timeline (sourceValidated -> safetyBackupCreated -> safetyBackupValidated -> restoreStagingStarted -> restorePrepared)
       vi.restoreAllMocks();
       const timeline: string[] = [];
       const proto = RestoreService.prototype as unknown as {
@@ -330,6 +330,17 @@ describe("WP-09 Backup/Restore HTTP API & Fail-Closed", () => {
           return res;
         },
       );
+      const origPrepare = RestoreService.prototype.prepareRestore;
+      vi.spyOn(RestoreService.prototype, "prepareRestore").mockImplementation(
+        async function (this: RestoreService, opts) {
+          return origPrepare.call(this, {
+            ...opts,
+            onStageStart: () => {
+              timeline.push("restoreStagingStarted");
+            },
+          });
+        },
+      );
       const okRestoreRes = await app.inject({
         method: "POST",
         url: `/api/v1/backups/${backupId}/restore`,
@@ -342,8 +353,96 @@ describe("WP-09 Backup/Restore HTTP API & Fail-Closed", () => {
         "sourceValidated",
         "safetyBackupCreated",
         "safetyBackupValidated",
+        "restoreStagingStarted",
         "restorePrepared",
       ]);
+    } finally {
+      vi.restoreAllMocks();
+      await app.close();
+    }
+  });
+
+  it("OD-09-08 Case C: preserves safety backup and current DB data when restore staging fails", async () => {
+    const parentDir = createTempDir();
+    const dataDir = join(parentDir, "data");
+    mkdirSync(join(dataDir, "media"), { recursive: true });
+    const { app, dbConn } = await buildApp({
+      env: {
+        NODE_ENV: "test",
+        DATA_DIR: dataDir,
+        DATABASE_PATH: join(dataDir, "app.sqlite"),
+        SQLITE_BUSY_TIMEOUT_MS: 5000,
+        SESSION_TIMEOUT_HOURS: 24,
+        LOGIN_MAX_ATTEMPTS: 5,
+        LOGIN_LOCKOUT_MINUTES: 15,
+        PORT: 3001,
+        HOST: "127.0.0.1",
+        MAX_IMAGE_UPLOAD_MB: 10,
+        MAX_PDF_UPLOAD_MB: 20,
+      },
+    });
+    try {
+      await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/setup",
+        payload: { username: "admin", password: "Password123!" },
+      });
+      const loginRes = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        payload: { username: "admin", password: "Password123!" },
+      });
+      const cookie = loginRes.cookies
+        .map((c) => `${c.name}=${c.value}`)
+        .join("; ");
+
+      const createRes = await app.inject({
+        method: "POST",
+        url: "/api/v1/backups",
+        headers: { cookie },
+      });
+      const backupId = createRes.json().backup.id as string;
+
+      // Seed identifiable current DB record after backup
+      const now = "2026-12-19T14:00:00.000Z";
+      await dbConn.client.execute({
+        sql: `INSERT INTO properties (id, code, title, transaction_type, property_type_code, availability_status, price_vnd, area_sqm, created_at, updated_at)
+              VALUES ('p_od0908', 'BDS-0908', 'OD-09-08 Intact Property', 'SALE', 'TOWNHOUSE', 'AVAILABLE', 1000000000, 50, ?, ?)`,
+        args: [now, now],
+      });
+
+      const origPrepare = RestoreService.prototype.prepareRestore;
+      vi.spyOn(RestoreService.prototype, "prepareRestore").mockImplementation(
+        async function (this: RestoreService, opts) {
+          return origPrepare.call(this, {
+            ...opts,
+            onStageStart: () => {
+              throw new Error("Simulated staging failure");
+            },
+          });
+        },
+      );
+
+      const failRes = await app.inject({
+        method: "POST",
+        url: `/api/v1/backups/${backupId}/restore`,
+        headers: { cookie },
+      });
+      expect(failRes.statusCode).toBeGreaterThanOrEqual(400);
+
+      // Verify current DB data is intact
+      const propRes = await dbConn.client.execute(
+        "SELECT id, title FROM properties WHERE id = 'p_od0908'",
+      );
+      expect(propRes.rows).toHaveLength(1);
+      expect(propRes.rows[0]?.title).toBe("OD-09-08 Intact Property");
+
+      // Verify safety backup directory was created and preserved
+      const siblingEntries = readdirSync(parentDir);
+      const safetyDirs = siblingEntries.filter((e) =>
+        e.startsWith(".restore-safety-"),
+      );
+      expect(safetyDirs.length).toBeGreaterThanOrEqual(1);
     } finally {
       vi.restoreAllMocks();
       await app.close();

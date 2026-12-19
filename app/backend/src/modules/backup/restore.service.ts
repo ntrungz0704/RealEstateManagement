@@ -91,6 +91,7 @@ export interface RestoreOptions {
   mediaStorageDir: string;
   trustedDataDir: string;
   expectedSchemaVersion?: string;
+  onStageStart?: () => Promise<void> | void;
   closeClient?: () => Promise<void>;
   reopenClient?: () => Promise<Client>;
   /**
@@ -633,6 +634,8 @@ export class RestoreService {
         safetyBackupPath,
         originalGenerationId: safetyResult.generationId,
       });
+
+      await options.onStageStart?.();
 
       const dbStagingDir = path.join(
         path.dirname(dbPath),
