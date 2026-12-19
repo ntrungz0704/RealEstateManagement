@@ -59,6 +59,7 @@ export type RestoreErrorCode =
   | "GENERATION_MISMATCH"
   | "CHECKPOINT_BUSY"
   | "SAFETY_BACKUP_FAILED"
+  | "SAFETY_BACKUP_VALIDATION_FAILED"
   | "POST_VALIDATE_FAILED"
   | "RECOVERY_REQUIRED"
   | "RESTORE_IO_FAILED";
@@ -614,6 +615,20 @@ export class RestoreService {
         );
       }
 
+      try {
+        await this.validateBackupPackage(
+          safetyBackupPath,
+          options.expectedSchemaVersion,
+        );
+      } catch (err) {
+        throw new RestoreServiceError(
+          "SAFETY_BACKUP_VALIDATION_FAILED",
+          "Bản sao lưu an toàn không vượt qua kiểm tra tính toàn vẹn.",
+          500,
+          { cause: err },
+        );
+      }
+
       await advanceJournal("PRE_RESTORE_BACKUP_READY", {
         safetyBackupPath,
         originalGenerationId: safetyResult.generationId,
@@ -955,6 +970,20 @@ export class RestoreService {
           "Không thể tạo bản sao lưu an toàn trước khi khôi phục.",
           500,
           { cause: err, cleanupError },
+        );
+      }
+
+      try {
+        await this.validateBackupPackage(
+          safetyBackupPath,
+          options.expectedSchemaVersion,
+        );
+      } catch (err) {
+        throw new RestoreServiceError(
+          "SAFETY_BACKUP_VALIDATION_FAILED",
+          "Bản sao lưu an toàn không vượt qua kiểm tra tính toàn vẹn.",
+          500,
+          { cause: err },
         );
       }
 

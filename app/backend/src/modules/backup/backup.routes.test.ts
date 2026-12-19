@@ -234,7 +234,77 @@ describe("WP-09 Backup/Restore HTTP API & Fail-Closed", () => {
       });
       expect(failPrepareRes.statusCode).toBeGreaterThanOrEqual(400);
 
-      // Case B & D: semantic timeline (sourceValidated -> safetyBackupCreated -> safetyBackupValidated -> restoreStagingStarted)
+      // Case B: safety backup integrity validation failure blocks restore
+      vi.restoreAllMocks();
+      const protoB = RestoreService.prototype as unknown as {
+        validateBackupPackage: (...args: unknown[]) => Promise<unknown>;
+      };
+      const origValidateB = protoB.validateBackupPackage;
+      let validateCountB = 0;
+      vi.spyOn(protoB, "validateBackupPackage").mockImplementation(
+        async function (this: RestoreService, ...args: unknown[]) {
+          validateCountB += 1;
+          if (validateCountB === 2) {
+            throw new Error("Simulated safety backup checksum mismatch");
+          }
+          return origValidateB.apply(this, args);
+        },
+      );
+      const failValidateRes = await app.inject({
+        method: "POST",
+        url: `/api/v1/backups/${backupId}/restore`,
+        headers: { cookie },
+      });
+      expect(failValidateRes.statusCode).toBe(500);
+      expect(failValidateRes.json().error.code).toBe(
+        "SAFETY_BACKUP_VALIDATION_FAILED",
+      );
+    } finally {
+      vi.restoreAllMocks();
+      await app.close();
+    }
+  });
+
+  it("DEF-09-04 Case D: executes sourceValidated -> safetyBackupCreated -> safetyBackupValidated -> restorePrepared", async () => {
+    const dataDir = createTempDir();
+    mkdirSync(join(dataDir, "media"), { recursive: true });
+    const { app } = await buildApp({
+      env: {
+        NODE_ENV: "test",
+        DATA_DIR: dataDir,
+        DATABASE_PATH: join(dataDir, "app.sqlite"),
+        SQLITE_BUSY_TIMEOUT_MS: 5000,
+        SESSION_TIMEOUT_HOURS: 24,
+        LOGIN_MAX_ATTEMPTS: 5,
+        LOGIN_LOCKOUT_MINUTES: 15,
+        PORT: 3001,
+        HOST: "127.0.0.1",
+        MAX_IMAGE_UPLOAD_MB: 10,
+        MAX_PDF_UPLOAD_MB: 20,
+      },
+    });
+    try {
+      await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/setup",
+        payload: { username: "admin", password: "Password123!" },
+      });
+      const loginRes = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        payload: { username: "admin", password: "Password123!" },
+      });
+      const cookie = loginRes.cookies
+        .map((c) => `${c.name}=${c.value}`)
+        .join("; ");
+      const createRes = await app.inject({
+        method: "POST",
+        url: "/api/v1/backups",
+        headers: { cookie },
+      });
+      const backupId = createRes.json().backup.id as string;
+
+      // Case D: semantic timeline (sourceValidated -> safetyBackupCreated -> safetyBackupValidated -> restorePrepared)
       vi.restoreAllMocks();
       const timeline: string[] = [];
       const proto = RestoreService.prototype as unknown as {
@@ -266,9 +336,13 @@ describe("WP-09 Backup/Restore HTTP API & Fail-Closed", () => {
         headers: { cookie },
       });
       expect(okRestoreRes.statusCode).toBe(200);
+      expect(okRestoreRes.json().restartRequired).toBe(true);
+      timeline.push("restorePrepared");
       expect(timeline).toEqual([
         "sourceValidated",
         "safetyBackupCreated",
+        "safetyBackupValidated",
+        "restorePrepared",
       ]);
     } finally {
       vi.restoreAllMocks();
