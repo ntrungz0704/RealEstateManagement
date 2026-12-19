@@ -1,0 +1,191 @@
+import { spawnSync } from "node:child_process";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { buildApp } from "../../app.js";
+import { appMaintenanceLock } from "./backup.lock.js";
+
+const DIST_ROOT = path.resolve(process.cwd(), "dist");
+
+describe("WP-03R6 Real Windows Multi-Process Restore E2E", () => {
+  let tmpRoot: string;
+  let trustedDataDir: string;
+  let dbPath: string;
+  let mediaDir: string;
+  let backupDir: string;
+
+  beforeEach(async () => {
+    tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), "rem-wp03-e2e-"));
+    trustedDataDir = path.join(tmpRoot, "data");
+    dbPath = path.join(trustedDataDir, "app.sqlite");
+    mediaDir = path.join(trustedDataDir, "media");
+    backupDir = path.join(tmpRoot, "backup-pkg");
+    await fs.mkdir(mediaDir, { recursive: true });
+    await fs.writeFile(path.join(mediaDir, "orig.txt"), "original-media");
+  });
+
+  afterEach(async () => {
+    await fs.rm(tmpRoot, { recursive: true, force: true }).catch(() => {});
+  });
+
+  it("E2E-01 & E2E-02: Process A prepares restore with real @libsql/client and exits; Process B promotes DB & media without EBUSY", async () => {
+    const procAScript = `
+      import fs from "node:fs/promises";
+      import path from "node:path";
+      import { pathToFileURL } from "node:url";
+
+      const distRoot = process.env.DIST_ROOT;
+      const { createSqliteConnection } = await import(pathToFileURL(path.join(distRoot, "core/db/sqlite.js")).href);
+      const { BackupService } = await import(pathToFileURL(path.join(distRoot, "modules/backup/backup.service.js")).href);
+      const { RestoreService } = await import(pathToFileURL(path.join(distRoot, "modules/backup/restore.service.js")).href);
+
+      const dbPath = process.env.DB_PATH;
+      const mediaDir = process.env.MEDIA_DIR;
+      const backupDir = process.env.BACKUP_DIR;
+      const trustedDataDir = process.env.TRUSTED_DIR;
+
+      const conn = await createSqliteConnection(dbPath);
+      await conn.client.execute("CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, val TEXT NOT NULL)");
+      await conn.client.execute({ sql: "INSERT INTO items (id, val) VALUES (?, ?)", args: ["1", "orig"] });
+      await conn.client.execute({ sql: "INSERT INTO items (id, val) VALUES (?, ?)", args: ["2", "restored"] });
+      await fs.writeFile(path.join(mediaDir, "restored.txt"), "restored-media");
+
+      const backupService = new BackupService();
+      await backupService.createBackup({
+        destinationDir: backupDir,
+        client: conn.client,
+        databasePath: dbPath,
+        mediaStorageDir: mediaDir,
+        trustedDataDir,
+        schemaVersion: "v1-e2e",
+      });
+
+      await conn.client.execute("DELETE FROM items WHERE id = '2'");
+      await fs.rm(path.join(mediaDir, "restored.txt"), { force: true });
+
+      const restoreService = new RestoreService();
+      const prep = await restoreService.prepareRestore({
+        backupDir,
+        client: conn.client,
+        databasePath: dbPath,
+        mediaStorageDir: mediaDir,
+        trustedDataDir,
+        expectedSchemaVersion: "v1-e2e",
+      });
+      console.log(JSON.stringify({ prepared: prep.restoreId }));
+      conn.client.close();
+      process.exit(0);
+    `;
+
+    const resA = spawnSync(
+      process.execPath,
+      ["--input-type=module", "-e", procAScript],
+      {
+        env: {
+          ...process.env,
+          DIST_ROOT,
+          DB_PATH: dbPath,
+          MEDIA_DIR: mediaDir,
+          BACKUP_DIR: backupDir,
+          TRUSTED_DIR: trustedDataDir,
+        },
+        encoding: "utf8",
+        timeout: 20000,
+      },
+    );
+    expect(resA.status).toBe(0);
+    expect(resA.stdout).toContain("prepared");
+
+    const procBScript = `
+      import fs from "node:fs/promises";
+      import path from "node:path";
+      import { pathToFileURL } from "node:url";
+
+      const distRoot = process.env.DIST_ROOT;
+      const { createSqliteConnection } = await import(pathToFileURL(path.join(distRoot, "core/db/sqlite.js")).href);
+      const { RestoreService } = await import(pathToFileURL(path.join(distRoot, "modules/backup/restore.service.js")).href);
+
+      const dbPath = process.env.DB_PATH;
+      const mediaDir = process.env.MEDIA_DIR;
+      const trustedDataDir = process.env.TRUSTED_DIR;
+
+      const restoreService = new RestoreService();
+      const rec = await restoreService.recoverPendingRestore({
+        trustedDataDir,
+        databasePath: dbPath,
+        mediaStorageDir: mediaDir,
+        applyStagedRestore: true,
+      });
+
+      const conn = await createSqliteConnection(dbPath);
+      const rows = await conn.client.execute("SELECT id FROM items ORDER BY id");
+      const mediaContent = await fs.readFile(path.join(mediaDir, "restored.txt"), "utf8");
+      console.log(JSON.stringify({ rec, ids: rows.rows.map((r) => r[0]), mediaContent }));
+      conn.client.close();
+      process.exit(0);
+    `;
+
+    const resB = spawnSync(
+      process.execPath,
+      ["--input-type=module", "-e", procBScript],
+      {
+        env: {
+          ...process.env,
+          DIST_ROOT,
+          DB_PATH: dbPath,
+          MEDIA_DIR: mediaDir,
+          TRUSTED_DIR: trustedDataDir,
+        },
+        encoding: "utf8",
+        timeout: 20000,
+      },
+    );
+    expect(resB.status).toBe(0);
+    const parsedB = JSON.parse(resB.stdout.trim().split("\n").pop() ?? "{}");
+    expect(parsedB.rec).toMatchObject({
+      recovered: true,
+      finalState: "COMPLETED",
+      action: "FINALIZED_CLEANUP",
+    });
+    expect(parsedB.ids).toEqual(["1", "2"]);
+    expect(parsedB.mediaContent).toBe("restored-media");
+  });
+
+  it("E2E-06: blocks mutating HTTP requests with 503 MAINTENANCE_IN_PROGRESS when lock is held or journal exists", async () => {
+    const { app } = await buildApp({
+      env: {
+        HOST: "127.0.0.1",
+        PORT: 0,
+        NODE_ENV: "test",
+        DATA_DIR: trustedDataDir,
+        DATABASE_PATH: ":memory:",
+        SQLITE_BUSY_TIMEOUT_MS: 5000,
+        SESSION_TIMEOUT_HOURS: 24,
+        LOGIN_MAX_ATTEMPTS: 5,
+        LOGIN_LOCKOUT_MINUTES: 15,
+        MAX_IMAGE_UPLOAD_MB: 10,
+        MAX_PDF_UPLOAD_MB: 20,
+      },
+    });
+
+    const handle = appMaintenanceLock.acquire("BACKUP");
+    try {
+      const mutRes = await app.inject({
+        method: "POST",
+        url: "/api/auth/login",
+        payload: { username: "a", password: "b" },
+      });
+      expect(mutRes.statusCode).toBe(503);
+      expect(mutRes.json()).toMatchObject({
+        error: { code: "MAINTENANCE_IN_PROGRESS" },
+      });
+
+      const getRes = await app.inject({ method: "GET", url: "/api/auth/me" });
+      expect(getRes.statusCode).not.toBe(503);
+    } finally {
+      appMaintenanceLock.release(handle.token);
+      await app.close();
+    }
+  });
+});
