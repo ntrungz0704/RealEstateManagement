@@ -15,6 +15,7 @@ import { SourceDetailPage } from "./modules/source/SourceDetailPage";
 import { SourceListPage } from "./modules/source/SourceListPage";
 import { ImportWizardPage } from "./modules/import/ImportWizardPage";
 import { CustomersPage } from "./modules/customer/CustomersPage";
+import { SettingsPage } from "./modules/backup/SettingsPage";
 import { DashboardPage } from "./modules/dashboard/DashboardPage";
 import { ShortlistPage } from "./modules/shortlist/ShortlistPage";
 import { DuplicateReviewPage } from "./modules/duplicate/DuplicateReviewPage";
@@ -159,16 +160,7 @@ export function AppRoutes() {
             }
           />
           <Route path="/customers" element={<CustomersPage />} />
-          <Route
-            path="/settings"
-            element={
-              <PlaceholderPage
-                title={vi.navItems.settings}
-                screenId="SET-001"
-                showAccountLink
-              />
-            }
-          />
+          <Route path="/settings" element={<SettingsPage />} />
           <Route
             path="/settings/account"
             element={
