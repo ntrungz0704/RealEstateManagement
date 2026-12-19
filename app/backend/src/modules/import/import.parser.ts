@@ -2,6 +2,10 @@ import path from "node:path";
 import ExcelJS from "exceljs";
 import Papa from "papaparse";
 import type { ImportTargetField, ParsedFileResult } from "./import.types.js";
+import {
+  applyPresetMapping,
+  detectPresetForHeaders,
+} from "./import.presets.js";
 
 export const MAX_IMPORT_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB conservative limit
 
@@ -80,6 +84,11 @@ const HEADER_SUGGESTION_MAP: Record<string, ImportTargetField> = {
 export function suggestColumnMappings(
   headers: string[],
 ): Record<string, ImportTargetField | ""> {
+  const matchedPreset = detectPresetForHeaders(headers);
+  if (matchedPreset) {
+    return applyPresetMapping(headers, matchedPreset).mappings;
+  }
+
   const suggestions: Record<string, ImportTargetField | ""> = {};
   const usedTargets = new Set<string>();
 
