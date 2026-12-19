@@ -2,7 +2,7 @@
 
 ## 1. Overview & Status
 - **Work Package:** WP-11B — Property Viewing & Deal Lifecycle
-- **Phase:** `DISCOVERY & SPECIFICATION ONLY` (chưa implement, chưa tạo migration)
+- **Phase:** `OWNER DECISION INTEGRATION & SPECIFICATION REMEDIATION` (chưa implement, chưa tạo migration; chờ Project Owner final review)
 - **Branch:** `docs/wp-11b-discovery-specification`
 - **Verified `main` Baseline SHA:** `a8411b097c53a264c0a28df1ae589f1ec6a06a43`
 - **Upstream Dependency:** WP-11A (`CLOSED — ACCEPTED WITH LIMITATIONS`, PR #6)

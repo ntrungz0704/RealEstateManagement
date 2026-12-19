@@ -1,43 +1,28 @@
 # 11 — OWNER DECISIONS REQUIRED FOR WP-11B
 
-> **Trạng thái:** `PENDING PROJECT OWNER REVIEW` (Chưa có quyết định nào được tự phê duyệt).
+> **Trạng thái:** `APPROVED BY PROJECT OWNER` (Đã phê duyệt toàn bộ `OD-11B-01`..`OD-11B-08` kèm hiệu chỉnh miền nghiệp vụ cho `OD-11B-02`, `03`, `05`, `08`).
 
-## OD-11B-01 — Ghi nhận Property Viewing không cần Appointment trước
-- **Vấn đề:** Có cho phép tạo `property_viewings` trực tiếp với `appointment_id = NULL` (khách đi xem đột xuất) không?
-- **Options:** **A (Khuyến nghị):** Cho phép `appointment_id` nullable. **B:** Bắt buộc phải có `viewing_appointment` trước.
-- **Impact:** Schema (`appointment_id NULL`), UI (nút "Ghi nhận buổi xem" hoạt động độc lập).
+## OD-11B-01 — Viewing without Appointment — `APPROVED: Option A`
+- `property_viewings.appointment_id` nullable; nếu có Appointment phải khớp cùng `property_id` và `customer_id` (validate tại backend/service).
 
-## OD-11B-02 — Phân biệt `CANCELLED` và `NO_SHOW` trên Property Viewing
-- **Vấn đề:** Có cần tách rõ `CANCELLED` (hủy trước) và `NO_SHOW` (khách không đến) trong `property_viewings.outcome` không?
-- **Options:** **A (Khuyến nghị):** Tách rõ cả 2 giá trị (nhất quán với `viewing_appointments` đã có ở WP-05). **B:** Gộp chung thành `CANCELLED`.
-- **Impact:** `outcome` enum & bộ lọc UI.
+## OD-11B-02 — Appointment vs Property Viewing Outcome — `APPROVED WITH DOMAIN CORRECTION`
+- `viewing_appointments` là lịch hẹn dự kiến (`SCHEDULED`, `COMPLETED`, `CANCELLED`, `NO_SHOW` — đã khớp 100% với code hiện tại).
+- `property_viewings` **chỉ** đại diện cho lượt xem thực tế đã diễn ra (`INTERESTED`, `CONSIDERING`, `OFFERED`, `NOT_SUITABLE`); **không** dùng `NO_SHOW` hoặc `CANCELLED` trên `property_viewings`; Appointment bị hủy hoặc `NO_SHOW` không tạo `property_viewings`.
 
-## OD-11B-03 — Tách `LOST` vs `CANCELLED` & bắt buộc `failure_reason` trên Deal
-- **Vấn đề:** Có tách `LOST` (không chốt trước cọc) với `CANCELLED` (hủy sau cọc/hợp đồng) và bắt buộc nhập `failure_reason` khi đóng thất bại không?
-- **Options:** **A (Khuyến nghị):** Tách `LOST` & `CANCELLED`, bắt buộc `failure_reason`. **B:** Chỉ dùng 1 trạng thái `CANCELLED`, lý do tùy chọn.
-- **Impact:** Deal status enum, transition validation, UI hộp thoại nhập lý do.
+## OD-11B-03 — LOST vs CANCELLED — `APPROVED: Option A WITH CLARIFICATIONS`
+- Tách `LOST` và `CANCELLED`; bắt buộc `failure_reason` có cấu trúc (hỗ trợ `OTHER`) + `failure_note` tùy chọn; lưu vào `deal_history`; cho phép chỉnh sửa sau đóng có ghi nhận lịch sử.
 
-## OD-11B-04 — Cho phép mở lại (Reopen) Deal đã đóng
-- **Vấn đề:** Một Deal ở trạng thái `LOST` hoặc `CANCELLED` có được phép chuyển ngược về `NEGOTIATING` (kèm lý do ghi vào `deal_history`) không?
-- **Options:** **A (Khuyến nghị):** Cho phép Reopen từ `LOST`/`CANCELLED` về `NEGOTIATING` (bắt buộc `change_reason`); riêng `COMPLETED` là trạng thái kết thúc (không reopen). **B:** Không cho reopen bất kỳ Deal nào đã đóng (muốn thương lượng lại phải tạo Deal mới).
-- **Impact:** Transition matrix & `PATCH /api/v1/deals/:id/status`.
+## OD-11B-04 — Reopen Deal — `APPROVED: Option A`
+- Cho phép Reopen từ `LOST`/`CANCELLED` về `NEGOTIATING` (bắt buộc lý do, ghi event mới, giữ nguyên history cũ); cấm Reopen `COMPLETED`; không tự động đảo ngược/xóa/sửa `financial_transactions`/`commission_receipts`.
 
-## OD-11B-05 — Nhiều Deal đang hoạt động cùng Property / cùng Customer
-- **Vấn đề:** Có cho phép tạo nhiều Deal đang mở (`NEGOTIATING`/`DEPOSIT`/`CONTRACTED`) trên cùng 1 Property (nhiều khách cùng trả giá) hoặc cùng 1 Customer không?
-- **Options:** **A (Khuyến nghị):** Cho phép (có cảnh báo nhẹ trên UI nếu Property đã có Deal ở trạng thái `DEPOSIT`/`CONTRACTED`). **B:** Chặn cứng chỉ 1 Deal mở / Property.
-- **Impact:** Validation tầng service & UI warning banner.
+## OD-11B-05 — Multiple Active Deals — `APPROVED: Option A WITH CLARIFICATIONS`
+- Tập `ACTIVE` = `{'NEGOTIATING', 'DEPOSIT', 'CONTRACTED'}`. Cho phép nhiều Deal `ACTIVE` cùng Property, cùng Customer, hoặc cùng cặp `(Property, Customer)` (không unique constraint chặn cứng); hiển thị cảnh báo không chặn.
 
-## OD-11B-06 — Khóa `property_id` và `primary_customer_id` sau khi tạo Deal
-- **Vấn đề:** Sau khi Deal đã được tạo, có cho phép đổi sang BĐS khác hoặc Khách hàng chính khác không?
-- **Options:** **A (Khuyến nghị):** Không cho đổi (immutable sau tạo; muốn đổi thì đóng Deal cũ và tạo Deal mới để giữ sạch audit & liên kết viewing/commission). **B:** Cho phép đổi khi còn ở `NEGOTIATING`.
-- **Impact:** `PATCH /api/v1/deals/:id` validation.
+## OD-11B-06 — Immutable Deal Relationships — `APPROVED: Option A`
+- `deals.property_id` và `deals.primary_customer_id` bất biến sau khi tạo; backend từ chối cứng mọi yêu cầu sửa đổi.
 
-## OD-11B-07 — Xử lý Property availability khi Deal kết thúc
-- **Vấn đề:** Khi Deal chuyển sang `DEPOSIT` hoặc `COMPLETED`, hệ thống có tự động đổi `properties.availability_status` không?
-- **Options:** **A (Khuyến nghị):** Không tự động đổi; chỉ hiển thị banner gợi ý người dùng bấm 1 nút để cập nhật trạng thái BĐS. **B:** Tự động đổi sang `ON_HOLD`/`TRANSACTED`.
-- **Impact:** Service boundary & UI DealDetailPage.
+## OD-11B-07 — Property Availability Independence — `APPROVED: Option A`
+- Deal đạt `DEPOSIT`/`COMPLETED` không tự động đổi `properties.availability_status`; UI chỉ gợi ý hành động riêng có xác nhận.
 
-## OD-11B-08 — Optimistic Concurrency & Idempotency Key
-- **Vấn đề:** Trong kiến trúc single-user local-first, có cần `version` column (optimistic locking) hoặc `Idempotency-Key` header cho `POST /deals` và `POST /viewings` trong MVP không?
-- **Options:** **A (Khuyến nghị):** Chưa cần `version`/idempotency key ở MVP (đủ dùng với `withDbTransaction` + disable submit button trên UI); bổ sung nếu mở rộng multi-user. **B:** Thêm `version` column ngay từ đầu.
-- **Impact:** Schema `deals`/`property_viewings` & API headers.
+## OD-11B-08 — Concurrency & Idempotency — `APPROVED: Option A WITH REFINED SCOPE`
+- Không thêm `version` optimistic locking phức tạp hoặc idempotency framework tổng quát trong MVP; backend bắt buộc đọc lại `status` hiện tại trong `withDbTransaction` trước mỗi transition, UI khóa submit chống double-submit, và dùng transaction + DB constraints làm lớp bảo vệ chính.

@@ -20,6 +20,7 @@ const grossExpectedVnd = Math.round((agreedPriceVnd * rateBps) / 10000);
 - **Cơ chế chống ghi trùng (Idempotency):**
   - Thêm `UNIQUE INDEX idx_fin_tx_unique_commission_receipt ON financial_transactions(commission_receipt_id) WHERE commission_receipt_id IS NOT NULL AND deleted_at IS NULL`.
   - Khi soft-delete một `commission_receipt`, bắt buộc soft-delete đồng bộ dòng `financial_transactions` tương ứng trong cùng transaction.
+  - **Bảo toàn khi Reopen Deal (`OD-11B-04`):** Reopen một Deal từ `LOST`/`CANCELLED` về `NEGOTIATING` **tuyệt đối không** tự động đảo ngược, xóa, sửa, hoặc tạo trùng các `commission_receipts` / `financial_transactions` đã phát sinh trước đó.
 
 ## 3. Guardrail 3 — Deposit & Property-Deal Consistency (`OD-11A-04`, `OD-11A-05`)
 - `deals.deposit_amount_vnd` chỉ là thông tin tham chiếu, **không** tạo `financial_transactions`.

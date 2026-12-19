@@ -7,7 +7,7 @@
 |---|---|---|---|
 | **Properties** | `properties`, `property_locations`, `property_features`, `property_media`, `property_verifications`, `property_history`, `property_sequences` | Đã có | Tái sử dụng `properties.id` (FK), `property_sequences` pattern cho mã `DEAL-*`, `property_history` pattern cho `deal_history`. Soft-delete qua `deleted_at`. |
 | **Customers** | `customers`, `customer_property_links` | Đã có | Tái sử dụng `customers.id` (FK), đồng bộ gợi ý với `customer_property_links`. Soft-delete qua `deleted_at`. |
-| **Follow-up** | `customer_interactions`, `viewing_appointments`, `crm_tasks` | Đã có | **`viewing_appointments`** = Lịch hẹn dự kiến (`customer_id`, `property_id`, `scheduled_at`, `status`, `notes`). **`crm_tasks`** = Nhắc việc/công việc. WP-11B **không** xóa hay thay thế `viewing_appointments`; `property_viewings` liên kết `appointment_id` (nullable). |
+| **Follow-up** | `customer_interactions`, `viewing_appointments`, `crm_tasks` | Đã có | **`viewing_appointments`** = Lịch hẹn dự kiến (`customer_id`, `property_id`, `scheduled_at`, `status`, `notes`). **Xác minh code thực tế (`followup.schemas.ts:13-16`, `OD-05-02`):** enum `viewing_appointments.status` hiện tại đã dùng đúng 4 giá trị `SCHEDULED`, `COMPLETED`, `CANCELLED`, `NO_SHOW` → **100% tương thích ngược với `OD-11B-02`**, không cần migration đổi enum. **`crm_tasks`** = Nhắc việc/công việc. `property_viewings` liên kết `appointment_id` (nullable). |
 | **Shortlist** | `shortlist_items` | Đã có | Độc lập, không bị ảnh hưởng. |
 | **Backup/Restore** | WP-03 Engine + WP-09 `/settings` | Đã có | Toàn bộ bảng mới trong `app.sqlite` tự động được backup/restore. |
 | **Property Viewings** | `property_viewings` | **`NOT FOUND`** | Cần thiết kế mới trong WP-11B. |
