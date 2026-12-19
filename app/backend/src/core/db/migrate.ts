@@ -632,4 +632,19 @@ export async function applyFollowUpMigrations(client: Client): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_tasks_customer
     ON crm_tasks(customer_id)
   `);
+
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS shortlist_items (
+      id TEXT PRIMARY KEY,
+      property_id TEXT NOT NULL UNIQUE REFERENCES properties(id) ON DELETE RESTRICT,
+      note TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_shortlist_items_created_at
+    ON shortlist_items(created_at DESC, id ASC)
+  `);
 }
