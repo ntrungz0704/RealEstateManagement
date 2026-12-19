@@ -167,7 +167,7 @@ export function SettingsPage() {
       {feedback && (
         <div
           role="alert"
-          className={`mb-4 rounded-xl border p-3 text-sm ${
+          className={`mb-4 break-words rounded-xl border p-3 text-sm ${
             feedback.type === "success"
               ? "border-emerald-200 bg-emerald-50 text-emerald-800"
               : "border-rose-200 bg-rose-50 text-rose-800"

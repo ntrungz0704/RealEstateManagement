@@ -167,6 +167,7 @@ export function registerBackupRoutes(
     { preHandler: [requireAuth] },
     async (_request, reply) => {
       await fs.mkdir(backupsRoot, { recursive: true });
+      await fs.mkdir(options.mediaStorageDir, { recursive: true });
       const id = `backup-${new Date().toISOString().replace(/[:.]/g, "-")}-${randomUUID().slice(0, 8)}`;
       const destinationDir = path.join(backupsRoot, id);
       try {

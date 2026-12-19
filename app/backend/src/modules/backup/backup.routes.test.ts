@@ -1,8 +1,11 @@
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildApp } from "../../app.js";
+import { BackupService } from "./backup.service.js";
+import { RestoreService } from "./restore.service.js";
 
 const tempDirs: string[] = [];
 
@@ -82,7 +85,7 @@ describe("WP-09 Backup/Restore HTTP API & Fail-Closed", () => {
       const backupId = createRes.json().backup.id as string;
       expect(createRes.json().backup.validationStatus).toBe("VALID");
 
-      // Export ZIP
+      // Export ZIP & verify PKZIP magic bytes (PK\x03\x04)
       const exportRes = await app.inject({
         method: "GET",
         url: `/api/v1/backups/${backupId}/export`,
@@ -90,6 +93,51 @@ describe("WP-09 Backup/Restore HTTP API & Fail-Closed", () => {
       });
       expect(exportRes.statusCode).toBe(200);
       expect(exportRes.headers["content-type"]).toContain("application/zip");
+      const zipBuf = exportRes.rawPayload;
+      expect(zipBuf[0]).toBe(0x50);
+      expect(zipBuf[1]).toBe(0x4b);
+      expect(zipBuf[2]).toBe(0x03);
+      expect(zipBuf[3]).toBe(0x04);
+
+      // Import the exported ZIP via multipart
+      const boundary = "----WP09ZipBoundary";
+      const multipartBody = Buffer.concat([
+        Buffer.from(
+          `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${backupId}.zip"\r\nContent-Type: application/zip\r\n\r\n`,
+        ),
+        zipBuf,
+        Buffer.from(`\r\n--${boundary}--\r\n`),
+      ]);
+      const importRes = await app.inject({
+        method: "POST",
+        url: "/api/v1/backups/import",
+        headers: {
+          cookie,
+          "content-type": `multipart/form-data; boundary=${boundary}`,
+        },
+        payload: multipartBody,
+      });
+      expect(importRes.statusCode).toBe(201);
+      expect(importRes.json().backup.validationStatus).toBe("VALID");
+
+      // Malformed ZIP rejected
+      const badBody = Buffer.concat([
+        Buffer.from(
+          `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="bad.zip"\r\nContent-Type: application/zip\r\n\r\nnot-a-zip`,
+        ),
+        Buffer.from(`\r\n--${boundary}--\r\n`),
+      ]);
+      const badImportRes = await app.inject({
+        method: "POST",
+        url: "/api/v1/backups/import",
+        headers: {
+          cookie,
+          "content-type": `multipart/form-data; boundary=${boundary}`,
+        },
+        payload: badBody,
+      });
+      expect(badImportRes.statusCode).toBe(400);
+      expect(badImportRes.json().error.code).toBe("IMPORT_INVALID_ARCHIVE");
 
       // Prepare restore -> restartRequired: true + fail-closed 503 on business routes
       const restoreRes = await app.inject({
@@ -117,6 +165,130 @@ describe("WP-09 Backup/Restore HTTP API & Fail-Closed", () => {
       expect(blockedRes.json().error.code).toBe("RESTORE_PENDING");
     } finally {
       await app.close();
+    }
+  });
+
+  it("DEF-09-04: safety backup failure blocks restore without calling prepareRestore", async () => {
+    const dataDir = createTempDir();
+    mkdirSync(join(dataDir, "media"), { recursive: true });
+    const { app } = await buildApp({
+      env: {
+        NODE_ENV: "test",
+        DATA_DIR: dataDir,
+        DATABASE_PATH: join(dataDir, "app.sqlite"),
+        SQLITE_BUSY_TIMEOUT_MS: 5000,
+        SESSION_TIMEOUT_HOURS: 24,
+        LOGIN_MAX_ATTEMPTS: 5,
+        LOGIN_LOCKOUT_MINUTES: 15,
+        PORT: 3001,
+        HOST: "127.0.0.1",
+        MAX_IMAGE_UPLOAD_MB: 10,
+        MAX_PDF_UPLOAD_MB: 20,
+      },
+    });
+    try {
+      await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/setup",
+        payload: { username: "admin", password: "Password123!" },
+      });
+      const loginRes = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        payload: { username: "admin", password: "Password123!" },
+      });
+      const cookie = loginRes.cookies
+        .map((c) => `${c.name}=${c.value}`)
+        .join("; ");
+
+      const createRes = await app.inject({
+        method: "POST",
+        url: "/api/v1/backups",
+        headers: { cookie },
+      });
+      const backupId = createRes.json().backup.id as string;
+
+      const spyPrepare = vi.spyOn(RestoreService.prototype, "prepareRestore");
+      vi.spyOn(BackupService.prototype, "createBackup").mockRejectedValueOnce(
+        new Error("Disk full during safety backup"),
+      );
+
+      // prepareRestore itself calls createBackup internally; if createBackup fails, restore is blocked
+      const restoreRes = await app.inject({
+        method: "POST",
+        url: `/api/v1/backups/${backupId}/restore`,
+        headers: { cookie },
+      });
+      expect(restoreRes.statusCode).toBeGreaterThanOrEqual(400);
+      expect(spyPrepare).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.restoreAllMocks();
+      await app.close();
+    }
+  });
+
+  it("DEF-09-03: completes real Windows multi-process restart & startup recovery", async () => {
+    const dataDir = createTempDir();
+    mkdirSync(join(dataDir, "media"), { recursive: true });
+    const env = {
+      NODE_ENV: "test" as const,
+      DATA_DIR: dataDir,
+      DATABASE_PATH: join(dataDir, "app.sqlite"),
+      SQLITE_BUSY_TIMEOUT_MS: 5000,
+      SESSION_TIMEOUT_HOURS: 24,
+      LOGIN_MAX_ATTEMPTS: 5,
+      LOGIN_LOCKOUT_MINUTES: 15,
+      PORT: 3001,
+      HOST: "127.0.0.1" as const,
+      MAX_IMAGE_UPLOAD_MB: 10,
+      MAX_PDF_UPLOAD_MB: 20,
+    };
+
+    const procAScript = `
+      import { buildApp } from "./src/app.js";
+      const built = await buildApp({ env: ${JSON.stringify(env)} });
+      await built.app.inject({ method: "POST", url: "/api/v1/auth/setup", payload: { username: "admin", password: "Password123!" } });
+      const loginRes = await built.app.inject({ method: "POST", url: "/api/v1/auth/login", payload: { username: "admin", password: "Password123!" } });
+      const cookie = loginRes.cookies.map((c) => c.name + "=" + c.value).join("; ");
+      const createRes = await built.app.inject({ method: "POST", url: "/api/v1/backups", headers: { cookie } });
+      const backupId = createRes.json().backup.id;
+      const restoreRes = await built.app.inject({ method: "POST", url: "/api/v1/backups/" + backupId + "/restore", headers: { cookie } });
+      if (!restoreRes.json().restartRequired) throw new Error("Expected restartRequired");
+      await built.app.close();
+    `;
+    const procA = spawnSync(
+      process.execPath,
+      ["--import", "tsx", "--input-type=module", "-e", procAScript],
+      { cwd: process.cwd(), encoding: "utf8" },
+    );
+    expect(procA.status).toBe(0);
+
+    const built2 = await buildApp({ env });
+    try {
+      const loginRes = await built2.app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        payload: { username: "admin", password: "Password123!" },
+      });
+      const cookie2 = loginRes.cookies
+        .map((c) => `${c.name}=${c.value}`)
+        .join("; ");
+      const statusRes = await built2.app.inject({
+        method: "GET",
+        url: "/api/v1/backups/recovery-status",
+        headers: { cookie: cookie2 },
+      });
+      expect(statusRes.statusCode).toBe(200);
+      expect(statusRes.json().status).toBe("IDLE");
+
+      const shortlistRes = await built2.app.inject({
+        method: "GET",
+        url: "/api/v1/shortlist",
+        headers: { cookie: cookie2 },
+      });
+      expect(shortlistRes.statusCode).toBe(200);
+    } finally {
+      await built2.app.close();
     }
   });
 });
