@@ -426,8 +426,35 @@ describe("WP-03R6 Real Windows Multi-Process Restore E2E", () => {
       state: string;
       dbPrevPath: string;
       safetyBackupPath: string;
+      originalGenerationId: string;
     };
     expect(journalAfterCrash.state).toBe("DB_REPLACED");
+    await expect(fs.lstat(journalAfterCrash.dbPrevPath)).resolves.toBeDefined();
+    await expect(
+      fs.lstat(journalAfterCrash.safetyBackupPath),
+    ).resolves.toBeDefined();
+    await expect(
+      fs.lstat(path.join(journalAfterCrash.safetyBackupPath, "manifest.json")),
+    ).resolves.toBeDefined();
+
+    // Scope A: Validate safetyBackupPath integrity & dbPrevPath SHA-256 before Process C starts
+    const { RestoreService } = await import("./restore.service.js");
+    const safetyManifest = await new RestoreService().validateBackupPackage(
+      journalAfterCrash.safetyBackupPath,
+    );
+    expect(safetyManifest.generationId).toBe(
+      journalAfterCrash.originalGenerationId,
+    );
+    const safetyDbEntry = safetyManifest.files.find(
+      (f) => f.relativePath === "database.sqlite",
+    );
+    expect(safetyDbEntry).toBeDefined();
+    const cryptoMod = await import("node:crypto");
+    const activeDbShaBeforeC = cryptoMod
+      .createHash("sha256")
+      .update(await fs.readFile(dbPath))
+      .digest("hex");
+    expect(activeDbShaBeforeC).not.toBe(safetyDbEntry?.sha256);
     await expect(fs.lstat(journalAfterCrash.dbPrevPath)).resolves.toBeDefined();
     await expect(
       fs.lstat(journalAfterCrash.safetyBackupPath),
@@ -449,6 +476,19 @@ describe("WP-03R6 Real Windows Multi-Process Restore E2E", () => {
       const mediaDir = process.env.MEDIA_DIR;
       const trustedDataDir = process.env.TRUSTED_DIR;
 
+      const renames = [];
+      const copies = [];
+      const origRename = fs.rename.bind(fs);
+      const origCopyFile = fs.copyFile.bind(fs);
+      fs.rename = async (src, dest) => {
+        renames.push({ src: String(src), dest: String(dest) });
+        return origRename(src, dest);
+      };
+      fs.copyFile = async (src, dest) => {
+        copies.push({ src: String(src), dest: String(dest) });
+        return origCopyFile(src, dest);
+      };
+
       const restoreService = new RestoreService();
       const rec1 = await restoreService.recoverPendingRestore({
         trustedDataDir,
@@ -465,7 +505,7 @@ describe("WP-03R6 Real Windows Multi-Process Restore E2E", () => {
       const conn = await createSqliteConnection(dbPath);
       const rows = await conn.client.execute("SELECT id FROM items ORDER BY id");
       const origMedia = await fs.readFile(path.join(mediaDir, "orig.txt"), "utf8");
-      console.log(JSON.stringify({ rec1, rec2, ids: rows.rows.map((r) => r[0]), origMedia }));
+      console.log(JSON.stringify({ rec1, rec2, renames, copies, ids: rows.rows.map((r) => r[0]), origMedia }));
       conn.client.close();
       process.exit(0);
     `;
@@ -499,6 +539,10 @@ describe("WP-03R6 Real Windows Multi-Process Restore E2E", () => {
     });
     expect(parsedC.ids).toEqual(["1"]);
     expect(parsedC.origMedia).toBe("original-media");
+    expect(parsedC.copies).toContainEqual({
+      src: path.join(journalAfterCrash.safetyBackupPath, "database.sqlite"),
+      dest: dbPath,
+    });
     await expect(fs.lstat(journalPath)).rejects.toThrow();
     await expect(fs.lstat(journalAfterCrash.dbPrevPath)).rejects.toThrow();
     await expect(
