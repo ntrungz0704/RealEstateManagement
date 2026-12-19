@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { PageContainer } from "../../components/layout/PageContainer";
 import { PageHeader } from "../../components/layout/PageHeader";
+import { CustomerFollowUpTabs } from "../followup/CustomerFollowUpTabs";
 import {
   CUSTOMER_PIPELINE_STAGES,
   CUSTOMER_PROPERTY_STATUSES,
@@ -622,6 +623,8 @@ export function CustomersPage() {
               </ul>
             )}
           </div>
+
+          <CustomerFollowUpTabs customerId={detail.id} />
         </div>
       )}
     </PageContainer>

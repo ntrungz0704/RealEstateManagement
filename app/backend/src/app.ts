@@ -7,6 +7,7 @@ import { loadEnv, type AppEnv } from "./core/config/env.js";
 import {
   applyAuthMigrations,
   applyCustomerMigrations,
+  applyFollowUpMigrations,
   applyPropertyMigrations,
   applySourceMigrations,
 } from "./core/db/migrate.js";
@@ -38,6 +39,8 @@ import { DuplicateService } from "./modules/duplicate/duplicate.service.js";
 import { registerDuplicateRoutes } from "./modules/duplicate/duplicate.routes.js";
 import { registerCustomerRoutes } from "./modules/customer/customer.routes.js";
 import { CustomerService } from "./modules/customer/customer.service.js";
+import { registerFollowUpRoutes } from "./modules/followup/followup.routes.js";
+import { FollowUpService } from "./modules/followup/followup.service.js";
 import { SourceService } from "./modules/source/source.service.js";
 import {
   AuthService,
@@ -118,6 +121,7 @@ export async function buildApp(
   await applyPropertyMigrations(dbConn.client);
   await applyDuplicateMigrations(dbConn.client);
   await applyCustomerMigrations(dbConn.client);
+  await applyFollowUpMigrations(dbConn.client);
 
   const authService = new AuthService(
     dbConn.db,
@@ -169,6 +173,8 @@ export async function buildApp(
   registerDuplicateRoutes(app, authService, duplicateService);
   const customerService = new CustomerService(dbConn.client);
   registerCustomerRoutes(app, authService, customerService);
+  const followUpService = new FollowUpService(dbConn.client);
+  registerFollowUpRoutes(app, authService, followUpService);
 
   app.addHook("onClose", async () => {
     dbConn.close();

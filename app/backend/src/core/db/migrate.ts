@@ -559,3 +559,77 @@ export async function applyCustomerMigrations(client: Client): Promise<void> {
     ON customer_property_links(property_id)
   `);
 }
+
+export async function applyFollowUpMigrations(client: Client): Promise<void> {
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS customer_interactions (
+      id TEXT PRIMARY KEY,
+      customer_id TEXT NOT NULL REFERENCES customers(id),
+      property_id TEXT REFERENCES properties(id),
+      type TEXT NOT NULL,
+      content TEXT NOT NULL,
+      occurred_at TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_interactions_customer_occurred
+    ON customer_interactions(customer_id, occurred_at DESC)
+  `);
+
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS viewing_appointments (
+      id TEXT PRIMARY KEY,
+      customer_id TEXT NOT NULL REFERENCES customers(id),
+      property_id TEXT NOT NULL REFERENCES properties(id),
+      scheduled_at TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'SCHEDULED',
+      notes TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_appointments_status_scheduled
+    ON viewing_appointments(status, scheduled_at ASC)
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_appointments_customer
+    ON viewing_appointments(customer_id)
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_appointments_property
+    ON viewing_appointments(property_id)
+  `);
+
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS crm_tasks (
+      id TEXT PRIMARY KEY,
+      customer_id TEXT NOT NULL REFERENCES customers(id),
+      property_id TEXT REFERENCES properties(id),
+      title TEXT NOT NULL,
+      description TEXT,
+      due_at TEXT,
+      status TEXT NOT NULL DEFAULT 'OPEN',
+      priority TEXT NOT NULL DEFAULT 'MEDIUM',
+      completed_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_tasks_status_due
+    ON crm_tasks(status, due_at ASC)
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_tasks_customer
+    ON crm_tasks(customer_id)
+  `);
+}

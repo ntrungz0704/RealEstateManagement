@@ -268,3 +268,53 @@ export const customerPropertyLinks = sqliteTable("customer_property_links", {
 });
 
 export type CustomerPropertyLinkRow = typeof customerPropertyLinks.$inferSelect;
+
+export const customerInteractions = sqliteTable("customer_interactions", {
+  id: text("id").primaryKey(),
+  customerId: text("customer_id")
+    .notNull()
+    .references(() => customers.id),
+  propertyId: text("property_id").references(() => properties.id),
+  type: text("type").notNull(),
+  content: text("content").notNull(),
+  occurredAt: text("occurred_at").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export type CustomerInteractionRow = typeof customerInteractions.$inferSelect;
+
+export const viewingAppointments = sqliteTable("viewing_appointments", {
+  id: text("id").primaryKey(),
+  customerId: text("customer_id")
+    .notNull()
+    .references(() => customers.id),
+  propertyId: text("property_id")
+    .notNull()
+    .references(() => properties.id),
+  scheduledAt: text("scheduled_at").notNull(),
+  status: text("status").notNull().default("SCHEDULED"),
+  notes: text("notes"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export type ViewingAppointmentRow = typeof viewingAppointments.$inferSelect;
+
+export const crmTasks = sqliteTable("crm_tasks", {
+  id: text("id").primaryKey(),
+  customerId: text("customer_id")
+    .notNull()
+    .references(() => customers.id),
+  propertyId: text("property_id").references(() => properties.id),
+  title: text("title").notNull(),
+  description: text("description"),
+  dueAt: text("due_at"),
+  status: text("status").notNull().default("OPEN"),
+  priority: text("priority").notNull().default("MEDIUM"),
+  completedAt: text("completed_at"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export type CrmTaskRow = typeof crmTasks.$inferSelect;
