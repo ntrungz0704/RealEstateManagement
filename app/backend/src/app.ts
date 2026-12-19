@@ -6,6 +6,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { loadEnv, type AppEnv } from "./core/config/env.js";
 import {
   applyAuthMigrations,
+  applyCustomerMigrations,
   applyPropertyMigrations,
   applySourceMigrations,
 } from "./core/db/migrate.js";
@@ -35,6 +36,8 @@ import { registerImportRoutes } from "./modules/import/import.routes.js";
 import { applyDuplicateMigrations } from "./modules/duplicate/duplicate.migrations.js";
 import { DuplicateService } from "./modules/duplicate/duplicate.service.js";
 import { registerDuplicateRoutes } from "./modules/duplicate/duplicate.routes.js";
+import { registerCustomerRoutes } from "./modules/customer/customer.routes.js";
+import { CustomerService } from "./modules/customer/customer.service.js";
 import { SourceService } from "./modules/source/source.service.js";
 import {
   AuthService,
@@ -114,6 +117,7 @@ export async function buildApp(
   await applySourceMigrations(dbConn.client);
   await applyPropertyMigrations(dbConn.client);
   await applyDuplicateMigrations(dbConn.client);
+  await applyCustomerMigrations(dbConn.client);
 
   const authService = new AuthService(
     dbConn.db,
@@ -163,6 +167,8 @@ export async function buildApp(
   );
   registerImportRoutes(app, authService, importService);
   registerDuplicateRoutes(app, authService, duplicateService);
+  const customerService = new CustomerService(dbConn.client);
+  registerCustomerRoutes(app, authService, customerService);
 
   app.addHook("onClose", async () => {
     dbConn.close();

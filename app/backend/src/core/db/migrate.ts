@@ -485,3 +485,77 @@ export async function applyPropertyMigrations(client: Client): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_crawl_results_job_id ON crawl_results(crawl_job_id)
   `);
 }
+
+export async function applyCustomerMigrations(client: Client): Promise<void> {
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS customers (
+      id TEXT PRIMARY KEY,
+      full_name TEXT NOT NULL,
+      phone TEXT,
+      email TEXT,
+      source_tag TEXT NOT NULL DEFAULT 'MANUAL',
+      pipeline_stage TEXT NOT NULL DEFAULT 'NEW_LEAD',
+      budget_min_vnd INTEGER,
+      budget_max_vnd INTEGER,
+      preferred_property_type TEXT,
+      preferred_area_min_sqm REAL,
+      preferred_area_max_sqm REAL,
+      preferred_location TEXT,
+      notes TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT
+    )
+  `);
+
+  await client.execute(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_customers_phone_active
+    ON customers(phone)
+    WHERE deleted_at IS NULL AND phone IS NOT NULL
+  `);
+
+  await client.execute(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_customers_email_active
+    ON customers(email)
+    WHERE deleted_at IS NULL AND email IS NOT NULL
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_customers_pipeline_stage
+    ON customers(pipeline_stage)
+    WHERE deleted_at IS NULL
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_customers_source_tag
+    ON customers(source_tag)
+    WHERE deleted_at IS NULL
+  `);
+
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS customer_property_links (
+      id TEXT PRIMARY KEY,
+      customer_id TEXT NOT NULL REFERENCES customers(id),
+      property_id TEXT NOT NULL REFERENCES properties(id),
+      status TEXT NOT NULL DEFAULT 'INTERESTED',
+      notes TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+
+  await client.execute(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_customer_property_unique
+    ON customer_property_links(customer_id, property_id)
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_customer_property_customer_id
+    ON customer_property_links(customer_id)
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_customer_property_property_id
+    ON customer_property_links(property_id)
+  `);
+}
