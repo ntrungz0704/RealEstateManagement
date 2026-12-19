@@ -1,0 +1,5 @@
+# WP-09 — KẾ HOẠCH KIỂM THỬ (TEST PLAN — FINAL)
+
+- **Backend:** `requireAuth` (401), `GET /api/v1/backups`, `POST /api/v1/backups` (201, 409 lock), `POST /api/v1/backups/:id/restore` (xác thực manifest, safety backup bắt buộc, `restartRequired: true`, 400 path traversal, 404/409/503), Export/Import (`.zip` hợp lệ, sai manifest bị từ chối, không ghi đè, không tự Restore), `GET /api/v1/backups/recovery-status`.
+- **Integration (Multi-process Windows):** Tạo backup qua API -> `prepareRestore()` -> Process A thoát -> Process B `buildApp()` chạy `recoverPendingRestore()` -> xác minh dữ liệu WP-04..WP-07 (Customers, Interactions/Appointments/Tasks, Dashboard, Shortlist) còn nguyên vẹn.
+- **Frontend:** Loading, Empty, Error (+ Retry), Create backup, Restore confirmation, Restart-required banner, Export/Import, Responsive `1440px`..`360px`.

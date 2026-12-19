@@ -42,6 +42,7 @@ import { CustomerService } from "./modules/customer/customer.service.js";
 import { registerFollowUpRoutes } from "./modules/followup/followup.routes.js";
 import { FollowUpService } from "./modules/followup/followup.service.js";
 import { registerDashboardRoutes } from "./modules/dashboard/dashboard.routes.js";
+import { registerBackupRoutes } from "./modules/backup/backup.routes.js";
 import { DashboardService } from "./modules/dashboard/dashboard.service.js";
 import { registerShortlistRoutes } from "./modules/shortlist/shortlist.routes.js";
 import { ShortlistService } from "./modules/shortlist/shortlist.service.js";
@@ -88,6 +89,26 @@ export async function buildApp(
   });
 
   app.setErrorHandler(registerErrorHandler);
+
+  let restorePending = false;
+
+  app.addHook("onRequest", async (request, reply) => {
+    if (
+      restorePending &&
+      request.url.startsWith("/api/v1/") &&
+      !request.url.startsWith("/api/v1/backups/recovery-status") &&
+      !request.url.startsWith("/api/v1/health") &&
+      !request.url.startsWith("/api/v1/auth/")
+    ) {
+      return reply.status(503).send({
+        error: {
+          code: "RESTORE_PENDING",
+          message:
+            "Hệ thống đang chờ khởi động lại để hoàn tất khôi phục dữ liệu.",
+        },
+      });
+    }
+  });
 
   app.addHook("onRequest", async (request, reply) => {
     const hasPendingJournal =
@@ -183,6 +204,19 @@ export async function buildApp(
   registerDashboardRoutes(app, authService, dashboardService);
   const shortlistService = new ShortlistService(dbConn.client);
   registerShortlistRoutes(app, authService, shortlistService);
+  registerBackupRoutes(app, authService, {
+    client: dbConn.client,
+    trustedDataDir: env.DATA_DIR,
+    databasePath: env.DATABASE_PATH,
+    mediaStorageDir: path.join(env.DATA_DIR, "media"),
+    schemaVersion: "1",
+    onRestorePrepared: () => {
+      restorePending = true;
+    },
+    getRecoveryStatus: () => ({
+      status: restorePending ? "RESTART_REQUIRED" : "IDLE",
+    }),
+  });
 
   app.addHook("onClose", async () => {
     dbConn.close();
