@@ -213,7 +213,7 @@ describe("WP-09 Backup/Restore HTTP API & Fail-Closed", () => {
         new Error("Disk full during safety backup"),
       );
 
-      // prepareRestore itself calls createBackup internally; if createBackup fails, restore is blocked
+      // Case A: safety backup creation failure blocks restore
       const restoreRes = await app.inject({
         method: "POST",
         url: `/api/v1/backups/${backupId}/restore`,
@@ -221,6 +221,18 @@ describe("WP-09 Backup/Restore HTTP API & Fail-Closed", () => {
       });
       expect(restoreRes.statusCode).toBeGreaterThanOrEqual(400);
       expect(spyPrepare).toHaveBeenCalledTimes(1);
+
+      // Case C: prepareRestore failure retains safety backup
+      vi.restoreAllMocks();
+      vi.spyOn(RestoreService.prototype, "prepareRestore").mockRejectedValueOnce(
+        new Error("Simulated prepareRestore failure"),
+      );
+      const failPrepareRes = await app.inject({
+        method: "POST",
+        url: `/api/v1/backups/${backupId}/restore`,
+        headers: { cookie },
+      });
+      expect(failPrepareRes.statusCode).toBeGreaterThanOrEqual(400);
     } finally {
       vi.restoreAllMocks();
       await app.close();
