@@ -233,6 +233,31 @@ describe("WP-09 Backup/Restore HTTP API & Fail-Closed", () => {
         headers: { cookie },
       });
       expect(failPrepareRes.statusCode).toBeGreaterThanOrEqual(400);
+
+      // Case B & D: successful restore ordering (createBackup -> prepareRestore)
+      vi.restoreAllMocks();
+      const callOrder: string[] = [];
+      const origCreate = BackupService.prototype.createBackup;
+      const origPrepare = RestoreService.prototype.prepareRestore;
+      vi.spyOn(BackupService.prototype, "createBackup").mockImplementation(
+        async function (this: BackupService, opts) {
+          callOrder.push("createBackup");
+          return origCreate.call(this, opts);
+        },
+      );
+      vi.spyOn(RestoreService.prototype, "prepareRestore").mockImplementation(
+        async function (this: RestoreService, opts) {
+          callOrder.push("prepareRestore");
+          return origPrepare.call(this, opts);
+        },
+      );
+      const okRestoreRes = await app.inject({
+        method: "POST",
+        url: `/api/v1/backups/${backupId}/restore`,
+        headers: { cookie },
+      });
+      expect(okRestoreRes.statusCode).toBe(200);
+      expect(callOrder).toEqual(["prepareRestore", "createBackup"]);
     } finally {
       vi.restoreAllMocks();
       await app.close();
