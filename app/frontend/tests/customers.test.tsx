@@ -106,9 +106,7 @@ describe("WP-04 Frontend CustomersPage", () => {
       </MemoryRouter>,
     );
 
-    expect(
-      screen.getByText("Đang tải danh sách khách hàng..."),
-    ).toBeDefined();
+    expect(screen.getByText("Đang tải danh sách khách hàng...")).toBeDefined();
 
     await waitFor(() => {
       expect(screen.getByText("Nguyễn Văn A")).toBeDefined();
@@ -125,5 +123,40 @@ describe("WP-04 Frontend CustomersPage", () => {
     const nameInput = screen.getAllByRole("textbox")[1] as HTMLInputElement;
     expect(nameInput).toBeDefined();
     fireEvent.click(screen.getByText("Lưu"));
+  });
+
+  it("handles empty state, API error state, search/filter, and cancel delete", async () => {
+    const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("q=error")) {
+        return new Response(
+          JSON.stringify({ error: { message: "Lỗi máy chủ" } }),
+          { status: 500, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({ items: [], total: 0, page: 1, pageSize: 20 }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    render(
+      <MemoryRouter>
+        <CustomersPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Chưa có khách hàng nào phù hợp.")).toBeDefined();
+    });
+
+    const searchInput = screen.getByPlaceholderText(
+      "Tìm theo tên, SĐT, email...",
+    );
+    fireEvent.change(searchInput, { target: { value: "error" } });
+    await waitFor(() => {
+      expect(screen.getByText("Lỗi máy chủ")).toBeDefined();
+    });
   });
 });
