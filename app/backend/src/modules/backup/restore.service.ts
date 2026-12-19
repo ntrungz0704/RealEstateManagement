@@ -318,25 +318,6 @@ async function assertNoSymlink(targetPath: string): Promise<void> {
   }
 }
 
-async function renameWithRetry(src: string, dest: string): Promise<void> {
-  let lastErr: unknown;
-  for (let i = 0; i < 6; i++) {
-    try {
-      await fs.rename(src, dest);
-      return;
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException).code;
-      if ((code === "EBUSY" || code === "EPERM") && i < 5) {
-        lastErr = err;
-        await new Promise((r) => setTimeout(r, 25 * (i + 1)));
-        continue;
-      }
-      throw err;
-    }
-  }
-  throw lastErr;
-}
-
 async function walkMediaFiles(
   rootDir: string,
   currentDir: string,
@@ -866,15 +847,15 @@ export class RestoreService {
       await advanceJournal("DB_REPLACE_IN_PROGRESS", { dbPrevPath });
 
       if (await pathExists(dbPath)) {
-        await renameWithRetry(dbPath, dbPrevPath);
+        await fs.rename(dbPath, dbPrevPath);
       }
       for (const suffix of ["-wal", "-shm"]) {
         const sidecar = `${dbPath}${suffix}`;
         if (await pathExists(sidecar)) {
-          await renameWithRetry(sidecar, `${dbPrevPath}${suffix}`);
+          await fs.rename(sidecar, `${dbPrevPath}${suffix}`);
         }
       }
-      await renameWithRetry(stagedDbPath, dbPath);
+      await fs.rename(stagedDbPath, dbPath);
       await advanceJournal("DB_REPLACED");
 
       // Phase 6: Replace Media (.prev swap)
@@ -882,9 +863,9 @@ export class RestoreService {
       await advanceJournal("MEDIA_REPLACE_IN_PROGRESS", { mediaPrevDir });
 
       if (await pathExists(mediaDir)) {
-        await renameWithRetry(mediaDir, mediaPrevDir);
+        await fs.rename(mediaDir, mediaPrevDir);
       }
-      await renameWithRetry(mediaStagingDir, mediaDir);
+      await fs.rename(mediaStagingDir, mediaDir);
       await advanceJournal("MEDIA_REPLACED");
 
       // Phase 7: Reopen DB & Post-Validate
