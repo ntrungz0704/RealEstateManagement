@@ -120,8 +120,25 @@ export const defaultDuplicateDecisionProvider: DuplicateDecisionProvider = {
   },
 };
 
+export interface ImportExecutionOptions {
+  chunkSize?: number;
+  resumeFromRow?: number;
+  batchKey?: string;
+  signal?: AbortSignal;
+}
+
+export interface ImportChunkSummary {
+  chunkIndex: number;
+  startRow: number;
+  endRow: number;
+  status: "COMMITTED" | "FAILED" | "CANCELLED";
+  processedCount: number;
+  errorMessage?: string;
+}
+
 export interface ImportExecutionSummary {
   crawlJobId: string;
+  batchKey: string;
   sourceId: string;
   fileName: string;
   status: "SUCCESS" | "PARTIAL" | "FAILED";
@@ -129,7 +146,9 @@ export interface ImportExecutionSummary {
   successCount: number;
   autoMergedCount: number;
   pendingDuplicateCount: number;
+  skippedExistingCount: number;
   errorCount: number;
   errors: RowValidationError[];
   createdPropertyIds: string[];
+  chunkSummaries: ImportChunkSummary[];
 }
