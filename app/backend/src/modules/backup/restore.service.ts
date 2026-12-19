@@ -114,6 +114,8 @@ export interface RecoveryOptions {
   trustedDataDir: string;
   databasePath: string;
   mediaStorageDir: string;
+  /** When true (e.g. startup after controlled handoff), applies STAGING_VALIDATED instead of aborting it. */
+  applyStagedRestore?: boolean;
   onJournalState?: (
     state: RestoreJournalState,
     journal: RestoreJournal,
@@ -519,6 +521,185 @@ async function cleanupPaths(
 
 export class RestoreService {
   private readonly backupService = new BackupService();
+
+  /**
+   * Phase 1-4 (in-process): Validates backup, creates safetyBackupPath, stages DB/media,
+   * writes STAGING_VALIDATED, and checkpoints WAL. Caller must then exit the process holding
+   * SQLite handles so the next process / worker can call recoverPendingRestore({ applyStagedRestore: true }).
+   */
+  async prepareRestore(options: RestoreOptions): Promise<RestoreResult> {
+    let lockHandle: ReturnType<typeof appMaintenanceLock.acquire> | null = null;
+    try {
+      lockHandle = appMaintenanceLock.acquire("RESTORE");
+    } catch (err) {
+      throw new RestoreServiceError(
+        "OPERATION_IN_PROGRESS",
+        "Hệ thống đang thực hiện tác vụ bảo trì khác.",
+        409,
+        { cause: err },
+      );
+    }
+
+    const restoreId = crypto.randomUUID();
+    const trustedDir = path.resolve(options.trustedDataDir);
+    const dbPath = path.resolve(options.databasePath);
+    const mediaDir = path.resolve(options.mediaStorageDir);
+    const journalPath = path.join(trustedDir, JOURNAL_FILENAME);
+
+    let journal: RestoreJournal = {
+      restoreId,
+      state: "RESTORE_INTENT",
+      startedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      databasePath: dbPath,
+      mediaStorageDir: mediaDir,
+      trustedDataDir: trustedDir,
+      safetyBackupPath: null,
+      dbStagingDir: null,
+      mediaStagingDir: null,
+      dbPrevPath: null,
+      mediaPrevDir: null,
+      originalGenerationId: null,
+      restoredGenerationId: null,
+    };
+
+    const advanceJournal = async (
+      state: RestoreJournalState,
+      patch?: Partial<RestoreJournal>,
+    ): Promise<void> => {
+      journal = {
+        ...journal,
+        ...patch,
+        state,
+        updatedAt: new Date().toISOString(),
+      };
+      await writeJournalDurable(journalPath, journal);
+      if (options.onJournalState) {
+        await options.onJournalState(state, journal);
+      }
+    };
+
+    try {
+      const manifest = await this.validateBackupPackage(
+        options.backupDir,
+        options.expectedSchemaVersion,
+      );
+      await advanceJournal("RESTORE_INTENT");
+
+      const safetyBackupPath = path.join(
+        path.dirname(trustedDir),
+        `.restore-safety-${restoreId}`,
+      );
+      let safetyResult;
+      try {
+        safetyResult = await this.backupService.createBackup({
+          destinationDir: safetyBackupPath,
+          client: options.client,
+          databasePath: dbPath,
+          mediaStorageDir: mediaDir,
+          trustedDataDir: trustedDir,
+          schemaVersion: manifest.schemaVersion,
+          internalLockAlreadyHeld: true,
+        });
+      } catch (err) {
+        const cleanupError = await cleanupPaths([
+          safetyBackupPath,
+          journalPath,
+        ]);
+        throw new RestoreServiceError(
+          "SAFETY_BACKUP_FAILED",
+          "Không thể tạo bản sao lưu an toàn trước khi khôi phục.",
+          500,
+          { cause: err, cleanupError },
+        );
+      }
+
+      await advanceJournal("PRE_RESTORE_BACKUP_READY", {
+        safetyBackupPath,
+        originalGenerationId: safetyResult.generationId,
+      });
+
+      const dbStagingDir = path.join(
+        path.dirname(dbPath),
+        `.restore-db-staging-${restoreId}`,
+      );
+      const mediaStagingDir = path.join(
+        path.dirname(mediaDir),
+        `.restore-media-staging-${restoreId}`,
+      );
+      await fs.mkdir(dbStagingDir, { recursive: true });
+      await fs.mkdir(mediaStagingDir, { recursive: true });
+
+      const stagedDbPath = path.join(dbStagingDir, "database.sqlite");
+      await fs.copyFile(
+        path.join(path.resolve(options.backupDir), "database.sqlite"),
+        stagedDbPath,
+      );
+      await fs.copyFile(
+        path.join(path.resolve(options.backupDir), "manifest.json"),
+        path.join(dbStagingDir, "manifest.json"),
+      );
+      await copyDirRecursive(
+        path.join(path.resolve(options.backupDir), "media"),
+        mediaStagingDir,
+      );
+
+      await advanceJournal("STAGING_VALIDATED", {
+        dbStagingDir,
+        mediaStagingDir,
+        restoredGenerationId: manifest.generationId,
+      });
+
+      const cpRes = await options.client.execute(
+        "PRAGMA wal_checkpoint(TRUNCATE)",
+      );
+      const busy = Number(cpRes.rows[0]?.[0] ?? 0);
+      const logFrames = Number(cpRes.rows[0]?.[1] ?? 0);
+      const checkpointed = Number(cpRes.rows[0]?.[2] ?? 0);
+      if (busy !== 0 || logFrames !== checkpointed) {
+        const cleanupError = await cleanupPaths([
+          dbStagingDir,
+          mediaStagingDir,
+          safetyBackupPath,
+          journalPath,
+        ]);
+        throw new RestoreServiceError(
+          "CHECKPOINT_BUSY",
+          "Cơ sở dữ liệu đang bận, không thể checkpoint WAL để khôi phục.",
+          409,
+          { cleanupError },
+        );
+      }
+
+      return {
+        restoreId,
+        restoredGenerationId: manifest.generationId,
+        originalGenerationId: safetyResult.generationId,
+        schemaVersion: manifest.schemaVersion,
+        mediaFileCount: manifest.files.filter((f) =>
+          f.relativePath.startsWith("media/"),
+        ).length,
+      };
+    } catch (err) {
+      if (err instanceof RestoreServiceError) {
+        throw err;
+      }
+      throw new RestoreServiceError(
+        "RESTORE_IO_FAILED",
+        "Lỗi hệ thống tệp trong quá trình chuẩn bị khôi phục dữ liệu.",
+        500,
+        { cause: err },
+      );
+    } finally {
+      if (lockHandle !== null) {
+        try {
+          appMaintenanceLock.release(lockHandle.token);
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
 
   async validateBackupPackage(
     backupDir: string,
@@ -997,8 +1178,7 @@ export class RestoreService {
         );
 
       case "RESTORE_INTENT":
-      case "PRE_RESTORE_BACKUP_READY":
-      case "STAGING_VALIDATED": {
+      case "PRE_RESTORE_BACKUP_READY": {
         await cleanupPaths([
           journal.dbStagingDir,
           journal.mediaStagingDir,
@@ -1006,6 +1186,97 @@ export class RestoreService {
           journalPath,
         ]);
         return { recovered: true, finalState: null, action: "ABORTED_CLEANUP" };
+      }
+
+      case "STAGING_VALIDATED": {
+        if (!options.applyStagedRestore) {
+          await cleanupPaths([
+            journal.dbStagingDir,
+            journal.mediaStagingDir,
+            journal.safetyBackupPath,
+            journalPath,
+          ]);
+          return {
+            recovered: true,
+            finalState: null,
+            action: "ABORTED_CLEANUP",
+          };
+        }
+
+        if (
+          !journal.dbStagingDir ||
+          !journal.mediaStagingDir ||
+          !journal.safetyBackupPath ||
+          !journal.restoredGenerationId
+        ) {
+          await writeState("RECOVERY_REQUIRED", {
+            errorSummary: "STAGING_VALIDATED missing required paths",
+          });
+          throw new RestoreServiceError(
+            "RECOVERY_REQUIRED",
+            "Thiếu thông tin staging để thực hiện khôi phục.",
+            503,
+          );
+        }
+
+        const stagedDbPath = path.join(journal.dbStagingDir, "database.sqlite");
+        const dbPrevPath = `${dbPath}.prev-${journal.restoreId}`;
+        await writeState("DB_REPLACE_IN_PROGRESS", { dbPrevPath });
+
+        if (await pathExists(dbPath)) {
+          await fs.rename(dbPath, dbPrevPath);
+        }
+        for (const suffix of ["-wal", "-shm"]) {
+          const sidecar = `${dbPath}${suffix}`;
+          if (await pathExists(sidecar)) {
+            await fs.rename(sidecar, `${dbPrevPath}${suffix}`);
+          }
+        }
+        await fs.rename(stagedDbPath, dbPath);
+        await writeState("DB_REPLACED");
+
+        const mediaPrevDir = `${mediaDir}.prev-${journal.restoreId}`;
+        await writeState("MEDIA_REPLACE_IN_PROGRESS", { mediaPrevDir });
+        if (await pathExists(mediaDir)) {
+          await fs.rename(mediaDir, mediaPrevDir);
+        }
+        await fs.rename(journal.mediaStagingDir, mediaDir);
+        await writeState("MEDIA_REPLACED");
+
+        const activeConn = await createSqliteConnection(dbPath);
+        try {
+          await runPostValidation(activeConn.client);
+        } catch (valErr) {
+          try {
+            activeConn.client.close();
+          } catch {
+            // ignore
+          }
+          await this.recoverPendingRestore({
+            trustedDataDir: trustedDir,
+            databasePath: dbPath,
+            mediaStorageDir: mediaDir,
+          });
+          throw valErr;
+        }
+        activeConn.client.close();
+
+        await writeState("POST_VALIDATE_OK");
+        await writeState("COMPLETED");
+        await cleanupPaths([
+          dbPrevPath,
+          `${dbPrevPath}-wal`,
+          `${dbPrevPath}-shm`,
+          mediaPrevDir,
+          journal.dbStagingDir,
+          journal.safetyBackupPath,
+          journalPath,
+        ]);
+        return {
+          recovered: true,
+          finalState: "COMPLETED",
+          action: "FINALIZED_CLEANUP",
+        };
       }
 
       case "POST_VALIDATE_OK": {

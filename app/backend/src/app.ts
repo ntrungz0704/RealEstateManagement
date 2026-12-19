@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import cors from "@fastify/cors";
 import multipart from "@fastify/multipart";
@@ -79,8 +80,11 @@ export async function buildApp(
   app.setErrorHandler(registerErrorHandler);
 
   app.addHook("onRequest", async (request, reply) => {
+    const hasPendingJournal =
+      env.DATABASE_PATH !== ":memory:" &&
+      fs.existsSync(path.join(env.DATA_DIR, ".restore-journal.json"));
     if (
-      appMaintenanceLock.getStatus().locked &&
+      (appMaintenanceLock.getStatus().locked || hasPendingJournal) &&
       ["POST", "PUT", "PATCH", "DELETE"].includes(request.method.toUpperCase())
     ) {
       return reply.status(503).send({
@@ -98,6 +102,7 @@ export async function buildApp(
       trustedDataDir: env.DATA_DIR,
       databasePath: env.DATABASE_PATH,
       mediaStorageDir: path.join(env.DATA_DIR, "media"),
+      applyStagedRestore: true,
     });
   }
 
