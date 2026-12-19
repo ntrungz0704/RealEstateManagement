@@ -1,9 +1,13 @@
+import fs from "node:fs";
+import path from "node:path";
 import cors from "@fastify/cors";
 import multipart from "@fastify/multipart";
 import Fastify, { type FastifyInstance } from "fastify";
 import { loadEnv, type AppEnv } from "./core/config/env.js";
 import {
   applyAuthMigrations,
+  applyCustomerMigrations,
+  applyFollowUpMigrations,
   applyPropertyMigrations,
   applySourceMigrations,
 } from "./core/db/migrate.js";
@@ -13,6 +17,8 @@ import {
   type SqliteConnection,
 } from "./core/db/sqlite.js";
 import { registerErrorHandler } from "./core/errors/errorHandler.js";
+import { appMaintenanceLock } from "./modules/backup/backup.lock.js";
+import { RestoreService } from "./modules/backup/restore.service.js";
 import { registerAuthRoutes } from "./modules/auth/auth.routes.js";
 import { registerSearchRoutes } from "./modules/search/search.routes.js";
 import { registerHistoryRoutes } from "./modules/property/history.routes.js";
@@ -31,6 +37,10 @@ import { registerImportRoutes } from "./modules/import/import.routes.js";
 import { applyDuplicateMigrations } from "./modules/duplicate/duplicate.migrations.js";
 import { DuplicateService } from "./modules/duplicate/duplicate.service.js";
 import { registerDuplicateRoutes } from "./modules/duplicate/duplicate.routes.js";
+import { registerCustomerRoutes } from "./modules/customer/customer.routes.js";
+import { CustomerService } from "./modules/customer/customer.service.js";
+import { registerFollowUpRoutes } from "./modules/followup/followup.routes.js";
+import { FollowUpService } from "./modules/followup/followup.service.js";
 import { SourceService } from "./modules/source/source.service.js";
 import {
   AuthService,
@@ -75,6 +85,33 @@ export async function buildApp(
 
   app.setErrorHandler(registerErrorHandler);
 
+  app.addHook("onRequest", async (request, reply) => {
+    const hasPendingJournal =
+      env.DATABASE_PATH !== ":memory:" &&
+      fs.existsSync(path.join(env.DATA_DIR, ".restore-journal.json"));
+    if (
+      (appMaintenanceLock.getStatus().locked || hasPendingJournal) &&
+      ["POST", "PUT", "PATCH", "DELETE"].includes(request.method.toUpperCase())
+    ) {
+      return reply.status(503).send({
+        error: {
+          code: "MAINTENANCE_IN_PROGRESS",
+          message:
+            "Hệ thống đang bảo trì (sao lưu/khôi phục), tạm thời không nhận thay đổi dữ liệu.",
+        },
+      });
+    }
+  });
+
+  if (env.DATABASE_PATH !== ":memory:") {
+    await new RestoreService().recoverPendingRestore({
+      trustedDataDir: env.DATA_DIR,
+      databasePath: env.DATABASE_PATH,
+      mediaStorageDir: path.join(env.DATA_DIR, "media"),
+      applyStagedRestore: true,
+    });
+  }
+
   const dbConn = await createSqliteConnection(
     env.DATABASE_PATH,
     env.SQLITE_BUSY_TIMEOUT_MS,
@@ -83,6 +120,8 @@ export async function buildApp(
   await applySourceMigrations(dbConn.client);
   await applyPropertyMigrations(dbConn.client);
   await applyDuplicateMigrations(dbConn.client);
+  await applyCustomerMigrations(dbConn.client);
+  await applyFollowUpMigrations(dbConn.client);
 
   const authService = new AuthService(
     dbConn.db,
@@ -132,6 +171,10 @@ export async function buildApp(
   );
   registerImportRoutes(app, authService, importService);
   registerDuplicateRoutes(app, authService, duplicateService);
+  const customerService = new CustomerService(dbConn.client);
+  registerCustomerRoutes(app, authService, customerService);
+  const followUpService = new FollowUpService(dbConn.client);
+  registerFollowUpRoutes(app, authService, followUpService);
 
   app.addHook("onClose", async () => {
     dbConn.close();

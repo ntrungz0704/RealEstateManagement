@@ -14,6 +14,7 @@ import { AccountSettingsPage } from "./modules/settings/AccountSettingsPage";
 import { SourceDetailPage } from "./modules/source/SourceDetailPage";
 import { SourceListPage } from "./modules/source/SourceListPage";
 import { ImportWizardPage } from "./modules/import/ImportWizardPage";
+import { CustomersPage } from "./modules/customer/CustomersPage";
 import { DuplicateReviewPage } from "./modules/duplicate/DuplicateReviewPage";
 import { PlaceholderPage } from "./modules/workspace/PlaceholderPage";
 import { vi } from "./shared/i18n/vi";
@@ -171,15 +172,7 @@ export function AppRoutes() {
               <SourceDetailPage onSessionExpired={handleSessionExpired} />
             }
           />
-          <Route
-            path="/customers"
-            element={
-              <PlaceholderPage
-                title={vi.navItems.customers}
-                screenId="CRM-001"
-              />
-            }
-          />
+          <Route path="/customers" element={<CustomersPage />} />
           <Route
             path="/settings"
             element={

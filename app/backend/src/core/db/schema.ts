@@ -231,3 +231,90 @@ export const crawlResults = sqliteTable("crawl_results", {
 });
 
 export type CrawlResultRow = typeof crawlResults.$inferSelect;
+
+export const customers = sqliteTable("customers", {
+  id: text("id").primaryKey(),
+  fullName: text("full_name").notNull(),
+  phone: text("phone"),
+  email: text("email"),
+  sourceTag: text("source_tag").notNull().default("MANUAL"),
+  pipelineStage: text("pipeline_stage").notNull().default("NEW_LEAD"),
+  budgetMinVnd: integer("budget_min_vnd"),
+  budgetMaxVnd: integer("budget_max_vnd"),
+  preferredPropertyType: text("preferred_property_type"),
+  preferredAreaMinSqm: real("preferred_area_min_sqm"),
+  preferredAreaMaxSqm: real("preferred_area_max_sqm"),
+  preferredLocation: text("preferred_location"),
+  notes: text("notes"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  deletedAt: text("deleted_at"),
+});
+
+export type CustomerRow = typeof customers.$inferSelect;
+
+export const customerPropertyLinks = sqliteTable("customer_property_links", {
+  id: text("id").primaryKey(),
+  customerId: text("customer_id")
+    .notNull()
+    .references(() => customers.id),
+  propertyId: text("property_id")
+    .notNull()
+    .references(() => properties.id),
+  status: text("status").notNull().default("INTERESTED"),
+  notes: text("notes"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export type CustomerPropertyLinkRow = typeof customerPropertyLinks.$inferSelect;
+
+export const customerInteractions = sqliteTable("customer_interactions", {
+  id: text("id").primaryKey(),
+  customerId: text("customer_id")
+    .notNull()
+    .references(() => customers.id),
+  propertyId: text("property_id").references(() => properties.id),
+  type: text("type").notNull(),
+  content: text("content").notNull(),
+  occurredAt: text("occurred_at").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export type CustomerInteractionRow = typeof customerInteractions.$inferSelect;
+
+export const viewingAppointments = sqliteTable("viewing_appointments", {
+  id: text("id").primaryKey(),
+  customerId: text("customer_id")
+    .notNull()
+    .references(() => customers.id),
+  propertyId: text("property_id")
+    .notNull()
+    .references(() => properties.id),
+  scheduledAt: text("scheduled_at").notNull(),
+  status: text("status").notNull().default("SCHEDULED"),
+  notes: text("notes"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export type ViewingAppointmentRow = typeof viewingAppointments.$inferSelect;
+
+export const crmTasks = sqliteTable("crm_tasks", {
+  id: text("id").primaryKey(),
+  customerId: text("customer_id")
+    .notNull()
+    .references(() => customers.id),
+  propertyId: text("property_id").references(() => properties.id),
+  title: text("title").notNull(),
+  description: text("description"),
+  dueAt: text("due_at"),
+  status: text("status").notNull().default("OPEN"),
+  priority: text("priority").notNull().default("MEDIUM"),
+  completedAt: text("completed_at"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export type CrmTaskRow = typeof crmTasks.$inferSelect;
