@@ -247,5 +247,59 @@ describe("WP-04 Customer CRM Backend", () => {
       headers: { cookie: authCookie },
     });
     expect(unlink.statusCode).toBe(200);
+
+    // Linking to soft-deleted property -> 404
+    const linkDeletedProp = await built.app.inject({
+      method: "POST",
+      url: `/api/v1/customers/${customerId}/properties/${propId}`,
+      headers: { cookie: authCookie },
+      payload: { status: "INTERESTED" },
+    });
+    expect(linkDeletedProp.statusCode).toBe(404);
+  });
+
+  it("validates budget/area ranges, invalid pipelineStage, and deterministic sorting", async () => {
+    const badBudget = await built.app.inject({
+      method: "POST",
+      url: "/api/v1/customers",
+      headers: { cookie: authCookie },
+      payload: {
+        fullName: "Range Test",
+        budgetMinVnd: 5000,
+        budgetMaxVnd: 1000,
+      },
+    });
+    expect(badBudget.statusCode).toBe(400);
+
+    const badStage = await built.app.inject({
+      method: "POST",
+      url: "/api/v1/customers",
+      headers: { cookie: authCookie },
+      payload: { fullName: "Stage Test", pipelineStage: "INVALID_STAGE" },
+    });
+    expect(badStage.statusCode).toBe(400);
+
+    await built.app.inject({
+      method: "POST",
+      url: "/api/v1/customers",
+      headers: { cookie: authCookie },
+      payload: { fullName: "Zebra" },
+    });
+    await built.app.inject({
+      method: "POST",
+      url: "/api/v1/customers",
+      headers: { cookie: authCookie },
+      payload: { fullName: "Alpha" },
+    });
+
+    const sorted = await built.app.inject({
+      method: "GET",
+      url: "/api/v1/customers?sortBy=fullName&sortDir=asc",
+      headers: { cookie: authCookie },
+    });
+    expect(sorted.statusCode).toBe(200);
+    expect(
+      sorted.json().items.map((i: { fullName: string }) => i.fullName),
+    ).toEqual(["Alpha", "Zebra"]);
   });
 });
