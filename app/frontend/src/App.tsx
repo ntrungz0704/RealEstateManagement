@@ -16,6 +16,7 @@ import { SourceListPage } from "./modules/source/SourceListPage";
 import { ImportWizardPage } from "./modules/import/ImportWizardPage";
 import { CustomersPage } from "./modules/customer/CustomersPage";
 import { DashboardPage } from "./modules/dashboard/DashboardPage";
+import { ShortlistPage } from "./modules/shortlist/ShortlistPage";
 import { DuplicateReviewPage } from "./modules/duplicate/DuplicateReviewPage";
 import { PlaceholderPage } from "./modules/workspace/PlaceholderPage";
 import { vi } from "./shared/i18n/vi";
@@ -134,15 +135,7 @@ export function AppRoutes() {
               <PropertyDetailPage onSessionExpired={handleSessionExpired} />
             }
           />
-          <Route
-            path="/shortlist"
-            element={
-              <PlaceholderPage
-                title={vi.navItems.shortlist}
-                screenId="SHRT-001"
-              />
-            }
-          />
+          <Route path="/shortlist" element={<ShortlistPage />} />
           <Route
             path="/collection"
             element={

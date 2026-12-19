@@ -43,6 +43,8 @@ import { registerFollowUpRoutes } from "./modules/followup/followup.routes.js";
 import { FollowUpService } from "./modules/followup/followup.service.js";
 import { registerDashboardRoutes } from "./modules/dashboard/dashboard.routes.js";
 import { DashboardService } from "./modules/dashboard/dashboard.service.js";
+import { registerShortlistRoutes } from "./modules/shortlist/shortlist.routes.js";
+import { ShortlistService } from "./modules/shortlist/shortlist.service.js";
 import { SourceService } from "./modules/source/source.service.js";
 import {
   AuthService,
@@ -179,6 +181,8 @@ export async function buildApp(
   registerFollowUpRoutes(app, authService, followUpService);
   const dashboardService = new DashboardService(dbConn.client);
   registerDashboardRoutes(app, authService, dashboardService);
+  const shortlistService = new ShortlistService(dbConn.client);
+  registerShortlistRoutes(app, authService, shortlistService);
 
   app.addHook("onClose", async () => {
     dbConn.close();
