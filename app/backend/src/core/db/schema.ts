@@ -318,3 +318,76 @@ export const crmTasks = sqliteTable("crm_tasks", {
 });
 
 export type CrmTaskRow = typeof crmTasks.$inferSelect;
+
+export const deals = sqliteTable("deals", {
+  id: text("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  propertyId: text("property_id")
+    .notNull()
+    .references(() => properties.id, { onDelete: "restrict" }),
+  primaryCustomerId: text("primary_customer_id")
+    .notNull()
+    .references(() => customers.id, { onDelete: "restrict" }),
+  coBuyerNotes: text("co_buyer_notes"),
+  transactionType: text("transaction_type").notNull().default("SALE"),
+  status: text("status").notNull().default("NEGOTIATING"),
+  askingPriceVnd: integer("asking_price_vnd"),
+  agreedPriceVnd: integer("agreed_price_vnd"),
+  depositAmountVnd: integer("deposit_amount_vnd"),
+  depositDate: text("deposit_date"),
+  contractDate: text("contract_date"),
+  openedAt: text("opened_at").notNull(),
+  completedAt: text("completed_at"),
+  closedAt: text("closed_at"),
+  failureReason: text("failure_reason"),
+  failureNote: text("failure_note"),
+  notes: text("notes"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  deletedAt: text("deleted_at"),
+});
+
+export type DealRow = typeof deals.$inferSelect;
+
+export const dealHistory = sqliteTable("deal_history", {
+  id: text("id").primaryKey(),
+  dealId: text("deal_id")
+    .notNull()
+    .references(() => deals.id, { onDelete: "restrict" }),
+  fieldName: text("field_name").notNull(),
+  oldValue: text("old_value"),
+  newValue: text("new_value"),
+  changeReason: text("change_reason"),
+  changedAt: text("changed_at").notNull(),
+});
+
+export type DealHistoryRow = typeof dealHistory.$inferSelect;
+
+export const propertyViewings = sqliteTable("property_viewings", {
+  id: text("id").primaryKey(),
+  customerId: text("customer_id")
+    .notNull()
+    .references(() => customers.id, { onDelete: "restrict" }),
+  propertyId: text("property_id")
+    .notNull()
+    .references(() => properties.id, { onDelete: "restrict" }),
+  appointmentId: text("appointment_id").references(
+    () => viewingAppointments.id,
+    { onDelete: "set null" },
+  ),
+  dealId: text("deal_id").references(() => deals.id, { onDelete: "set null" }),
+  viewedAt: text("viewed_at").notNull(),
+  guideName: text("guide_name"),
+  outcome: text("outcome").notNull().default("CONSIDERING"),
+  interestLevel: integer("interest_level"),
+  offeredPriceVnd: integer("offered_price_vnd"),
+  customerFeedback: text("customer_feedback"),
+  rejectionReason: text("rejection_reason"),
+  nextActionNote: text("next_action_note"),
+  notes: text("notes"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  deletedAt: text("deleted_at"),
+});
+
+export type PropertyViewingRow = typeof propertyViewings.$inferSelect;

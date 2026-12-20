@@ -7,6 +7,7 @@ import { loadEnv, type AppEnv } from "./core/config/env.js";
 import {
   applyAuthMigrations,
   applyCustomerMigrations,
+  applyDealAndViewingMigrations,
   applyFollowUpMigrations,
   applyPropertyMigrations,
   applySourceMigrations,
@@ -147,6 +148,7 @@ export async function buildApp(
   await applyDuplicateMigrations(dbConn.client);
   await applyCustomerMigrations(dbConn.client);
   await applyFollowUpMigrations(dbConn.client);
+  await applyDealAndViewingMigrations(dbConn.client);
 
   const authService = new AuthService(
     dbConn.db,
