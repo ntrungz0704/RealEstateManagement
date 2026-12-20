@@ -1,0 +1,166 @@
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { createRequireAuth } from "../auth/auth.routes.js";
+import type { AuthService } from "../auth/auth.service.js";
+import {
+  CollectionError,
+  type CollectionService,
+} from "./collection.service.js";
+import { UrlSecurityError } from "./url-security.js";
+
+const scanSchema = z.object({
+  url: z.string().min(1, "Vui lòng nhập URL."),
+  sourceId: z.string().nullable().optional(),
+});
+
+const confirmCreateSchema = z.object({
+  sourceUrl: z.string().min(1),
+  sourceId: z.string().nullable().optional(),
+  title: z.string().min(1, "Tiêu đề là bắt buộc."),
+  transactionType: z.enum(["SALE", "RENT"]),
+  propertyTypeCode: z.string().min(1),
+  priceVnd: z.number().int().nonnegative().nullable().optional(),
+  areaSqm: z.number().positive().nullable().optional(),
+  province: z.string().nullable().optional(),
+  district: z.string().nullable().optional(),
+  ward: z.string().nullable().optional(),
+  street: z.string().nullable().optional(),
+  fullAddress: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+  rawExtracted: z.record(z.unknown()).nullable().optional(),
+  idempotencyKey: z.string().max(128).nullable().optional(),
+});
+
+const confirmLinkSchema = z.object({
+  sourceUrl: z.string().min(1),
+  sourceId: z.string().nullable().optional(),
+  propertyId: z.string().min(1),
+  rawExtracted: z.record(z.unknown()).nullable().optional(),
+  normalizedPayload: z.record(z.unknown()).nullable().optional(),
+  idempotencyKey: z.string().max(128).nullable().optional(),
+});
+
+export function registerCollectionRoutes(
+  app: FastifyInstance,
+  collectionService: CollectionService,
+  authService: AuthService,
+): void {
+  const authGuard = createRequireAuth(authService);
+
+  app.post(
+    "/api/v1/collection/scan",
+    { preHandler: authGuard },
+    async (request, reply) => {
+      const parsed = scanSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({
+          ok: false,
+          error: {
+            code: "VALIDATION_ERROR",
+            message: parsed.error.issues[0]?.message ?? "Dữ liệu không hợp lệ.",
+          },
+        });
+      }
+
+      try {
+        const result = await collectionService.scanUrl(
+          parsed.data.url,
+          parsed.data.sourceId,
+        );
+        return reply.status(200).send({ ok: true, data: result });
+      } catch (err: unknown) {
+        if (err instanceof UrlSecurityError || err instanceof CollectionError) {
+          return reply.status(err.statusCode).send({
+            ok: false,
+            error: { code: err.code, message: err.message },
+          });
+        }
+        return reply.status(500).send({
+          ok: false,
+          error: {
+            code: "COLLECTION_SCAN_FAILED",
+            message: "Không thể thu thập dữ liệu từ URL này.",
+          },
+        });
+      }
+    },
+  );
+
+  app.post(
+    "/api/v1/collection/confirm-create",
+    { preHandler: authGuard },
+    async (request, reply) => {
+      const parsed = confirmCreateSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({
+          ok: false,
+          error: {
+            code: "VALIDATION_ERROR",
+            message: parsed.error.issues[0]?.message ?? "Dữ liệu không hợp lệ.",
+          },
+        });
+      }
+
+      try {
+        const result = await collectionService.confirmCreate(parsed.data);
+        return reply.status(result.idempotentReplay ? 200 : 201).send({
+          ok: true,
+          data: result,
+        });
+      } catch (err: unknown) {
+        if (err instanceof UrlSecurityError || err instanceof CollectionError) {
+          return reply.status(err.statusCode).send({
+            ok: false,
+            error: { code: err.code, message: err.message },
+          });
+        }
+        return reply.status(500).send({
+          ok: false,
+          error: {
+            code: "COLLECTION_CREATE_FAILED",
+            message: "Không thể tạo bất động sản mới từ dữ liệu thu thập.",
+          },
+        });
+      }
+    },
+  );
+
+  app.post(
+    "/api/v1/collection/confirm-link",
+    { preHandler: authGuard },
+    async (request, reply) => {
+      const parsed = confirmLinkSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({
+          ok: false,
+          error: {
+            code: "VALIDATION_ERROR",
+            message: parsed.error.issues[0]?.message ?? "Dữ liệu không hợp lệ.",
+          },
+        });
+      }
+
+      try {
+        const result = await collectionService.confirmLink(parsed.data);
+        return reply.status(result.idempotentReplay ? 200 : 201).send({
+          ok: true,
+          data: result,
+        });
+      } catch (err: unknown) {
+        if (err instanceof UrlSecurityError || err instanceof CollectionError) {
+          return reply.status(err.statusCode).send({
+            ok: false,
+            error: { code: err.code, message: err.message },
+          });
+        }
+        return reply.status(500).send({
+          ok: false,
+          error: {
+            code: "COLLECTION_LINK_FAILED",
+            message: "Không thể liên kết nguồn với bất động sản hiện có.",
+          },
+        });
+      }
+    },
+  );
+}

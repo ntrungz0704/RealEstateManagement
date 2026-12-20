@@ -4,10 +4,10 @@ import {
   GitCompare,
   ShieldCheck,
   ArrowRight,
-  Clock,
 } from "lucide-react";
 import { PageContainer } from "../../components/layout/PageContainer";
 import { PageHeader } from "../../components/layout/PageHeader";
+import { UrlCollectionPanel } from "../collection/UrlCollectionPanel";
 
 export function CollectionHubPage() {
   return (
@@ -77,19 +77,7 @@ export function CollectionHubPage() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-4">
-          <div className="flex items-start gap-3">
-            <Clock className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
-            <div className="text-xs text-slate-600">
-              <span className="font-semibold text-slate-800">
-                Thu thập tự động (WP-08 Crawler):
-              </span>{" "}
-              Chưa kích hoạt trong phiên bản hiện tại. Mọi dữ liệu nguồn hàng
-              được đưa vào hệ thống thông qua Import Wizard hoặc thêm thủ công
-              để đảm bảo tính chính xác và tuân thủ nguồn dữ liệu.
-            </div>
-          </div>
-        </div>
+        <UrlCollectionPanel />
       </div>
     </PageContainer>
   );
