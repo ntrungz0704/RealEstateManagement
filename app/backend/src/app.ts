@@ -47,6 +47,10 @@ import { registerBackupRoutes } from "./modules/backup/backup.routes.js";
 import { DashboardService } from "./modules/dashboard/dashboard.service.js";
 import { registerShortlistRoutes } from "./modules/shortlist/shortlist.routes.js";
 import { ShortlistService } from "./modules/shortlist/shortlist.service.js";
+import { registerDealRoutes } from "./modules/deal/deal.routes.js";
+import { DealService } from "./modules/deal/deal.service.js";
+import { registerViewingRoutes } from "./modules/viewing/viewing.routes.js";
+import { ViewingService } from "./modules/viewing/viewing.service.js";
 import { SourceService } from "./modules/source/source.service.js";
 import {
   AuthService,
@@ -206,6 +210,10 @@ export async function buildApp(
   registerDashboardRoutes(app, authService, dashboardService);
   const shortlistService = new ShortlistService(dbConn.client);
   registerShortlistRoutes(app, authService, shortlistService);
+  const dealService = new DealService(dbConn.db);
+  registerDealRoutes(app, authService, dealService);
+  const viewingService = new ViewingService(dbConn.db);
+  registerViewingRoutes(app, authService, viewingService);
   registerBackupRoutes(app, authService, {
     client: dbConn.client,
     trustedDataDir: env.DATA_DIR,
