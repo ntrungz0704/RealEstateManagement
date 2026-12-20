@@ -3,9 +3,7 @@ import { Link } from "react-router-dom";
 import {
   AlertTriangle,
   CheckCircle2,
-  Download,
   ExternalLink,
-  FileSpreadsheet,
   Globe,
   Link2,
   Loader2,
@@ -16,9 +14,7 @@ import {
 import {
   confirmCreateFromUrl,
   confirmLinkFromUrl,
-  downloadCollectionExcel,
   scanCollectionUrl,
-  type CollectionExcelExportItem,
   type ScanUrlResponse,
 } from "./collection.api";
 
@@ -35,23 +31,6 @@ function generateIdempotencyKey(): string {
 }
 
 export function UrlCollectionPanel() {
-  const [panelMode, setPanelMode] = useState<"single" | "batch">("single");
-  const [batchUrlsText, setBatchUrlsText] = useState("");
-  const [batchScanning, setBatchScanning] = useState(false);
-  const [batchExporting, setBatchExporting] = useState(false);
-  const [batchProgress, setBatchProgress] = useState<{
-    done: number;
-    total: number;
-  } | null>(null);
-  const [batchResults, setBatchResults] = useState<
-    Array<{
-      url: string;
-      status: "ok" | "error";
-      error?: string;
-      item?: CollectionExcelExportItem;
-    }>
-  >([]);
-
   const [urlInput, setUrlInput] = useState("");
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
@@ -219,73 +198,6 @@ export function UrlCollectionPanel() {
     }
   };
 
-  const handleBatchScan = async () => {
-    const rawLines = batchUrlsText
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter((l) => l.length > 0);
-    const uniqueUrls = Array.from(new Set(rawLines)).slice(0, 20);
-    if (uniqueUrls.length === 0) return;
-
-    setBatchScanning(true);
-    setBatchResults([]);
-    setBatchProgress({ done: 0, total: uniqueUrls.length });
-
-    const collected: Array<{
-      url: string;
-      status: "ok" | "error";
-      error?: string;
-      item?: CollectionExcelExportItem;
-    }> = [];
-
-    for (let i = 0; i < uniqueUrls.length; i++) {
-      const url = uniqueUrls[i];
-      if (!url) continue;
-      try {
-        const res = await scanCollectionUrl(url);
-        collected.push({
-          url,
-          status: "ok",
-          item: {
-            sourceUrl: res.finalUrl || url,
-            title: res.normalized.title ?? url,
-            transactionType: res.normalized.transactionType ?? "SALE",
-            propertyTypeCode: res.normalized.propertyTypeCode ?? "TOWNHOUSE",
-            priceVnd: res.normalized.priceVnd,
-            areaSqm: res.normalized.areaSqm,
-            ward: res.normalized.ward ?? res.normalized.district,
-            province: res.normalized.province,
-            fullAddress: res.normalized.fullAddress,
-            notes: res.normalized.notes,
-          },
-        });
-      } catch (err) {
-        collected.push({
-          url,
-          status: "error",
-          error:
-            err instanceof Error ? err.message : "Không thể quét URL này.",
-        });
-      }
-      setBatchResults([...collected]);
-      setBatchProgress({ done: i + 1, total: uniqueUrls.length });
-    }
-    setBatchScanning(false);
-  };
-
-  const handleBatchExportExcel = async () => {
-    const okItems = batchResults
-      .map((r) => r.item)
-      .filter((x): x is CollectionExcelExportItem => Boolean(x));
-    if (okItems.length === 0 || batchExporting) return;
-    setBatchExporting(true);
-    try {
-      await downloadCollectionExcel(okItems);
-    } finally {
-      setBatchExporting(false);
-    }
-  };
-
   const handleReset = () => {
     setUrlInput("");
     setScanResult(null);
@@ -318,142 +230,6 @@ export function UrlCollectionPanel() {
         </span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 pb-3">
-        <button
-          type="button"
-          onClick={() => setPanelMode("single")}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-            panelMode === "single"
-              ? "bg-blue-600 text-white"
-              : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-          }`}
-        >
-          <Globe className="h-3.5 w-3.5" />
-          Quét 1 URL & Duyệt lưu trực tiếp
-        </button>
-        <button
-          type="button"
-          onClick={() => setPanelMode("batch")}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-            panelMode === "batch"
-              ? "bg-emerald-600 text-white"
-              : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-          }`}
-        >
-          <FileSpreadsheet className="h-3.5 w-3.5" />
-          Quét nhiều URL công khai → Xuất Excel (.xlsx)
-        </button>
-      </div>
-
-      {panelMode === "batch" ? (
-        <div className="space-y-4">
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-700">
-              Dán danh sách URL tin đăng công khai (mỗi dòng 1 link, tối đa 20
-              link/lần)
-            </label>
-            <textarea
-              rows={5}
-              value={batchUrlsText}
-              onChange={(e) => setBatchUrlsText(e.target.value)}
-              disabled={batchScanning}
-              placeholder={
-                "https://example.com/ban-nha-tan-binh-1\nhttps://example.com/ban-nha-tan-binh-2"
-              }
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void handleBatchScan()}
-              disabled={batchScanning || !batchUrlsText.trim()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-            >
-              {batchScanning ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Đang quét ({batchProgress?.done ?? 0}/{batchProgress?.total ?? 0})...
-                </>
-              ) : (
-                "Quét danh sách URL"
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleBatchExportExcel()}
-              disabled={
-                batchExporting ||
-                batchResults.filter((r) => r.status === "ok").length === 0
-              }
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-            >
-              <Download className="h-3.5 w-3.5" />
-              {batchExporting
-                ? "Đang tạo Excel..."
-                : `Tải file Excel (${batchResults.filter((r) => r.status === "ok").length} căn)`}
-            </button>
-            <Link
-              to="/collection/import"
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-blue-700 hover:bg-blue-50"
-            >
-              Mở trang Nạp Excel vào Kho BĐS →
-            </Link>
-          </div>
-
-          {batchResults.length > 0 && (
-            <div className="overflow-x-auto rounded-lg border border-slate-200">
-              <table className="min-w-full divide-y divide-slate-200 text-xs">
-                <thead className="bg-slate-50 text-left font-semibold text-slate-600">
-                  <tr>
-                    <th className="px-3 py-2">Trạng thái</th>
-                    <th className="px-3 py-2">Tiêu đề trích xuất</th>
-                    <th className="px-3 py-2">Giá (VND)</th>
-                    <th className="px-3 py-2">Diện tích</th>
-                    <th className="px-3 py-2">Địa chỉ</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {batchResults.map((row) => (
-                    <tr key={row.url}>
-                      <td className="whitespace-nowrap px-3 py-2">
-                        {row.status === "ok" ? (
-                          <span className="inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-                            Thành công
-                          </span>
-                        ) : (
-                          <span
-                            className="inline-flex rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700"
-                            title={row.error}
-                          >
-                            Lỗi: {row.error?.slice(0, 40)}
-                          </span>
-                        )}
-                      </td>
-                      <td className="max-w-[260px] truncate px-3 py-2 font-medium text-slate-900">
-                        {row.item?.title ?? row.url}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2 tabular-nums text-slate-700">
-                        {row.item?.priceVnd
-                          ? row.item.priceVnd.toLocaleString("vi-VN")
-                          : "—"}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2 tabular-nums text-slate-700">
-                        {row.item?.areaSqm ? `${row.item.areaSqm} m²` : "—"}
-                      </td>
-                      <td className="max-w-[220px] truncate px-3 py-2 text-slate-600">
-                        {row.item?.fullAddress ?? "—"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      ) : (
-        <>
       <form onSubmit={(e) => void handleScan(e)} className="flex flex-col gap-2 sm:flex-row">
         <input
           type="url"
@@ -774,8 +550,6 @@ export function UrlCollectionPanel() {
             </div>
           </form>
         </div>
-      )}
-        </>
       )}
     </div>
   );

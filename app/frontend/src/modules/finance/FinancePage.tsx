@@ -17,12 +17,12 @@ import {
   TX_CATEGORY_LABELS,
   createCommissionReceiptApi,
   createTransactionApi,
-  deleteCommissionReceiptApi,
   deleteTransactionApi,
   getFinanceSummaryApi,
   listCommissionsApi,
   listTransactionsApi,
   upsertDealCommissionApi,
+  voidCommissionReceiptApi,
   type CommissionCalcMode,
   type FinancialTxCategory,
   type FinancialTxType,
@@ -44,7 +44,7 @@ export function FinancePage() {
   const [showCommissionModal, setShowCommissionModal] = useState(false);
   const [commDealId, setCommDealId] = useState("");
   const [commMode, setCommMode] = useState<CommissionCalcMode>("PERCENT");
-  const [commRate, setCommRate] = useState("1.5");
+  const [commRateBps, setCommRateBps] = useState("150");
   const [commFixed, setCommFixed] = useState("");
   const [commSplitOut, setCommSplitOut] = useState("0");
   const [commNotes, setCommNotes] = useState("");
@@ -112,7 +112,7 @@ export function FinancePage() {
     try {
       await upsertDealCommissionApi(commDealId, {
         calcMode: commMode,
-        ratePercent: commMode === "PERCENT" ? Number(commRate) : null,
+        rateBps: commMode === "PERCENT" ? Number(commRateBps) : null,
         fixedAmountVnd: commMode === "FIXED" ? Number(commFixed) : null,
         splitOutVnd: Number(commSplitOut) || 0,
         notes: commNotes.trim() || null,
@@ -139,6 +139,7 @@ export function FinancePage() {
         receivedAt: receiptDate,
         paymentMethod: receiptMethod,
         payerName: receiptPayer.trim() || null,
+        idempotencyKey: `rec-${receiptDealId}-${Date.now()}`,
       });
       await refreshAll();
       setReceiptDealId(null);
@@ -187,6 +188,17 @@ export function FinancePage() {
   return (
     <PageContainer>
       <div className="space-y-5">
+        <div
+          role="status"
+          className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+        >
+          <strong className="font-semibold">
+            NOT ACCEPTED — PENDING WP-11C OWNER ACCEPTANCE:
+          </strong>{" "}
+          Module Tài chính & Hoa hồng đang ở trạng thái kiểm thử có kiểm soát,
+          chưa được Project Owner nghiệm thu chính thức cho vận hành sản xuất.
+        </div>
+
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-xl font-bold tracking-tight text-slate-900">
@@ -351,22 +363,43 @@ export function FinancePage() {
                             {item.receipts.map((r) => (
                               <div
                                 key={r.id}
-                                className="inline-flex items-center gap-1.5 rounded bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-800 mr-1"
+                                className={`inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-[10px] mr-1 ${
+                                  r.status === "VOIDED"
+                                    ? "bg-slate-100 text-slate-500 line-through"
+                                    : "bg-emerald-50 text-emerald-800"
+                                }`}
+                                title={
+                                  r.status === "VOIDED"
+                                    ? `Đã hủy: ${r.voidReason ?? ""}`
+                                    : undefined
+                                }
                               >
                                 <Receipt className="h-3 w-3" />
                                 {r.receivedAt}: {formatMoney(r.amountVnd)}
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    void deleteCommissionReceiptApi(r.id).then(
-                                      refreshAll,
-                                    )
-                                  }
-                                  className="ml-1 text-emerald-700 hover:text-red-600"
-                                  title="Xóa đợt thu này"
-                                >
-                                  ×
-                                </button>
+                                {r.status === "VOIDED" ? (
+                                  <span className="ml-1 font-semibold no-underline">
+                                    (ĐÃ HỦY)
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const reason = window.prompt(
+                                        "Nhập lý do hủy/đảo bút toán đợt thu này (tối thiểu 3 ký tự):",
+                                      );
+                                      if (reason && reason.trim().length >= 3) {
+                                        void voidCommissionReceiptApi(
+                                          r.id,
+                                          reason.trim(),
+                                        ).then(refreshAll);
+                                      }
+                                    }}
+                                    className="ml-1 text-emerald-700 hover:text-red-600"
+                                    title="Hủy / Đảo bút toán (giữ lịch sử đối soát)"
+                                  >
+                                    Hủy
+                                  </button>
+                                )}
                               </div>
                             ))}
                           </div>
@@ -374,7 +407,7 @@ export function FinancePage() {
                       </td>
                       <td className="whitespace-nowrap px-3.5 py-2.5 text-slate-600">
                         {item.calcMode === "PERCENT"
-                          ? `${item.ratePercent ?? 0}%`
+                          ? `${item.rateBps ?? 0} bps (${((item.rateBps ?? 0) / 100).toFixed(2)}%)`
                           : "Cố định"}
                       </td>
                       <td className="whitespace-nowrap px-3.5 py-2.5 text-right tabular-nums text-slate-700">
@@ -581,15 +614,15 @@ export function FinancePage() {
                 {commMode === "PERCENT" ? (
                   <div className="space-y-1">
                     <label className="text-xs font-medium text-slate-700">
-                      Tỷ lệ (%)
+                      Tỷ lệ (bps, 0–10000; VD: 150 = 1.5%)
                     </label>
                     <input
                       type="number"
-                      step="0.1"
+                      step="1"
                       min="0"
-                      max="100"
-                      value={commRate}
-                      onChange={(e) => setCommRate(e.target.value)}
+                      max="10000"
+                      value={commRateBps}
+                      onChange={(e) => setCommRateBps(e.target.value)}
                       className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                       required
                     />
