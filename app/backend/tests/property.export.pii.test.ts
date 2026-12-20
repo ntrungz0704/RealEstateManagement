@@ -113,4 +113,36 @@ describe("OD-REM-07 Excel Export PII Protection", () => {
     const confirmedText = await readWorkbookText(confirmedRes.rawPayload);
     expect(confirmedText).toContain("Synthetic Owner - 0900000999");
   });
+
+  it("paginates beyond 100 rows to export all matching properties (105 synthetic rows)", async () => {
+    const { built, cookie } = await createAuthedApp();
+    activeApp = built;
+
+    const now = "2026-12-21T00:00:00.000Z";
+    for (let i = 1; i <= 105; i++) {
+      await built.dbConn.client.execute({
+        sql: `INSERT INTO properties (id, code, title, transaction_type, property_type_code, availability_status, verification_status, price_vnd, area_sqm, created_at, updated_at)
+              VALUES (?, ?, ?, 'SALE', 'TOWNHOUSE', 'AVAILABLE', 'UNVERIFIED', 5000000000, 60, ?, ?)`,
+        args: [
+          `p-exp-${i}`,
+          `BDS-${String(i).padStart(4, "0")}`,
+          `Synthetic Row ${i}`,
+          now,
+          now,
+        ],
+      });
+    }
+
+    const res = await built.app.inject({
+      method: "GET",
+      url: "/api/v1/properties/export-excel",
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(res.rawPayload as unknown as ArrayBuffer);
+    const ws = wb.worksheets[0]!;
+    // 1 header row + 105 data rows = 106 rows
+    expect(ws.rowCount).toBe(106);
+  });
 });

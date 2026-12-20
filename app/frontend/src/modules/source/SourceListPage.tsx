@@ -121,10 +121,6 @@ export function SourceListPage({ onSessionExpired }: SourceListPageProps) {
             <h1 className="text-xl font-semibold text-text-primary">
               Nguồn hàng (Source Profiles)
             </h1>
-            <p className="text-sm text-text-secondary">
-              Quản lý danh sách nguồn cung cấp BĐS và mức độ tin cậy của từng
-              nguồn.
-            </p>
           </div>
           <button
             type="button"

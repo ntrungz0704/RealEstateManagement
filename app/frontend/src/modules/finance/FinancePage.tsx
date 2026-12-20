@@ -204,10 +204,6 @@ export function FinancePage() {
             <h1 className="text-xl font-bold tracking-tight text-slate-900">
               Tài chính & Hoa hồng
             </h1>
-            <p className="text-xs text-slate-500">
-              Theo dõi hoa hồng dự kiến, đợt thu thực tế và dòng tiền ròng môi
-              giới (không tính tiền đặt cọc hộ vào dòng tiền).
-            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button

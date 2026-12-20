@@ -205,7 +205,6 @@ export function CustomersPage() {
     <PageContainer>
       <PageHeader
         title="Khách hàng (CRM)"
-        description="Quản lý danh sách khách hàng, pipeline 7 giai đoạn và bất động sản quan tâm."
         actions={
           <button
             type="button"

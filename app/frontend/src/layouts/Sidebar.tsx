@@ -1,4 +1,4 @@
-import { Building2, X } from "lucide-react";
+import { X } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { cn } from "../lib/utils";
 import { vi } from "../shared/i18n/vi";
@@ -14,16 +14,31 @@ const GROUP_ORDER: NavGroupKey[] = ["workspace", "supply", "crm", "system"];
 export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
   const navContent = (
     <div className="flex h-full flex-col bg-[#0f172a] text-slate-200">
-      <div className="flex h-14 items-center justify-between border-b border-slate-800 px-4 py-3">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white shadow-sm">
-            <Building2 className="h-4 w-4" />
+      <div className="flex h-16 items-center justify-between border-b border-slate-800/90 px-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-md shadow-blue-900/40 ring-1 ring-white/15">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              className="h-5 w-5"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 10.5L12 3l9 7.5" />
+              <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5" />
+              <path d="M9.5 21v-6h5v6" />
+            </svg>
           </div>
-          <div>
-            <p className="text-sm font-semibold tracking-tight text-white">
+          <div className="min-w-0">
+            <p className="truncate text-[15px] font-bold tracking-tight text-white">
               {vi.app.brand}
             </p>
-            <p className="text-[11px] text-slate-400">{vi.app.subtitle}</p>
+            <p className="truncate text-[11px] font-medium text-blue-300/80">
+              Brokerage OS
+            </p>
           </div>
         </div>
         <button
@@ -38,16 +53,16 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
 
       <nav
         aria-label="Điều hướng chính"
-        className="flex-1 space-y-5 overflow-y-auto px-3 py-4"
+        className="flex-1 space-y-5 overflow-y-auto px-3.5 py-5"
       >
         {GROUP_ORDER.map((groupKey) => {
           const items = MVP_NAV_ITEMS.filter((item) => item.group === groupKey);
           return (
             <div key={groupKey}>
-              <p className="mb-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 {vi.navGroups[groupKey]}
               </p>
-              <ul className="space-y-1">
+              <ul className="space-y-1.5">
                 {items.map((item) => {
                   const Icon = item.icon;
                   return (
@@ -58,14 +73,14 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
                         onClick={onCloseMobile}
                         className={({ isActive }) =>
                           cn(
-                            "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
+                            "flex items-center gap-3 rounded-xl px-3 py-2.5 text-[14.5px] font-medium transition-colors",
                             isActive
                               ? "bg-blue-600 text-white shadow-sm"
                               : "text-slate-300 hover:bg-slate-800/80 hover:text-white",
                           )
                         }
                       >
-                        <Icon className="h-4 w-4 shrink-0" />
+                        <Icon className="h-[18px] w-[18px] shrink-0" />
                         <span>{item.label}</span>
                       </NavLink>
                     </li>
@@ -81,8 +96,8 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
 
   return (
     <>
-      {/* Desktop/Laptop Fixed Sticky Navy Sidebar (240px) at >= 1024px (P2-04) */}
-      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 border-r border-slate-800 bg-[#0f172a] lg:block">
+      {/* Desktop/Laptop Fixed Sticky Navy Sidebar (264px) at >= 1024px */}
+      <aside className="sticky top-0 hidden h-screen w-[264px] shrink-0 border-r border-slate-800 bg-[#0f172a] lg:block">
         {navContent}
       </aside>
 
