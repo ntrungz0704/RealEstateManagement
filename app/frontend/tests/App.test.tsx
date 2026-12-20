@@ -56,10 +56,11 @@ describe("PBI-001 & PBI-002 Frontend AppShell, Routing & Auth", () => {
       name: "Điều hướng chính",
     });
     const links = nav.querySelectorAll("a");
-    expect(links.length).toBe(9);
+    expect(links.length).toBe(10);
 
     expect(screen.queryByText(/Marketing/i)).toBeNull();
     expect(screen.getByText(/Giao dịch \(Deals\)/i)).toBeTruthy();
+    expect(screen.getByText(/Tài chính & Hoa hồng/i)).toBeTruthy();
     expect(screen.queryByText(/Tài liệu tập trung/i)).toBeNull();
 
     // Navigate to Kho BĐS
