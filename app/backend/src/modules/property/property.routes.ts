@@ -180,6 +180,9 @@ export function registerPropertyRoutes(
     "/api/v1/properties/export-excel",
     { preHandler: requireAuth },
     async (request, reply) => {
+      const rawQuery = request.query as Record<string, unknown>;
+      const allowPii =
+        rawQuery.includePii === "true" && rawQuery.piiConfirmed === "true";
       const query = listQuerySchema.parse(request.query);
       const result = await propertyService.listProperties({
         ...query,
@@ -192,7 +195,7 @@ export function registerPropertyRoutes(
       wb.created = new Date();
       const ws = wb.addWorksheet("Kho BĐS");
 
-      ws.columns = [
+      const baseColumns: Array<{ header: string; key: string; width: number }> = [
         { header: "Mã BĐS", key: "code", width: 14 },
         { header: "Tiêu đề", key: "title", width: 36 },
         { header: "Giao dịch", key: "transactionType", width: 12 },
@@ -206,18 +209,26 @@ export function registerPropertyRoutes(
         { header: "Mặt tiền (m)", key: "frontage", width: 12 },
         { header: "Số tầng", key: "floors", width: 10 },
         { header: "Hoa hồng", key: "commission", width: 16 },
-        { header: "Đầu chủ / Liên hệ", key: "ownerContact", width: 26 },
         { header: "Trạng thái", key: "availabilityStatus", width: 14 },
         { header: "Xác minh", key: "verificationStatus", width: 14 },
         { header: "Ghi chú", key: "notes", width: 40 },
       ];
 
+      if (allowPii) {
+        baseColumns.splice(13, 0, {
+          header: "Đầu chủ / Liên hệ (PII)",
+          key: "ownerContact",
+          width: 26,
+        });
+      }
+
+      ws.columns = baseColumns;
       ws.getRow(1).font = { bold: true };
 
       for (const item of result.items) {
         const getCf = (key: string) =>
           item.customFields?.find((cf) => cf.fieldKey === key)?.fieldValue ?? "";
-        ws.addRow({
+        const rowData: Record<string, unknown> = {
           code: item.code,
           title: item.title,
           transactionType: item.transactionType === "SALE" ? "Bán" : "Cho thuê",
@@ -231,11 +242,14 @@ export function registerPropertyRoutes(
           frontage: getCf("frontage_m"),
           floors: getCf("floors"),
           commission: getCf("commission_info"),
-          ownerContact: getCf("owner_manager_info"),
           availabilityStatus: item.availabilityStatus,
           verificationStatus: item.verificationStatus,
           notes: item.notes ?? "",
-        });
+        };
+        if (allowPii) {
+          rowData.ownerContact = getCf("owner_manager_info");
+        }
+        ws.addRow(rowData);
       }
 
       const buffer = await wb.xlsx.writeBuffer();
