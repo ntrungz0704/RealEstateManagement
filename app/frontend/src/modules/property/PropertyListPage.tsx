@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Columns3,
+  Download,
   ExternalLink,
   Eye,
   MapPin,
@@ -30,6 +31,7 @@ import {
   formatVnd,
   listProperties,
   listPropertyTypes,
+  parseNaturalLanguageSearch,
   type AvailabilityStatus,
   type PropertyProfile,
   type PropertySearchFilters,
@@ -38,9 +40,10 @@ import {
   type TransactionType,
   type VerificationStatus,
 } from "./property.api";
-import { NaturalLanguageSearchBar } from "./NaturalLanguageSearchBar";
+import { MarketingPostModal } from "./MarketingPostModal";
 import { buildPaginationRange } from "./pagination";
 import { PropertyFormDrawer } from "./PropertyFormDrawer";
+import { evaluatePropertyScore } from "./propertyScoring";
 
 interface PropertyListPageProps {
   onSessionExpired: () => void;
@@ -79,8 +82,10 @@ type ColumnKey =
   | "area"
   | "ward"
   | "province"
+  | "score"
   | "contact"
   | "planning"
+  | "marketing"
   | "transactionType"
   | "propertyType"
   | "availability"
@@ -95,8 +100,10 @@ const COLUMN_DEFS: Array<{ key: ColumnKey; label: string; defaultOn: boolean }> 
   { key: "area", label: "Diện tích", defaultOn: true },
   { key: "ward", label: "Phường / Xã", defaultOn: true },
   { key: "province", label: "Tỉnh / TP", defaultOn: false },
+  { key: "score", label: "Điểm / Hạng", defaultOn: true },
   { key: "contact", label: "Đầu chủ / Zalo", defaultOn: true },
   { key: "planning", label: "Quy hoạch", defaultOn: true },
+  { key: "marketing", label: "Đăng tin", defaultOn: true },
   { key: "availability", label: "Khả dụng", defaultOn: true },
   { key: "source", label: "Nguồn & Xác minh", defaultOn: true },
   { key: "maps", label: "Maps & Nguồn gốc", defaultOn: true },
@@ -312,6 +319,12 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
     useState<PropertyProfile | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [showColumnMenu, setShowColumnMenu] = useState(false);
+  const [scoreDetailProp, setScoreDetailProp] =
+    useState<PropertyProfile | null>(null);
+  const [marketingProp, setMarketingProp] = useState<PropertyProfile | null>(
+    null,
+  );
+  const [searchingSmart, setSearchingSmart] = useState(false);
   const [visibleColumns, setVisibleColumns] =
     useState<Record<ColumnKey, boolean>>(loadSavedColumns);
 
@@ -489,6 +502,57 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
   const totalPages = pagination?.totalPages ?? 1;
   const page = pagination?.page ?? filters.page ?? 1;
 
+  const [exportingExcel, setExportingExcel] = useState(false);
+
+  async function handleExportExcel() {
+    if (exportingExcel) return;
+    setExportingExcel(true);
+    try {
+      const params = new URLSearchParams();
+      if (filters.keyword) params.set("keyword", filters.keyword);
+      if (filters.ftsQuery) params.set("ftsQuery", filters.ftsQuery);
+      if (filters.transactionType)
+        params.set("transactionType", filters.transactionType);
+      if (filters.propertyTypeCode)
+        params.set("propertyTypeCode", filters.propertyTypeCode);
+      if (filters.availabilityStatus)
+        params.set("availabilityStatus", filters.availabilityStatus);
+      if (filters.verificationStatus)
+        params.set("verificationStatus", filters.verificationStatus);
+      if (filters.sourceId) params.set("sourceId", filters.sourceId);
+      if (filters.district) params.set("district", filters.district);
+      if (filters.minPrice !== undefined)
+        params.set("minPrice", String(filters.minPrice));
+      if (filters.maxPrice !== undefined)
+        params.set("maxPrice", String(filters.maxPrice));
+      if (filters.minArea !== undefined)
+        params.set("minArea", String(filters.minArea));
+      if (filters.maxArea !== undefined)
+        params.set("maxArea", String(filters.maxArea));
+      if (filters.sortBy) params.set("sortBy", filters.sortBy);
+      if (filters.sortOrder) params.set("sortOrder", filters.sortOrder);
+
+      const response = await fetch(
+        `/api/v1/properties/export-excel?${params.toString()}`,
+        { credentials: "include" },
+      );
+      if (!response.ok) {
+        throw new Error(`Xuất Excel thất bại (${response.status}).`);
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `kho-bds-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } finally {
+      setExportingExcel(false);
+    }
+  }
+
   return (
     <PageContainer>
       <div className="space-y-5">
@@ -513,6 +577,16 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
             >
               <Columns3 className="h-3.5 w-3.5" />
               Cột ({visibleColCount}/{COLUMN_DEFS.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleExportExcel()}
+              disabled={exportingExcel || total === 0}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+              title="Xuất danh sách BĐS theo bộ lọc hiện tại ra file Excel (.xlsx)"
+            >
+              <Download className="h-3.5 w-3.5" />
+              {exportingExcel ? "Đang xuất..." : "Xuất Excel"}
             </button>
             <button
               type="button"
@@ -574,56 +648,85 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
           </div>
         )}
 
-        <NaturalLanguageSearchBar
-          onSessionExpired={onSessionExpired}
-          onConfirmSearch={(nlFilters, ftsQuery) => {
-            const next = new URLSearchParams();
-            if (nlFilters.transactionType)
-              next.set("transactionType", nlFilters.transactionType);
-            if (nlFilters.propertyTypeCode)
-              next.set("propertyTypeCode", nlFilters.propertyTypeCode);
-            if (nlFilters.district) next.set("district", nlFilters.district);
-            if (nlFilters.minPrice !== undefined)
-              next.set("minPrice", String(nlFilters.minPrice));
-            if (nlFilters.maxPrice !== undefined)
-              next.set("maxPrice", String(nlFilters.maxPrice));
-            if (nlFilters.minArea !== undefined)
-              next.set("minArea", String(nlFilters.minArea));
-            if (nlFilters.maxArea !== undefined)
-              next.set("maxArea", String(nlFilters.maxArea));
-            if (nlFilters.availabilityStatus)
-              next.set("availabilityStatus", nlFilters.availabilityStatus);
-            if (nlFilters.verificationStatus)
-              next.set("verificationStatus", nlFilters.verificationStatus);
-            if (ftsQuery) next.set("ftsQuery", ftsQuery);
-            setSearchParams(next);
-          }}
-        />
-
         <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-4">
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
-              updateFilterParam({ keyword: keywordInput });
+              const q = keywordInput.trim();
+              if (!q) {
+                updateFilterParam({ keyword: undefined });
+                return;
+              }
+              // Auto-detect Vietnamese structured queries (e.g. "nhà phố dưới 11 tỷ", "căn hộ trên 50m2")
+              const looksLikeNl =
+                /(dưới|trên|từ|đến|tỷ|triệu|m2|m²|đã xác minh|chưa xác minh)/i.test(
+                  q,
+                );
+              if (looksLikeNl) {
+                setSearchingSmart(true);
+                try {
+                  const parsed = await parseNaturalLanguageSearch(q);
+                  const f = parsed.filters;
+                  const hasStructured = Boolean(
+                    f.transactionType ||
+                      f.propertyTypeCode ||
+                      f.district ||
+                      f.minPrice !== undefined ||
+                      f.maxPrice !== undefined ||
+                      f.minArea !== undefined ||
+                      f.maxArea !== undefined ||
+                      f.availabilityStatus ||
+                      f.verificationStatus,
+                  );
+                  if (hasStructured) {
+                    const next = new URLSearchParams();
+                    if (f.transactionType)
+                      next.set("transactionType", f.transactionType);
+                    if (f.propertyTypeCode)
+                      next.set("propertyTypeCode", f.propertyTypeCode);
+                    if (f.district) next.set("district", f.district);
+                    if (f.minPrice !== undefined)
+                      next.set("minPrice", String(f.minPrice));
+                    if (f.maxPrice !== undefined)
+                      next.set("maxPrice", String(f.maxPrice));
+                    if (f.minArea !== undefined)
+                      next.set("minArea", String(f.minArea));
+                    if (f.maxArea !== undefined)
+                      next.set("maxArea", String(f.maxArea));
+                    if (f.availabilityStatus)
+                      next.set("availabilityStatus", f.availabilityStatus);
+                    if (f.verificationStatus)
+                      next.set("verificationStatus", f.verificationStatus);
+                    setSearchParams(next);
+                    return;
+                  }
+                } catch {
+                  // Fallback cleanly to keyword search
+                } finally {
+                  setSearchingSmart(false);
+                }
+              }
+              updateFilterParam({ keyword: q });
             }}
             className="flex flex-wrap gap-2"
           >
-            <div className="relative flex-1 min-w-[220px]">
+            <div className="relative flex-1 min-w-[240px]">
               <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
               <input
                 type="text"
                 aria-label="Tìm kiếm bất động sản"
                 value={keywordInput}
                 onChange={(e) => setKeywordInput(e.target.value)}
-                placeholder="Tìm theo tiêu đề, mã BDS-*, địa chỉ..."
-                className="w-full rounded-md border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-slate-900 focus:outline-none"
+                placeholder='Tìm theo tiêu đề, mã BDS-*, địa chỉ, hoặc gõ tự nhiên (VD: "nhà phố dưới 11 tỷ")...'
+                className="w-full rounded-md border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100"
               />
             </div>
             <button
               type="submit"
-              className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+              disabled={searchingSmart}
+              className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
             >
-              Tìm kiếm
+              {searchingSmart ? "Đang phân tích..." : "Tìm kiếm"}
             </button>
             <select
               aria-label="Sắp xếp"
@@ -1015,6 +1118,11 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                         Tỉnh / TP
                       </th>
                     )}
+                    {visibleColumns.score && (
+                      <th className="whitespace-nowrap px-2.5 py-2.5">
+                        Điểm / Hạng
+                      </th>
+                    )}
                     {visibleColumns.contact && (
                       <th className="whitespace-nowrap px-2.5 py-2.5">
                         Đầu chủ / Zalo
@@ -1023,6 +1131,11 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                     {visibleColumns.planning && (
                       <th className="whitespace-nowrap px-2.5 py-2.5">
                         Quy hoạch
+                      </th>
+                    )}
+                    {visibleColumns.marketing && (
+                      <th className="whitespace-nowrap px-2.5 py-2.5">
+                        Đăng tin
                       </th>
                     )}
                     {visibleColumns.transactionType && (
@@ -1077,6 +1190,7 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                     const ownerContact = parseOwnerContact(
                       getCustomFieldValue(prop, "owner_manager_info"),
                     );
+                    const scoreInfo = evaluatePropertyScore(prop);
                     const adminLevels = extractAdminLevels(prop.location);
 
                     return (
@@ -1154,6 +1268,25 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                             {adminLevels.province ?? "—"}
                           </td>
                         )}
+                        {visibleColumns.score && (
+                          <td className="whitespace-nowrap px-2.5 py-2">
+                            <button
+                              type="button"
+                              onClick={() => setScoreDetailProp(prop)}
+                              className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 hover:bg-slate-100"
+                              title="Xem chi tiết tiêu chí chấm điểm & tiện ích xung quanh"
+                            >
+                              <span className="font-mono text-xs font-bold text-slate-900 underline decoration-dotted">
+                                {scoreInfo.score}
+                              </span>
+                              <span
+                                className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${scoreInfo.tierClass}`}
+                              >
+                                {scoreInfo.tier}
+                              </span>
+                            </button>
+                          </td>
+                        )}
                         {visibleColumns.contact && (
                           <td className="whitespace-nowrap px-2.5 py-2">
                             {ownerContact.name || ownerContact.phone ? (
@@ -1199,6 +1332,18 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                             >
                               Tra QH
                             </a>
+                          </td>
+                        )}
+                        {visibleColumns.marketing && (
+                          <td className="whitespace-nowrap px-2.5 py-2">
+                            <button
+                              type="button"
+                              onClick={() => setMarketingProp(prop)}
+                              className="inline-flex items-center rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
+                              title="Soạn bài đăng Facebook / Zalo / Chợ Tốt / BĐS"
+                            >
+                              Đăng tin
+                            </button>
                           </td>
                         )}
                         {visibleColumns.transactionType && (
@@ -1401,6 +1546,156 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
             void queryClient.invalidateQueries({ queryKey: ["properties"] });
           }}
           onSessionExpired={onSessionExpired}
+        />
+
+        {scoreDetailProp && (() => {
+          const info = evaluatePropertyScore(scoreDetailProp);
+          const owner = parseOwnerContact(
+            getCustomFieldValue(scoreDetailProp, "owner_manager_info"),
+          );
+          const addr = normalizeAddressParts([
+            scoreDetailProp.location?.fullAddress || scoreDetailProp.title,
+            scoreDetailProp.location?.ward,
+            scoreDetailProp.location?.province,
+          ]);
+          return (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Chi tiết điểm: ${scoreDetailProp.title}`}
+              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+              onClick={() => setScoreDetailProp(null)}
+            >
+              <div
+                className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-5 shadow-xl space-y-4"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">
+                      Chi tiết điểm: {scoreDetailProp.title}
+                    </h2>
+                    <div className="mt-1 flex items-center gap-2 text-xs text-slate-600">
+                      <span>
+                        Điểm:{" "}
+                        <strong className="text-slate-900">
+                          {info.score}/100
+                        </strong>
+                      </span>
+                      <span>·</span>
+                      <span>Đánh giá:</span>
+                      <span
+                        className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${info.tierClass}`}
+                      >
+                        {info.tier}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-xs text-slate-600">
+                      {info.tierSummary}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setScoreDetailProp(null)}
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  <a
+                    href={buildGoogleMapsUrl(scoreDetailProp)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-md bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100"
+                  >
+                    Mở Maps
+                  </a>
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`trường học gần ${addr}`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-md bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100"
+                  >
+                    Trường học
+                  </a>
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`chợ siêu thị gần ${addr}`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-md bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100"
+                  >
+                    Chợ / Siêu thị
+                  </a>
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`bệnh viện ủy ban gần ${addr}`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-md bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100"
+                  >
+                    Bệnh viện / UBND
+                  </a>
+                  {owner.phone && (
+                    <a
+                      href={`https://zalo.me/${owner.phone}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-md bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-100"
+                    >
+                      Zalo đầu chủ
+                    </a>
+                  )}
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Dẫn chứng tiêu chí chấm điểm
+                  </div>
+                  {info.breakdown.length === 0 ? (
+                    <p className="text-xs text-slate-500">
+                      Chưa đủ dữ liệu mặt tiền / diện tích / đơn giá để cộng
+                      điểm.
+                    </p>
+                  ) : (
+                    <ul className="space-y-1.5 text-xs">
+                      {info.breakdown.map((item) => (
+                        <li
+                          key={item.label}
+                          className="flex items-center justify-between gap-2"
+                        >
+                          <span className="text-slate-700">
+                            {item.label}{" "}
+                            <span className="text-slate-400">
+                              ({item.evidence})
+                            </span>
+                          </span>
+                          <span className="font-mono font-semibold text-emerald-700">
+                            +{item.points}đ
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setScoreDetailProp(null)}
+                    className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                  >
+                    Đóng
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        <MarketingPostModal
+          property={marketingProp}
+          onClose={() => setMarketingProp(null)}
         />
       </div>
     </PageContainer>

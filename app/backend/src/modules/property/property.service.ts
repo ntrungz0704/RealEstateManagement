@@ -28,6 +28,7 @@ import {
   type PropertyRow,
 } from "../../core/db/schema.js";
 import { PRESET_METADATA_CUSTOM_FIELD_LABELS } from "../import/import.presets.js";
+import { matchesVietnameseQuery } from "./vietnameseSearch.js";
 import {
   DEFAULT_PROPERTY_TYPES,
   getPropertyTypeDefinition,
@@ -560,31 +561,16 @@ export class PropertyService {
         sql`LOWER(COALESCE(${propertyLocations.province}, '')) LIKE LOWER(${pattern})`,
       );
     }
-    if (filters.district) {
-      const pattern = `%${filters.district}%`;
-      conditions.push(
-        sql`(LOWER(COALESCE(${propertyLocations.ward}, '')) LIKE LOWER(${pattern}) OR LOWER(COALESCE(${propertyLocations.district}, '')) LIKE LOWER(${pattern}))`,
-      );
-    }
+    const hasAccentAwareTextFilter = Boolean(
+      (filters.keyword && filters.keyword.trim() !== "") ||
+        (filters.district && filters.district.trim() !== ""),
+    );
+
     if (filters.ward) {
       const pattern = `%${filters.ward}%`;
       conditions.push(
         sql`LOWER(COALESCE(${propertyLocations.ward}, '')) LIKE LOWER(${pattern})`,
       );
-    }
-    if (filters.keyword && filters.keyword.trim() !== "") {
-      const kw = `%${filters.keyword.trim()}%`;
-      const kwCond = or(
-        sql`LOWER(${properties.title}) LIKE LOWER(${kw})`,
-        sql`LOWER(${properties.code}) LIKE LOWER(${kw})`,
-        sql`LOWER(${properties.notes}) LIKE LOWER(${kw})`,
-        sql`LOWER(COALESCE(${propertyLocations.fullAddress}, '')) LIKE LOWER(${kw})`,
-        sql`LOWER(COALESCE(${propertyLocations.district}, '')) LIKE LOWER(${kw})`,
-        sql`LOWER(COALESCE(${propertyLocations.province}, '')) LIKE LOWER(${kw})`,
-      );
-      if (kwCond) {
-        conditions.push(kwCond);
-      }
     }
 
     if (filters.ftsQuery && filters.ftsQuery.trim() !== "") {
@@ -618,30 +604,81 @@ export class PropertyService {
     const primaryOrder =
       filters.sortOrder === "asc" ? asc(sortCol) : desc(sortCol);
 
-    const countRes = await this.db
-      .select({ total: sql<number>`COUNT(*)` })
-      .from(properties)
-      .leftJoin(
-        propertyLocations,
-        eq(propertyLocations.propertyId, properties.id),
-      )
-      .where(whereClause);
-    const total = Number(countRes[0]?.total ?? 0);
+    let total: number;
+    let rows: Array<{
+      property: PropertyRow;
+      location: PropertyLocationRow | null;
+    }>;
 
-    const rows = await this.db
-      .select({
-        property: properties,
-        location: propertyLocations,
-      })
-      .from(properties)
-      .leftJoin(
-        propertyLocations,
-        eq(propertyLocations.propertyId, properties.id),
-      )
-      .where(whereClause)
-      .orderBy(primaryOrder, desc(properties.code), desc(properties.id))
-      .limit(safePageSize)
-      .offset(offset);
+    if (hasAccentAwareTextFilter) {
+      const allCandidateRows = await this.db
+        .select({
+          property: properties,
+          location: propertyLocations,
+        })
+        .from(properties)
+        .leftJoin(
+          propertyLocations,
+          eq(propertyLocations.propertyId, properties.id),
+        )
+        .where(whereClause)
+        .orderBy(primaryOrder, desc(properties.code), desc(properties.id));
+
+      const filteredRows = allCandidateRows.filter((row) => {
+        if (filters.district && filters.district.trim() !== "") {
+          const okDistrict = matchesVietnameseQuery(
+            [row.location?.ward, row.location?.district],
+            filters.district,
+          );
+          if (!okDistrict) return false;
+        }
+        if (filters.keyword && filters.keyword.trim() !== "") {
+          const okKw = matchesVietnameseQuery(
+            [
+              row.property.title,
+              row.property.code,
+              row.property.notes,
+              row.location?.fullAddress,
+              row.location?.ward,
+              row.location?.district,
+              row.location?.province,
+              row.location?.street,
+            ],
+            filters.keyword,
+          );
+          if (!okKw) return false;
+        }
+        return true;
+      });
+
+      total = filteredRows.length;
+      rows = filteredRows.slice(offset, offset + safePageSize);
+    } else {
+      const countRes = await this.db
+        .select({ total: sql<number>`COUNT(*)` })
+        .from(properties)
+        .leftJoin(
+          propertyLocations,
+          eq(propertyLocations.propertyId, properties.id),
+        )
+        .where(whereClause);
+      total = Number(countRes[0]?.total ?? 0);
+
+      rows = await this.db
+        .select({
+          property: properties,
+          location: propertyLocations,
+        })
+        .from(properties)
+        .leftJoin(
+          propertyLocations,
+          eq(propertyLocations.propertyId, properties.id),
+        )
+        .where(whereClause)
+        .orderBy(primaryOrder, desc(properties.code), desc(properties.id))
+        .limit(safePageSize)
+        .offset(offset);
+    }
 
     const items: PublicPropertyDto[] = [];
     for (const row of rows) {

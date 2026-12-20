@@ -1,8 +1,15 @@
 import { Bell, ChevronRight, LogOut, Menu, Plus, Search } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { vi } from "../shared/i18n/vi";
 import { getBreadcrumbsForPath } from "../shared/navigation";
+
+interface LiveNotiData {
+  todayAppointments: number;
+  overdueTasks: number;
+  upcoming: Array<{ id: string; title: string; scheduledAt: string }>;
+  tasks: Array<{ id: string; title: string; dueAt: string | null }>;
+}
 
 interface TopbarProps {
   username: string;
@@ -21,9 +28,55 @@ export function Topbar({
   const breadcrumbs = getBreadcrumbsForPath(location.pathname);
   const [quickOpen, setQuickOpen] = useState(false);
   const [notiOpen, setNotiOpen] = useState(false);
+  const [liveNoti, setLiveNoti] = useState<LiveNotiData | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const loadNotifications = async () => {
+      try {
+        const res = await fetch("/api/v1/dashboard/summary", {
+          credentials: "include",
+        });
+        if (!res.ok) return;
+        const body = (await res.json()) as {
+          data?: {
+            kpis?: { todayAppointments?: number; overdueTasks?: number };
+            upcomingAppointments?: Array<{
+              id: string;
+              title: string;
+              scheduledAt: string;
+            }>;
+            pendingTasks?: Array<{
+              id: string;
+              title: string;
+              dueAt: string | null;
+            }>;
+          };
+        };
+        if (!active || !body.data) return;
+        setLiveNoti({
+          todayAppointments: body.data.kpis?.todayAppointments ?? 0,
+          overdueTasks: body.data.kpis?.overdueTasks ?? 0,
+          upcoming: (body.data.upcomingAppointments ?? []).slice(0, 3),
+          tasks: (body.data.pendingTasks ?? []).slice(0, 3),
+        });
+      } catch {
+        // Silent fallback in offline/test environments
+      }
+    };
+    void loadNotifications();
+    const interval = setInterval(() => void loadNotifications(), 30_000);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, []);
+
+  const totalAlerts =
+    (liveNoti?.todayAppointments ?? 0) + (liveNoti?.overdueTasks ?? 0);
 
   return (
-    <header className="sticky top-0 z-20 flex h-13 items-center justify-between gap-2 border-b border-border-subtle bg-surface px-3 py-2 sm:px-4 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-center lg:gap-3">
+    <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-2 border-b border-border-subtle bg-surface px-3 py-2 sm:px-5 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-center lg:gap-4">
       {/* Left: Mobile menu button + Breadcrumb */}
       <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
         <button
@@ -75,15 +128,15 @@ export function Topbar({
         type="button"
         onClick={onOpenGlobalSearch}
         aria-label={vi.topbar.searchPlaceholder}
-        className="hidden shrink-0 items-center justify-between rounded-md border border-border-strong bg-canvas px-3 py-1.5 text-xs text-text-muted hover:border-text-muted md:flex md:w-48 lg:w-72"
+        className="hidden h-10 shrink-0 items-center justify-between rounded-lg border border-border-strong bg-canvas px-3.5 text-sm text-text-muted transition-colors hover:border-blue-400 hover:bg-white md:flex md:w-72 lg:w-[440px] xl:w-[520px]"
       >
-        <span className="flex min-w-0 items-center gap-2 overflow-hidden">
-          <Search className="h-3.5 w-3.5 shrink-0" />
+        <span className="flex min-w-0 items-center gap-2.5 overflow-hidden">
+          <Search className="h-4 w-4 shrink-0 text-slate-400" />
           <span className="truncate whitespace-nowrap">
             {vi.topbar.searchPlaceholder}
           </span>
         </span>
-        <kbd className="rounded border border-border-subtle bg-surface px-1.5 py-0.5 text-[10px] font-medium text-text-secondary">
+        <kbd className="rounded border border-border-subtle bg-surface px-2 py-0.5 text-[11px] font-medium text-text-secondary">
           {vi.topbar.searchShortcut}
         </kbd>
       </button>
@@ -143,7 +196,7 @@ export function Topbar({
           )}
         </div>
 
-        {/* Notification Trigger + Placeholder Panel */}
+        {/* Live Notification Bell (polls every 30s) */}
         <div className="relative">
           <button
             type="button"
@@ -152,26 +205,76 @@ export function Topbar({
               setQuickOpen(false);
             }}
             aria-label={vi.topbar.notifications}
-            className="rounded-md border border-border-subtle p-1.5 text-text-secondary hover:bg-subtle hover:text-text-primary"
+            className="relative rounded-md border border-border-subtle p-2 text-text-secondary hover:bg-subtle hover:text-text-primary"
           >
             <Bell className="h-4 w-4" />
+            {totalAlerts > 0 && (
+              <span className="absolute -right-1 -top-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
+                {totalAlerts > 99 ? "99+" : totalAlerts}
+              </span>
+            )}
           </button>
 
           {notiOpen && (
             <div
               role="region"
               aria-label={vi.notifications.title}
-              className="absolute right-0 mt-1.5 w-72 rounded-lg border border-border-subtle bg-surface p-3 shadow-lg"
+              className="absolute right-0 mt-2 w-80 rounded-xl border border-border-subtle bg-surface p-3.5 shadow-lg space-y-3"
             >
-              <p className="text-xs font-semibold text-text-primary">
-                {vi.notifications.title}
-              </p>
-              <p className="mt-1 text-xs font-medium text-text-secondary">
-                {vi.notifications.placeholderTitle}
-              </p>
-              <p className="mt-1 text-xs text-text-muted">
-                {vi.notifications.placeholderDescription}
-              </p>
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                <p className="text-xs font-semibold text-text-primary">
+                  {vi.notifications.title} (Cập nhật trực tiếp)
+                </p>
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
+                  Live 30s
+                </span>
+              </div>
+
+              {totalAlerts === 0 &&
+              (liveNoti?.upcoming.length ?? 0) === 0 &&
+              (liveNoti?.tasks.length ?? 0) === 0 ? (
+                <p className="py-2 text-xs text-text-muted">
+                  Hiện không có lịch hẹn hôm nay hoặc công việc quá hạn nào.
+                </p>
+              ) : (
+                <div className="space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between rounded-lg bg-slate-50 px-2.5 py-2">
+                    <span className="text-slate-600">Lịch hẹn hôm nay</span>
+                    <span className="font-bold text-blue-600">
+                      {liveNoti?.todayAppointments ?? 0}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-lg bg-red-50/70 px-2.5 py-2">
+                    <span className="text-red-700">Công việc quá hạn</span>
+                    <span className="font-bold text-red-600">
+                      {liveNoti?.overdueTasks ?? 0}
+                    </span>
+                  </div>
+                  {(liveNoti?.upcoming ?? []).map((a) => (
+                    <Link
+                      key={a.id}
+                      to="/customers"
+                      onClick={() => setNotiOpen(false)}
+                      className="block rounded-md border border-slate-100 p-2 hover:bg-slate-50"
+                    >
+                      <div className="font-medium text-slate-800">{a.title}</div>
+                      <div className="text-[11px] text-slate-500">
+                        {a.scheduledAt}
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              )}
+
+              <div className="border-t border-slate-100 pt-2 text-right">
+                <Link
+                  to="/"
+                  onClick={() => setNotiOpen(false)}
+                  className="text-xs font-medium text-blue-600 hover:underline"
+                >
+                  Xem tổng quan →
+                </Link>
+              </div>
             </div>
           )}
         </div>

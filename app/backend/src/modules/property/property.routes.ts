@@ -1,3 +1,4 @@
+import ExcelJS from "exceljs";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { createRequireAuth } from "../auth/auth.routes.js";
@@ -172,6 +173,83 @@ export function registerPropertyRoutes(
       const query = listQuerySchema.parse(request.query);
       const result = await propertyService.listProperties(query);
       return reply.status(200).send({ ok: true, data: result });
+    },
+  );
+
+  app.get(
+    "/api/v1/properties/export-excel",
+    { preHandler: requireAuth },
+    async (request, reply) => {
+      const query = listQuerySchema.parse(request.query);
+      const result = await propertyService.listProperties({
+        ...query,
+        page: 1,
+        pageSize: 5000,
+      });
+
+      const wb = new ExcelJS.Workbook();
+      wb.creator = "RealEstateManagement";
+      wb.created = new Date();
+      const ws = wb.addWorksheet("Kho BĐS");
+
+      ws.columns = [
+        { header: "Mã BĐS", key: "code", width: 14 },
+        { header: "Tiêu đề", key: "title", width: 36 },
+        { header: "Giao dịch", key: "transactionType", width: 12 },
+        { header: "Loại hình", key: "propertyType", width: 16 },
+        { header: "Giá chào (VND)", key: "priceVnd", width: 18 },
+        { header: "Đơn giá (VND/m²)", key: "unitPricePerSqm", width: 18 },
+        { header: "Diện tích (m²)", key: "areaSqm", width: 14 },
+        { header: "Phường / Xã", key: "ward", width: 20 },
+        { header: "Tỉnh / TP", key: "province", width: 18 },
+        { header: "Địa chỉ đầy đủ", key: "fullAddress", width: 42 },
+        { header: "Mặt tiền (m)", key: "frontage", width: 12 },
+        { header: "Số tầng", key: "floors", width: 10 },
+        { header: "Hoa hồng", key: "commission", width: 16 },
+        { header: "Đầu chủ / Liên hệ", key: "ownerContact", width: 26 },
+        { header: "Trạng thái", key: "availabilityStatus", width: 14 },
+        { header: "Xác minh", key: "verificationStatus", width: 14 },
+        { header: "Ghi chú", key: "notes", width: 40 },
+      ];
+
+      ws.getRow(1).font = { bold: true };
+
+      for (const item of result.items) {
+        const getCf = (key: string) =>
+          item.customFields?.find((cf) => cf.fieldKey === key)?.fieldValue ?? "";
+        ws.addRow({
+          code: item.code,
+          title: item.title,
+          transactionType: item.transactionType === "SALE" ? "Bán" : "Cho thuê",
+          propertyType: item.propertyTypeCode,
+          priceVnd: item.priceVnd ?? "",
+          unitPricePerSqm: item.unitPricePerSqm ?? "",
+          areaSqm: item.areaSqm ?? "",
+          ward: item.location?.ward ?? item.location?.district ?? "",
+          province: item.location?.province ?? "",
+          fullAddress: item.location?.fullAddress ?? "",
+          frontage: getCf("frontage_m"),
+          floors: getCf("floors"),
+          commission: getCf("commission_info"),
+          ownerContact: getCf("owner_manager_info"),
+          availabilityStatus: item.availabilityStatus,
+          verificationStatus: item.verificationStatus,
+          notes: item.notes ?? "",
+        });
+      }
+
+      const buffer = await wb.xlsx.writeBuffer();
+      const dateTag = new Date().toISOString().slice(0, 10);
+      return reply
+        .header(
+          "Content-Type",
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        .header(
+          "Content-Disposition",
+          `attachment; filename="kho-bds-${dateTag}.xlsx"`,
+        )
+        .send(Buffer.from(buffer));
     },
   );
 
