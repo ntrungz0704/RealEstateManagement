@@ -251,6 +251,52 @@ describe("WP-11B Phase 2 — Deal & Property Viewing Backend Services", () => {
     expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(
       DealError,
     );
+
+    // Verify final Deal status matches the single winning transition and deal_history has zero duplicates/inconsistencies
+    const winnerStatus = (
+      fulfilled[0] as PromiseFulfilledResult<{ status: string }>
+    ).value.status;
+    const [finalDeal] = await conn.db
+      .select()
+      .from(deals)
+      .where(eq(deals.id, deal.id));
+    expect(finalDeal?.status).toBe(winnerStatus);
+    const finalHistory = await dealService.getDealHistory(deal.id);
+    expect(finalHistory.length).toBe(2); // DealCreated + 1 winning transition
+    expect(finalHistory[0]?.newValue).toBe(winnerStatus);
+  });
+
+  it("enforces soft-delete semantics for Deals and Viewings without losing deal_history or breaking referential integrity", async () => {
+    const { deal } = await dealService.createDeal({
+      propertyId: prop1,
+      primaryCustomerId: cust1,
+      transactionType: "SALE",
+    });
+    const viewing = await viewingService.createViewing({
+      propertyId: prop1,
+      customerId: cust1,
+      dealId: deal.id,
+      viewedAt: now,
+      outcome: "INTERESTED",
+    });
+
+    // Soft-delete Viewing -> hidden from getViewingById (404), Deal unaffected
+    await viewingService.softDeleteViewing(viewing.id);
+    await expect(
+      viewingService.getViewingById(viewing.id),
+    ).rejects.toMatchObject({ code: "VIEWING_NOT_FOUND", statusCode: 404 });
+
+    // Soft-delete Deal -> hidden from getDealById (404), deal_history preserved in DB
+    await dealService.softDeleteDeal(deal.id);
+    await expect(dealService.getDealById(deal.id)).rejects.toMatchObject({
+      code: "DEAL_NOT_FOUND",
+      statusCode: 404,
+    });
+    const rawHistory = await conn.client.execute({
+      sql: "SELECT COUNT(*) AS cnt FROM deal_history WHERE deal_id = ?",
+      args: [deal.id],
+    });
+    expect(Number(rawHistory.rows[0]?.cnt)).toBe(1);
   });
 
   it("enforces Viewing independence, Appointment cross-record validation (rejects mismatch/CANCELLED/NO_SHOW), and Deal linkage including closed Deals", async () => {
