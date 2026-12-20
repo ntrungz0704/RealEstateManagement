@@ -81,8 +81,8 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
 
   return (
     <>
-      {/* Desktop/Laptop Fixed Navy Sidebar (240px) at >= 1024px (P2-04) */}
-      <aside className="hidden w-60 shrink-0 border-r border-slate-800 bg-[#0f172a] lg:block">
+      {/* Desktop/Laptop Fixed Sticky Navy Sidebar (240px) at >= 1024px (P2-04) */}
+      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 border-r border-slate-800 bg-[#0f172a] lg:block">
         {navContent}
       </aside>
 
