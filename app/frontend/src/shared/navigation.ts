@@ -1,6 +1,8 @@
 import {
+  Briefcase,
   Building2,
   DatabaseZap,
+  Eye,
   FolderKanban,
   LayoutDashboard,
   Settings,
@@ -75,6 +77,22 @@ export const MVP_NAV_ITEMS: NavItemConfig[] = [
     screenId: "CRM-001",
   },
   {
+    id: "viewings",
+    path: "/viewings",
+    label: "Lịch xem BĐS",
+    group: "crm",
+    icon: Eye,
+    screenId: "VIEW-001",
+  },
+  {
+    id: "deals",
+    path: "/deals",
+    label: "Giao dịch (Deals)",
+    group: "crm",
+    icon: Briefcase,
+    screenId: "DEAL-001",
+  },
+  {
     id: "settings",
     path: "/settings",
     label: vi.navItems.settings,
@@ -94,6 +112,13 @@ export function getBreadcrumbsForPath(pathname: string): BreadcrumbSegment[] {
     return [
       { label: vi.navItems.settings, path: "/settings" },
       { label: vi.navItems.account },
+    ];
+  }
+
+  if (pathname.startsWith("/deals/") && pathname !== "/deals") {
+    return [
+      { label: "Giao dịch (Deals)", path: "/deals" },
+      { label: "Chi tiết giao dịch" },
     ];
   }
 

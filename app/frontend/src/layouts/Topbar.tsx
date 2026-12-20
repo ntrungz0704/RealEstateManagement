@@ -30,7 +30,7 @@ export function Topbar({
           type="button"
           onClick={onOpenMobileMenu}
           aria-label={vi.topbar.openMenu}
-          className="shrink-0 rounded-md p-1.5 text-text-secondary hover:bg-subtle desktop:hidden"
+          className="inline-flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-md p-1.5 text-text-secondary hover:bg-subtle lg:hidden"
         >
           <Menu className="h-4 w-4" />
         </button>
@@ -77,9 +77,11 @@ export function Topbar({
         aria-label={vi.topbar.searchPlaceholder}
         className="hidden shrink-0 items-center justify-between rounded-md border border-border-strong bg-canvas px-3 py-1.5 text-xs text-text-muted hover:border-text-muted md:flex md:w-48 lg:w-72"
       >
-        <span className="flex items-center gap-2">
-          <Search className="h-3.5 w-3.5" />
-          <span>{vi.topbar.searchPlaceholder}</span>
+        <span className="flex min-w-0 items-center gap-2 overflow-hidden">
+          <Search className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate whitespace-nowrap">
+            {vi.topbar.searchPlaceholder}
+          </span>
         </span>
         <kbd className="rounded border border-border-subtle bg-surface px-1.5 py-0.5 text-[10px] font-medium text-text-secondary">
           {vi.topbar.searchShortcut}
@@ -92,7 +94,7 @@ export function Topbar({
           type="button"
           onClick={onOpenGlobalSearch}
           aria-label={vi.topbar.searchPlaceholder}
-          className="rounded-md p-1.5 text-text-secondary hover:bg-subtle md:hidden"
+          className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md p-1.5 text-text-secondary hover:bg-subtle md:hidden"
         >
           <Search className="h-4 w-4" />
         </button>
