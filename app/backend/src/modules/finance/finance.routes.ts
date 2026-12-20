@@ -20,7 +20,7 @@ const idParamSchema = z.object({
 
 const upsertCommissionSchema = z.object({
   calcMode: z.enum(COMMISSION_CALC_MODES),
-  ratePercent: z.number().min(0).max(100).nullable().optional(),
+  rateBps: z.number().int().min(0).max(10000).nullable().optional(),
   fixedAmountVnd: z.number().int().min(0).nullable().optional(),
   splitOutVnd: z.number().int().min(0).default(0),
   notes: z.string().max(2000).nullable().optional(),
@@ -32,7 +32,12 @@ const createReceiptSchema = z.object({
   paymentMethod: z.enum(PAYMENT_METHODS).default("BANK_TRANSFER"),
   payerName: z.string().max(150).nullable().optional(),
   referenceCode: z.string().max(100).nullable().optional(),
+  idempotencyKey: z.string().max(128).nullable().optional(),
   notes: z.string().max(2000).nullable().optional(),
+});
+
+const voidReceiptSchema = z.object({
+  reason: z.string().trim().min(3, "Vui lòng nhập lý do hủy (tối thiểu 3 ký tự).").max(500),
 });
 
 const createTxSchema = z.object({
@@ -114,12 +119,17 @@ export function registerFinanceRoutes(
     },
   );
 
-  app.delete(
-    "/api/v1/finance/receipts/:id",
+  // OD-REM-03: Controlled void/reversal with audit trail (no hard delete)
+  app.post(
+    "/api/v1/finance/receipts/:id/void",
     { preHandler: requireAuth },
     async (request, reply) => {
       const { id } = idParamSchema.parse(request.params);
-      const data = await financeService.deleteCommissionReceipt(id);
+      const body = voidReceiptSchema.parse(request.body);
+      const data = await financeService.voidCommissionReceipt({
+        receiptId: id,
+        reason: body.reason,
+      });
       return reply.status(200).send({ ok: true, data });
     },
   );

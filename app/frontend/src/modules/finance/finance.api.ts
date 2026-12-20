@@ -48,6 +48,9 @@ export interface CommissionReceipt {
   paymentMethod: PaymentMethod;
   payerName: string | null;
   referenceCode: string | null;
+  status: "ACTIVE" | "VOIDED";
+  voidedAt: string | null;
+  voidReason: string | null;
   notes: string | null;
 }
 
@@ -63,7 +66,7 @@ export interface DealCommissionItem {
   propertyTitle: string | null;
   customerName: string | null;
   calcMode: CommissionCalcMode;
-  ratePercent: number | null;
+  rateBps: number | null;
   fixedAmountVnd: number | null;
   expectedGrossVnd: number;
   splitOutVnd: number;
@@ -86,6 +89,7 @@ export interface FinancialTransactionItem {
   propertyCode: string | null;
   propertyTitle: string | null;
   commissionReceiptId: string | null;
+  status: "ACTIVE" | "REVERSED";
   paymentMethod: PaymentMethod;
   description: string;
   notes: string | null;
@@ -123,7 +127,7 @@ export async function upsertDealCommissionApi(
   dealId: string,
   input: {
     calcMode: CommissionCalcMode;
-    ratePercent?: number | null;
+    rateBps?: number | null;
     fixedAmountVnd?: number | null;
     splitOutVnd?: number;
     notes?: string | null;
@@ -149,6 +153,7 @@ export async function createCommissionReceiptApi(
     paymentMethod: PaymentMethod;
     payerName?: string | null;
     referenceCode?: string | null;
+    idempotencyKey?: string | null;
     notes?: string | null;
   },
 ): Promise<DealCommissionItem> {
@@ -164,10 +169,18 @@ export async function createCommissionReceiptApi(
   return parseJson(res);
 }
 
-export async function deleteCommissionReceiptApi(id: string): Promise<void> {
+export async function voidCommissionReceiptApi(
+  id: string,
+  reason: string,
+): Promise<void> {
   const res = await fetch(
-    `/api/v1/finance/receipts/${encodeURIComponent(id)}`,
-    { method: "DELETE", credentials: "include" },
+    `/api/v1/finance/receipts/${encodeURIComponent(id)}/void`,
+    {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason }),
+    },
   );
   await parseJson(res);
 }
