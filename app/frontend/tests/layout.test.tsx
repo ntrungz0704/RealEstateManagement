@@ -36,7 +36,7 @@ describe("Global UI Layout & Alignment System", () => {
       </MemoryRouter>,
     );
     expect(screen.getByTestId("page-container").className).toContain(
-      "max-w-[1440px]",
+      "w-full",
     );
     expect(screen.getByText("Kho Bất động sản")).toBeTruthy();
     expect(screen.getByText("Quản lý danh sách BĐS")).toBeTruthy();
