@@ -90,7 +90,7 @@ const COLUMN_DEFS: Array<{ key: ColumnKey; label: string; defaultOn: boolean }> 
   { key: "unitPrice", label: "Giá / m²", defaultOn: true },
   { key: "area", label: "Diện tích", defaultOn: true },
   { key: "ward", label: "Phường / Xã", defaultOn: true },
-  { key: "district", label: "Quận / Huyện", defaultOn: true },
+  { key: "district", label: "Quận / Huyện", defaultOn: false },
   { key: "province", label: "Tỉnh / TP", defaultOn: true },
   { key: "availability", label: "Khả dụng", defaultOn: true },
   { key: "source", label: "Nguồn & Xác minh", defaultOn: true },
@@ -243,7 +243,7 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
         (searchParams.get("verificationStatus") as VerificationStatus) ||
         undefined,
       sourceId: searchParams.get("sourceId") || undefined,
-      sortBy: (searchParams.get("sortBy") as PropertySortBy) || "updatedAt",
+      sortBy: (searchParams.get("sortBy") as PropertySortBy) || "createdAt",
       sortOrder: (searchParams.get("sortOrder") as SortOrder) || "desc",
       page,
       pageSize: 20,
