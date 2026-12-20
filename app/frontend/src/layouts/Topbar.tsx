@@ -97,7 +97,7 @@ export function Topbar({
             return (
               <span
                 key={`${crumb.label}-${idx}`}
-                className="flex items-center gap-1.5"
+                className="flex min-w-0 items-center gap-1.5"
               >
                 {idx > 0 && (
                   <ChevronRight className="h-3.5 w-3.5 text-text-muted" />
@@ -128,7 +128,7 @@ export function Topbar({
         type="button"
         onClick={onOpenGlobalSearch}
         aria-label={vi.topbar.searchPlaceholder}
-        className="hidden h-10 shrink-0 items-center justify-between rounded-lg border border-border-strong bg-canvas px-3.5 text-sm text-text-muted transition-colors hover:border-blue-400 hover:bg-white md:flex md:w-72 lg:w-[440px] xl:w-[520px]"
+        className="hidden h-10 min-w-0 shrink items-center justify-between rounded-lg border border-border-strong bg-canvas px-3.5 text-sm text-text-muted transition-colors hover:border-blue-400 hover:bg-white md:flex md:w-60 lg:w-64 xl:w-[420px] 2xl:w-[500px]"
       >
         <span className="flex min-w-0 items-center gap-2.5 overflow-hidden">
           <Search className="h-4 w-4 shrink-0 text-slate-400" />
@@ -160,7 +160,7 @@ export function Topbar({
               setQuickOpen((prev) => !prev);
               setNotiOpen(false);
             }}
-            className="flex items-center gap-1 rounded-md bg-accent px-2.5 py-1.5 text-xs font-medium text-white hover:bg-accent-hover"
+            className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-accent px-2.5 py-1.5 text-xs font-medium text-white hover:bg-accent-hover"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>{vi.topbar.quickActions}</span>
@@ -290,7 +290,7 @@ export function Topbar({
           type="button"
           onClick={onLogout}
           aria-label={vi.app.logout}
-          className="flex items-center gap-1 rounded-md border border-border-strong px-2.5 py-1.5 text-xs font-medium text-text-primary hover:bg-subtle"
+          className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border-strong px-2.5 py-1.5 text-xs font-medium text-text-primary hover:bg-subtle"
         >
           <LogOut className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">{vi.app.logout}</span>
