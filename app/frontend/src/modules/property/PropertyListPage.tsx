@@ -31,7 +31,6 @@ import {
   formatVnd,
   listProperties,
   listPropertyTypes,
-  parseNaturalLanguageSearch,
   type AvailabilityStatus,
   type PropertyProfile,
   type PropertySearchFilters,
@@ -42,6 +41,7 @@ import {
 } from "./property.api";
 import { MarketingPostModal } from "./MarketingPostModal";
 import { buildPaginationRange } from "./pagination";
+import { NaturalLanguageSearchBar } from "./NaturalLanguageSearchBar";
 import { PropertyFormDrawer } from "./PropertyFormDrawer";
 import { evaluatePropertyScore } from "./propertyScoring";
 
@@ -324,7 +324,6 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
   const [marketingProp, setMarketingProp] = useState<PropertyProfile | null>(
     null,
   );
-  const [searchingSmart, setSearchingSmart] = useState(false);
   const [visibleColumns, setVisibleColumns] =
     useState<Record<ColumnKey, boolean>>(loadSavedColumns);
 
@@ -648,65 +647,37 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
           </div>
         )}
 
+        <NaturalLanguageSearchBar
+          onSessionExpired={onSessionExpired}
+          onConfirmSearch={(nlFilters, ftsQuery) => {
+            const next = new URLSearchParams();
+            if (nlFilters.transactionType)
+              next.set("transactionType", nlFilters.transactionType);
+            if (nlFilters.propertyTypeCode)
+              next.set("propertyTypeCode", nlFilters.propertyTypeCode);
+            if (nlFilters.district) next.set("district", nlFilters.district);
+            if (nlFilters.minPrice !== undefined)
+              next.set("minPrice", String(nlFilters.minPrice));
+            if (nlFilters.maxPrice !== undefined)
+              next.set("maxPrice", String(nlFilters.maxPrice));
+            if (nlFilters.minArea !== undefined)
+              next.set("minArea", String(nlFilters.minArea));
+            if (nlFilters.maxArea !== undefined)
+              next.set("maxArea", String(nlFilters.maxArea));
+            if (nlFilters.availabilityStatus)
+              next.set("availabilityStatus", nlFilters.availabilityStatus);
+            if (nlFilters.verificationStatus)
+              next.set("verificationStatus", nlFilters.verificationStatus);
+            if (ftsQuery) next.set("ftsQuery", ftsQuery);
+            setSearchParams(next);
+          }}
+        />
+
         <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-4">
           <form
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
-              const q = keywordInput.trim();
-              if (!q) {
-                updateFilterParam({ keyword: undefined });
-                return;
-              }
-              // Auto-detect Vietnamese structured queries (e.g. "nhà phố dưới 11 tỷ", "căn hộ trên 50m2")
-              const looksLikeNl =
-                /(dưới|trên|từ|đến|tỷ|triệu|m2|m²|đã xác minh|chưa xác minh)/i.test(
-                  q,
-                );
-              if (looksLikeNl) {
-                setSearchingSmart(true);
-                try {
-                  const parsed = await parseNaturalLanguageSearch(q);
-                  const f = parsed.filters;
-                  const hasStructured = Boolean(
-                    f.transactionType ||
-                      f.propertyTypeCode ||
-                      f.district ||
-                      f.minPrice !== undefined ||
-                      f.maxPrice !== undefined ||
-                      f.minArea !== undefined ||
-                      f.maxArea !== undefined ||
-                      f.availabilityStatus ||
-                      f.verificationStatus,
-                  );
-                  if (hasStructured) {
-                    const next = new URLSearchParams();
-                    if (f.transactionType)
-                      next.set("transactionType", f.transactionType);
-                    if (f.propertyTypeCode)
-                      next.set("propertyTypeCode", f.propertyTypeCode);
-                    if (f.district) next.set("district", f.district);
-                    if (f.minPrice !== undefined)
-                      next.set("minPrice", String(f.minPrice));
-                    if (f.maxPrice !== undefined)
-                      next.set("maxPrice", String(f.maxPrice));
-                    if (f.minArea !== undefined)
-                      next.set("minArea", String(f.minArea));
-                    if (f.maxArea !== undefined)
-                      next.set("maxArea", String(f.maxArea));
-                    if (f.availabilityStatus)
-                      next.set("availabilityStatus", f.availabilityStatus);
-                    if (f.verificationStatus)
-                      next.set("verificationStatus", f.verificationStatus);
-                    setSearchParams(next);
-                    return;
-                  }
-                } catch {
-                  // Fallback cleanly to keyword search
-                } finally {
-                  setSearchingSmart(false);
-                }
-              }
-              updateFilterParam({ keyword: q });
+              updateFilterParam({ keyword: keywordInput });
             }}
             className="flex flex-wrap gap-2"
           >
@@ -717,16 +688,15 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                 aria-label="Tìm kiếm bất động sản"
                 value={keywordInput}
                 onChange={(e) => setKeywordInput(e.target.value)}
-                placeholder='Tìm theo tiêu đề, mã BDS-*, địa chỉ, hoặc gõ tự nhiên (VD: "nhà phố dưới 11 tỷ")...'
+                placeholder="Tìm theo tiêu đề, mã BDS-*, địa chỉ..."
                 className="w-full rounded-md border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100"
               />
             </div>
             <button
               type="submit"
-              disabled={searchingSmart}
-              className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+              className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
             >
-              {searchingSmart ? "Đang phân tích..." : "Tìm kiếm"}
+              Tìm kiếm
             </button>
             <select
               aria-label="Sắp xếp"
