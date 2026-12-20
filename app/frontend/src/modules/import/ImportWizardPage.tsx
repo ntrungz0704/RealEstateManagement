@@ -73,12 +73,15 @@ export function ImportWizardPage() {
         credentials: "include",
       });
       const json = (await res.json()) as {
-        ok: boolean;
-        data?: { items: SourceItem[] };
+        ok?: boolean;
+        data?: SourceItem[] | { items: SourceItem[] };
       };
 
-      if (!res.ok || !json.ok || !json.data) {
+      if (!res.ok || json.ok === false || !json.data) {
         throw new Error("Không thể tải danh sách nguồn hàng.");
+      }
+      if (Array.isArray(json.data)) {
+        return { items: json.data };
       }
       return json.data;
     },

@@ -22,13 +22,27 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
     },
   });
 
-  const payload = (await res.json()) as {
-    data?: T;
-    error?: { message?: string };
-  };
+  const rawText = await res.text();
+  let payload: { data?: T; error?: { message?: string } } = {};
+  if (rawText.trim().length > 0) {
+    try {
+      payload = JSON.parse(rawText) as {
+        data?: T;
+        error?: { message?: string };
+      };
+    } catch {
+      if (!res.ok) {
+        throw new Error(
+          `Không thể kết nối tới máy chủ backend (HTTP ${res.status}). Vui lòng thử tải lại trang.`,
+        );
+      }
+      throw new Error("Phản hồi từ máy chủ không đúng định dạng JSON.");
+    }
+  }
   if (!res.ok) {
     throw new Error(
-      payload.error?.message ?? `Lỗi yêu cầu (HTTP ${res.status})`,
+      payload.error?.message ??
+        `Không thể kết nối tới máy chủ backend (HTTP ${res.status}). Vui lòng thử tải lại trang.`,
     );
   }
   return payload.data as T;
