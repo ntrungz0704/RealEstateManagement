@@ -563,7 +563,7 @@ export class PropertyService {
     if (filters.district) {
       const pattern = `%${filters.district}%`;
       conditions.push(
-        sql`LOWER(COALESCE(${propertyLocations.district}, '')) LIKE LOWER(${pattern})`,
+        sql`(LOWER(COALESCE(${propertyLocations.ward}, '')) LIKE LOWER(${pattern}) OR LOWER(COALESCE(${propertyLocations.district}, '')) LIKE LOWER(${pattern}))`,
       );
     }
     if (filters.ward) {
@@ -639,7 +639,7 @@ export class PropertyService {
         eq(propertyLocations.propertyId, properties.id),
       )
       .where(whereClause)
-      .orderBy(primaryOrder, desc(properties.id))
+      .orderBy(primaryOrder, desc(properties.code), desc(properties.id))
       .limit(safePageSize)
       .offset(offset);
 
