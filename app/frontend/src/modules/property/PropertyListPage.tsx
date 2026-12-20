@@ -138,6 +138,27 @@ function formatUnitPriceShort(unitPricePerSqm: number | null): string {
   return `${Math.round(unitPricePerSqm).toLocaleString("vi-VN")} đ/m²`;
 }
 
+function normalizeAddressParts(
+  parts: Array<string | null | undefined>,
+): string {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of parts) {
+    if (!raw) continue;
+    for (const seg of raw.split(",")) {
+      const cleaned = seg.trim();
+      if (!cleaned) continue;
+      const key = cleaned.toLowerCase();
+      if (key === "undefined" || key === "null") continue;
+      if (!seen.has(key)) {
+        seen.add(key);
+        result.push(cleaned);
+      }
+    }
+  }
+  return result.join(", ");
+}
+
 function buildGoogleMapsUrl(prop: PropertyProfile): string {
   const parts = [
     prop.location?.fullAddress || prop.title,
@@ -918,12 +939,19 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                     const sourceName = prop.sourceId
                       ? sourceLabelMap.get(prop.sourceId)
                       : null;
-                    const locationSummary = [
+                    const fullAddressLine = normalizeAddressParts([
+                      prop.location?.fullAddress,
+                      prop.location?.street,
                       prop.location?.ward,
                       prop.location?.district,
-                    ]
-                      .filter(Boolean)
-                      .join(", ");
+                      prop.location?.province,
+                    ]);
+
+                    const locationSummary = normalizeAddressParts([
+                      prop.location?.ward,
+                      prop.location?.district,
+                      prop.location?.province,
+                    ]);
 
                     return (
                       <tr key={prop.id} className="hover:bg-slate-50/80">
@@ -933,7 +961,7 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                           </td>
                         )}
                         {visibleColumns.title && (
-                          <td className="max-w-[230px] truncate px-2.5 py-2 font-medium text-slate-900">
+                          <td className="min-w-[240px] max-w-[320px] px-2.5 py-2">
                             <button
                               type="button"
                               onClick={() =>
@@ -943,11 +971,21 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                                   },
                                 })
                               }
-                              className="truncate text-left hover:text-blue-600 hover:underline"
+                              className="block max-w-full truncate text-left font-medium text-slate-900 hover:text-blue-600 hover:underline"
                               title={prop.title}
                             >
                               {prop.title}
                             </button>
+                            {fullAddressLine &&
+                              fullAddressLine.toLowerCase() !==
+                                prop.title.trim().toLowerCase() && (
+                                <p
+                                  className="mt-0.5 line-clamp-1 text-[11px] text-slate-500"
+                                  title={fullAddressLine}
+                                >
+                                  {fullAddressLine}
+                                </p>
+                              )}
                           </td>
                         )}
                         {visibleColumns.price && (
