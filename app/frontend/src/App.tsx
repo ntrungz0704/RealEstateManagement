@@ -18,6 +18,9 @@ import { CustomersPage } from "./modules/customer/CustomersPage";
 import { SettingsPage } from "./modules/backup/SettingsPage";
 import { DashboardPage } from "./modules/dashboard/DashboardPage";
 import { ShortlistPage } from "./modules/shortlist/ShortlistPage";
+import { DealsPage } from "./modules/deal/DealsPage";
+import { DealDetailPage } from "./modules/deal/DealDetailPage";
+import { ViewingsPage } from "./modules/viewing/ViewingsPage";
 import { DuplicateReviewPage } from "./modules/duplicate/DuplicateReviewPage";
 import { PlaceholderPage } from "./modules/workspace/PlaceholderPage";
 import { vi } from "./shared/i18n/vi";
@@ -160,6 +163,9 @@ export function AppRoutes() {
             }
           />
           <Route path="/customers" element={<CustomersPage />} />
+          <Route path="/viewings" element={<ViewingsPage />} />
+          <Route path="/deals" element={<DealsPage />} />
+          <Route path="/deals/:id" element={<DealDetailPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route
             path="/settings/account"
