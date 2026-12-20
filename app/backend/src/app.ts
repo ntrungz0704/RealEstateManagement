@@ -35,6 +35,9 @@ import { VerificationService } from "./modules/property/verification.service.js"
 import { registerSourceRoutes } from "./modules/source/source.routes.js";
 import { ImportService } from "./modules/import/import.service.js";
 import { registerImportRoutes } from "./modules/import/import.routes.js";
+import { CollectionService } from "./modules/collection/collection.service.js";
+import { registerCollectionRoutes } from "./modules/collection/collection.routes.js";
+import type { SecureFetchOptions } from "./modules/collection/url-security.js";
 import { applyDuplicateMigrations } from "./modules/duplicate/duplicate.migrations.js";
 import { DuplicateService } from "./modules/duplicate/duplicate.service.js";
 import { registerDuplicateRoutes } from "./modules/duplicate/duplicate.routes.js";
@@ -62,6 +65,7 @@ export interface BuildAppOptions {
   logger?: boolean;
   clock?: () => Date;
   authCryptoDeps?: Partial<AuthCryptoDeps>;
+  collectionFetchOptions?: SecureFetchOptions;
 }
 
 export interface BuiltApp {
@@ -202,6 +206,13 @@ export async function buildApp(
   );
   registerImportRoutes(app, authService, importService);
   registerDuplicateRoutes(app, authService, duplicateService);
+  const collectionService = new CollectionService(
+    dbConn.db,
+    duplicateService,
+    options.collectionFetchOptions,
+    options.clock,
+  );
+  registerCollectionRoutes(app, collectionService, authService);
   const customerService = new CustomerService(dbConn.client);
   registerCustomerRoutes(app, authService, customerService);
   const followUpService = new FollowUpService(dbConn.client);

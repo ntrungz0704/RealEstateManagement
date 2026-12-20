@@ -1,0 +1,510 @@
+import { randomUUID } from "node:crypto";
+import { and, eq, isNull } from "drizzle-orm";
+import type { LibSQLDatabase } from "drizzle-orm/libsql";
+import * as schema from "../../core/db/schema.js";
+import {
+  properties,
+  propertyHistory,
+  propertyLocations,
+  propertySources,
+  propertyTypeConfigs,
+  sourceRecords,
+} from "../../core/db/schema.js";
+import { withDbTransaction } from "../../core/db/transaction.js";
+import type { DuplicateService } from "../duplicate/duplicate.service.js";
+import type { NormalizedPropertyPayload } from "../import/import.types.js";
+import {
+  AdapterRegistry,
+  type RawExtractedListing,
+} from "./adapter.interface.js";
+import { GenericHtmlAdapter } from "./generic-html.adapter.js";
+import {
+  normalizeExtractedListing,
+  type NormalizedCollectedProperty,
+} from "./collection.normalizer.js";
+import {
+  secureFetchHtml,
+  UrlSecurityError,
+  validatePublicUrl,
+  type SecureFetchOptions,
+} from "./url-security.js";
+
+export class CollectionError extends Error {
+  constructor(
+    public readonly code: string,
+    message: string,
+    public readonly statusCode: number = 400,
+  ) {
+    super(message);
+    this.name = "CollectionError";
+  }
+}
+
+export interface DuplicateCandidateSummary {
+  propertyId: string;
+  code: string;
+  title: string;
+  priceVnd: number | null;
+  areaSqm: number | null;
+  availabilityStatus: string;
+}
+
+export interface ScanUrlResult {
+  finalUrl: string;
+  adapterId: string;
+  adapterName: string;
+  extracted: RawExtractedListing;
+  normalized: NormalizedCollectedProperty;
+  hasExtractedData: boolean;
+  duplicate: {
+    classification: "HIGH" | "MEDIUM" | "LOW";
+    score: number | null;
+    reason: string;
+    signals: string[];
+    candidate: DuplicateCandidateSummary | null;
+  };
+}
+
+export interface ConfirmCreateInput {
+  sourceUrl: string;
+  sourceId?: string | null;
+  title: string;
+  transactionType: "SALE" | "RENT";
+  propertyTypeCode: string;
+  priceVnd?: number | null;
+  areaSqm?: number | null;
+  province?: string | null;
+  district?: string | null;
+  ward?: string | null;
+  street?: string | null;
+  fullAddress?: string | null;
+  notes?: string | null;
+  rawExtracted?: Record<string, unknown> | null;
+  idempotencyKey?: string | null;
+}
+
+export interface ConfirmLinkInput {
+  sourceUrl: string;
+  sourceId?: string | null;
+  propertyId: string;
+  rawExtracted?: Record<string, unknown> | null;
+  normalizedPayload?: Record<string, unknown> | null;
+  idempotencyKey?: string | null;
+}
+
+export class CollectionService {
+  private readonly registry: AdapterRegistry;
+  private readonly idempotencyCache = new Map<
+    string,
+    { result: unknown; expiresAt: number }
+  >();
+
+  constructor(
+    private readonly db: LibSQLDatabase<typeof schema>,
+    private readonly duplicateService: DuplicateService,
+    private readonly fetchOptions: SecureFetchOptions = {},
+    private readonly clock: () => Date = () => new Date(),
+  ) {
+    this.registry = new AdapterRegistry(new GenericHtmlAdapter());
+  }
+
+  getAdapterRegistry(): AdapterRegistry {
+    return this.registry;
+  }
+
+  private getCachedIdempotency<T>(key: string | null | undefined): T | null {
+    if (!key) return null;
+    const now = this.clock().getTime();
+    const hit = this.idempotencyCache.get(key);
+    if (hit && hit.expiresAt > now) {
+      return hit.result as T;
+    }
+    if (hit) this.idempotencyCache.delete(key);
+    return null;
+  }
+
+  private setCachedIdempotency(
+    key: string | null | undefined,
+    result: unknown,
+  ): void {
+    if (!key) return;
+    const now = this.clock().getTime();
+    this.idempotencyCache.set(key, {
+      result,
+      expiresAt: now + 10 * 60 * 1000, // 10 minutes
+    });
+  }
+
+  async scanUrl(
+    rawUrl: string,
+    sourceId?: string | null,
+  ): Promise<ScanUrlResult> {
+    const fetched = await secureFetchHtml(rawUrl, this.fetchOptions);
+    const parsedFinalUrl = new URL(fetched.finalUrl);
+    const adapter = this.registry.resolve(parsedFinalUrl);
+    const extracted = adapter.extract(fetched.html, parsedFinalUrl);
+    const normalized = normalizeExtractedListing(extracted);
+
+    const hasExtractedData = Boolean(
+      normalized.title ||
+        normalized.priceVnd !== null ||
+        normalized.areaSqm !== null ||
+        normalized.fullAddress,
+    );
+
+    const payloadForDup: NormalizedPropertyPayload = {
+      title: normalized.title ?? "",
+      transactionType: normalized.transactionType ?? "SALE",
+      propertyTypeCode: normalized.propertyTypeCode ?? "TOWNHOUSE",
+      priceVnd: normalized.priceVnd,
+      areaSqm: normalized.areaSqm,
+      addressLine: normalized.fullAddress,
+      ward: normalized.ward,
+      district: normalized.district,
+      province: normalized.province,
+      availabilityStatus: "NEWLY_COLLECTED",
+      verificationStatus: "UNVERIFIED",
+      notes: normalized.notes ?? "",
+      externalUrl: normalized.sourceUrl,
+      customFields: [],
+    };
+
+    const decision = await this.duplicateService.evaluate(
+      payloadForDup,
+      sourceId ?? "url-collection-preview",
+    );
+
+    let classification: "HIGH" | "MEDIUM" | "LOW" = "LOW";
+    let matchedId: string | null = null;
+    let score: number | null = null;
+    let signals: string[] = [];
+    let reason = "Không phát hiện bất động sản trùng lặp.";
+
+    if (decision.decision === "AUTO_MERGED" && decision.matchedPropertyId) {
+      // OD-08-05: Never auto-merge or auto-link; present HIGH as suggestion requiring human confirmation
+      classification = "HIGH";
+      matchedId = decision.matchedPropertyId;
+      score = null;
+      reason =
+        "Độ tương đồng cao (HIGH — TQ-01). Đề xuất liên kết với BĐS hiện có sau khi bạn xác nhận.";
+    } else if (
+      decision.decision === "PENDING_REVIEW" &&
+      decision.candidatePropertyId
+    ) {
+      classification = "MEDIUM";
+      matchedId = decision.candidatePropertyId;
+      score = decision.score ?? null;
+      signals = decision.signals ?? [];
+      reason =
+        decision.reason ??
+        "Phát hiện khả năng trùng lặp mức trung bình (MEDIUM — TQ-01). Cần kiểm tra thủ công.";
+    }
+
+    let candidate: DuplicateCandidateSummary | null = null;
+    if (matchedId) {
+      const [prop] = await this.db
+        .select({
+          propertyId: properties.id,
+          code: properties.code,
+          title: properties.title,
+          priceVnd: properties.priceVnd,
+          areaSqm: properties.areaSqm,
+          availabilityStatus: properties.availabilityStatus,
+        })
+        .from(properties)
+        .where(and(eq(properties.id, matchedId), isNull(properties.deletedAt)))
+        .limit(1);
+      if (prop) candidate = prop;
+    }
+
+    return {
+      finalUrl: fetched.finalUrl,
+      adapterId: adapter.id,
+      adapterName: adapter.name,
+      extracted,
+      normalized,
+      hasExtractedData,
+      duplicate: {
+        classification,
+        score,
+        reason,
+        signals,
+        candidate,
+      },
+    };
+  }
+
+  private async resolveOrCreateDefaultSource(
+    tx: LibSQLDatabase<typeof schema>,
+    requestedSourceId?: string | null,
+  ): Promise<string> {
+    if (requestedSourceId && requestedSourceId.trim().length > 0) {
+      const [existing] = await tx
+        .select({ id: propertySources.id })
+        .from(propertySources)
+        .where(
+          and(
+            eq(propertySources.id, requestedSourceId.trim()),
+            isNull(propertySources.deletedAt),
+          ),
+        )
+        .limit(1);
+      if (!existing) {
+        throw new CollectionError(
+          "SOURCE_NOT_FOUND",
+          "Nguồn hàng đã chọn không tồn tại.",
+          404,
+        );
+      }
+      return existing.id;
+    }
+
+    const defaultName = "Thu thập từ URL";
+    const [existingDefault] = await tx
+      .select({ id: propertySources.id })
+      .from(propertySources)
+      .where(
+        and(
+          eq(propertySources.name, defaultName),
+          isNull(propertySources.deletedAt),
+        ),
+      )
+      .limit(1);
+    if (existingDefault) return existingDefault.id;
+
+    const nowIso = this.clock().toISOString();
+    const id = randomUUID();
+    await tx.insert(propertySources).values({
+      id,
+      name: defaultName,
+      sourceType: "WEBSITE",
+      notes: "Nguồn mặc định cho tính năng thu thập URL (WP-08).",
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
+    return id;
+  }
+
+  async confirmCreate(input: ConfirmCreateInput): Promise<{
+    propertyId: string;
+    propertyCode: string;
+    sourceRecordId: string;
+    idempotentReplay: boolean;
+  }> {
+    const cached = this.getCachedIdempotency<{
+      propertyId: string;
+      propertyCode: string;
+      sourceRecordId: string;
+    }>(input.idempotencyKey);
+    if (cached) {
+      return { ...cached, idempotentReplay: true };
+    }
+
+    const normalizedUrl = validatePublicUrl(input.sourceUrl).toString();
+    const title = input.title.trim();
+    if (!title) {
+      throw new CollectionError(
+        "VALIDATION_ERROR",
+        "Tiêu đề bất động sản là bắt buộc.",
+        400,
+      );
+    }
+
+    const result = await withDbTransaction(this.db, async () => {
+      const tx = this.db;
+      const [validType] = await tx
+        .select({ code: propertyTypeConfigs.code })
+        .from(propertyTypeConfigs)
+        .where(eq(propertyTypeConfigs.code, input.propertyTypeCode))
+        .limit(1);
+      if (!validType) {
+        throw new CollectionError(
+          "INVALID_PROPERTY_TYPE",
+          "Loại hình bất động sản không hợp lệ.",
+          400,
+        );
+      }
+
+      const sourceId = await this.resolveOrCreateDefaultSource(
+        tx,
+        input.sourceId,
+      );
+
+      // Generate unique BDS-* code
+      const existingProps = await tx
+        .select({ code: properties.code })
+        .from(properties);
+      let maxNum = 0;
+      for (const p of existingProps) {
+        const m = /^BDS-(\d+)$/.exec(p.code);
+        if (m?.[1]) {
+          const n = Number(m[1]);
+          if (n > maxNum) maxNum = n;
+        }
+      }
+      const propertyCode = `BDS-${String(maxNum + 1).padStart(4, "0")}`;
+      const propertyId = randomUUID();
+      const sourceRecordId = randomUUID();
+      const nowIso = this.clock().toISOString();
+
+      await tx.insert(properties).values({
+        id: propertyId,
+        code: propertyCode,
+        title,
+        transactionType: input.transactionType,
+        propertyTypeCode: input.propertyTypeCode,
+        priceVnd: input.priceVnd ?? null,
+        areaSqm: input.areaSqm ?? null,
+        availabilityStatus: "NEWLY_COLLECTED",
+        verificationStatus: "UNVERIFIED",
+        sourceId,
+        notes: input.notes?.trim() ?? "",
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+
+      if (
+        input.province ||
+        input.district ||
+        input.ward ||
+        input.street ||
+        input.fullAddress
+      ) {
+        await tx.insert(propertyLocations).values({
+          id: randomUUID(),
+          propertyId,
+          province: input.province?.trim() || null,
+          district: input.district?.trim() || null,
+          ward: input.ward?.trim() || null,
+          street: input.street?.trim() || null,
+          fullAddress: input.fullAddress?.trim() || null,
+        });
+      }
+
+      await tx.insert(propertyHistory).values({
+        id: randomUUID(),
+        propertyId,
+        fieldName: "PropertyCreated",
+        oldValue: null,
+        newValue: propertyCode,
+        changeReason: "Thu thập từ URL (WP-08)",
+        changedAt: nowIso,
+      });
+
+      await tx.insert(sourceRecords).values({
+        id: sourceRecordId,
+        sourceId,
+        propertyId,
+        externalUrl: normalizedUrl,
+        rawPayload: JSON.stringify(input.rawExtracted ?? { sourceUrl: normalizedUrl }),
+        normalizedPayload: JSON.stringify({
+          title,
+          transactionType: input.transactionType,
+          propertyTypeCode: input.propertyTypeCode,
+          priceVnd: input.priceVnd ?? null,
+          areaSqm: input.areaSqm ?? null,
+          fullAddress: input.fullAddress ?? null,
+        }),
+        status: "LINKED",
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+
+      return { propertyId, propertyCode, sourceRecordId };
+    });
+
+    this.setCachedIdempotency(input.idempotencyKey, result);
+    return { ...result, idempotentReplay: false };
+  }
+
+  async confirmLink(input: ConfirmLinkInput): Promise<{
+    propertyId: string;
+    sourceRecordId: string;
+    idempotentReplay: boolean;
+  }> {
+    const cached = this.getCachedIdempotency<{
+      propertyId: string;
+      sourceRecordId: string;
+    }>(input.idempotencyKey);
+    if (cached) {
+      return { ...cached, idempotentReplay: true };
+    }
+
+    const normalizedUrl = validatePublicUrl(input.sourceUrl).toString();
+
+    const result = await withDbTransaction(this.db, async () => {
+      const tx = this.db;
+      // Verify target property still exists and is active; NEVER modify its fields (OD-08-05)
+      const [target] = await tx
+        .select({ id: properties.id })
+        .from(properties)
+        .where(
+          and(
+            eq(properties.id, input.propertyId),
+            isNull(properties.deletedAt),
+          ),
+        )
+        .limit(1);
+
+      if (!target) {
+        throw new CollectionError(
+          "PROPERTY_NOT_FOUND",
+          "Bất động sản đích không còn tồn tại hoặc đã bị xóa.",
+          404,
+        );
+      }
+
+      const sourceId = await this.resolveOrCreateDefaultSource(
+        tx,
+        input.sourceId,
+      );
+
+      // Idempotent DB check: if exact (sourceId, propertyId, externalUrl) already linked, return it
+      const [existingLink] = await tx
+        .select({ id: sourceRecords.id })
+        .from(sourceRecords)
+        .where(
+          and(
+            eq(sourceRecords.sourceId, sourceId),
+            eq(sourceRecords.propertyId, target.id),
+            eq(sourceRecords.externalUrl, normalizedUrl),
+          ),
+        )
+        .limit(1);
+
+      if (existingLink) {
+        return {
+          propertyId: target.id,
+          sourceRecordId: existingLink.id,
+          replayed: true,
+        };
+      }
+
+      const sourceRecordId = randomUUID();
+      const nowIso = this.clock().toISOString();
+
+      await tx.insert(sourceRecords).values({
+        id: sourceRecordId,
+        sourceId,
+        propertyId: target.id,
+        externalUrl: normalizedUrl,
+        rawPayload: JSON.stringify(input.rawExtracted ?? { sourceUrl: normalizedUrl }),
+        normalizedPayload: JSON.stringify(input.normalizedPayload ?? {}),
+        status: "LINKED",
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+
+      return { propertyId: target.id, sourceRecordId, replayed: false };
+    });
+
+    const out = {
+      propertyId: result.propertyId,
+      sourceRecordId: result.sourceRecordId,
+    };
+    this.setCachedIdempotency(input.idempotencyKey, out);
+    return { ...out, idempotentReplay: result.replayed };
+  }
+}
+
+export { UrlSecurityError };
