@@ -4,12 +4,18 @@ import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Building2,
+  Columns3,
+  ExternalLink,
   Eye,
+  MapPin,
   Pencil,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
+  ShieldCheck,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import { listSources } from "../source/source.api";
@@ -62,6 +68,87 @@ function parsePositiveFloat(val: string | null): number | undefined {
   return Number.isFinite(num) && num > 0 ? num : undefined;
 }
 
+type ColumnKey =
+  | "code"
+  | "title"
+  | "price"
+  | "unitPrice"
+  | "area"
+  | "location"
+  | "transactionType"
+  | "propertyType"
+  | "availability"
+  | "source"
+  | "maps";
+
+const COLUMN_DEFS: Array<{ key: ColumnKey; label: string; defaultOn: boolean }> = [
+  { key: "code", label: "Mã BĐS", defaultOn: true },
+  { key: "title", label: "Tiêu đề / Địa chỉ", defaultOn: true },
+  { key: "price", label: "Giá chào", defaultOn: true },
+  { key: "unitPrice", label: "Giá / m²", defaultOn: true },
+  { key: "area", label: "Diện tích", defaultOn: true },
+  { key: "location", label: "Phường / Quận", defaultOn: true },
+  { key: "availability", label: "Khả dụng", defaultOn: true },
+  { key: "source", label: "Nguồn & Xác minh", defaultOn: true },
+  { key: "maps", label: "Maps & Nguồn gốc", defaultOn: true },
+  { key: "transactionType", label: "Giao dịch", defaultOn: false },
+  { key: "propertyType", label: "Loại hình", defaultOn: false },
+];
+
+const DEFAULT_VISIBLE_COLUMNS: Record<ColumnKey, boolean> = COLUMN_DEFS.reduce(
+  (acc, col) => {
+    acc[col.key] = col.defaultOn;
+    return acc;
+  },
+  {} as Record<ColumnKey, boolean>,
+);
+
+const COLUMNS_STORAGE_KEY = "rem_property_table_columns_v1";
+
+function loadSavedColumns(): Record<ColumnKey, boolean> {
+  try {
+    const raw = window.localStorage.getItem(COLUMNS_STORAGE_KEY);
+    if (!raw) return DEFAULT_VISIBLE_COLUMNS;
+    const parsed = JSON.parse(raw) as Partial<Record<ColumnKey, boolean>>;
+    return { ...DEFAULT_VISIBLE_COLUMNS, ...parsed };
+  } catch {
+    return DEFAULT_VISIBLE_COLUMNS;
+  }
+}
+
+function formatPriceShort(priceVnd: number | null): string {
+  if (priceVnd === null || !Number.isFinite(priceVnd)) return "—";
+  if (priceVnd >= 1_000_000_000) {
+    const ty = priceVnd / 1_000_000_000;
+    return `${Number(ty.toFixed(2))} tỷ`;
+  }
+  if (priceVnd >= 1_000_000) {
+    const tr = priceVnd / 1_000_000;
+    return `${Number(tr.toFixed(1))} tr`;
+  }
+  return formatVnd(priceVnd);
+}
+
+function formatUnitPriceShort(unitPricePerSqm: number | null): string {
+  if (unitPricePerSqm === null || !Number.isFinite(unitPricePerSqm)) return "—";
+  if (unitPricePerSqm >= 1_000_000) {
+    const tr = unitPricePerSqm / 1_000_000;
+    return `${Number(tr.toFixed(1))} tr/m²`;
+  }
+  return `${Math.round(unitPricePerSqm).toLocaleString("vi-VN")} đ/m²`;
+}
+
+function buildGoogleMapsUrl(prop: PropertyProfile): string {
+  const parts = [
+    prop.location?.fullAddress || prop.title,
+    prop.location?.ward,
+    prop.location?.district,
+    prop.location?.province,
+  ].filter((p): p is string => Boolean(p && p.trim().length > 0));
+  const query = parts.join(", ");
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+}
+
 export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -106,6 +193,32 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
   const [editingProperty, setEditingProperty] =
     useState<PropertyProfile | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [showColumnMenu, setShowColumnMenu] = useState(false);
+  const [visibleColumns, setVisibleColumns] =
+    useState<Record<ColumnKey, boolean>>(loadSavedColumns);
+
+  const toggleColumn = (key: ColumnKey) => {
+    setVisibleColumns((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      try {
+        window.localStorage.setItem(COLUMNS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const resetColumns = () => {
+    setVisibleColumns(DEFAULT_VISIBLE_COLUMNS);
+    try {
+      window.localStorage.removeItem(COLUMNS_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const visibleColCount = Object.values(visibleColumns).filter(Boolean).length;
 
   const listQuery = useQuery({
     queryKey: ["properties", filters],
@@ -260,26 +373,87 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
   return (
     <PageContainer>
       <div className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl font-semibold text-slate-900">Kho BĐS</h1>
-            <p className="text-sm text-slate-500">
-              Tìm kiếm, lọc đa tiêu chí và quản lý hồ sơ bất động sản ({total}{" "}
-              kết quả)
-            </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">
+              Kho BĐS
+            </h1>
+            <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
+              {total.toLocaleString("vi-VN")} bất động sản
+            </span>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setEditingProperty(null);
-              setDrawerOpen(true);
-            }}
-            className="inline-flex items-center gap-2 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-          >
-            <Plus className="h-4 w-4" />
-            Thêm bất động sản
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowColumnMenu((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+                showColumnMenu
+                  ? "border-blue-500 bg-blue-50 text-blue-700"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              <Columns3 className="h-3.5 w-3.5" />
+              Cột ({visibleColCount}/{COLUMN_DEFS.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/collection")}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Nhập Excel / CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingProperty(null);
+                setDrawerOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700"
+            >
+              <Plus className="h-4 w-4" />
+              Thêm bất động sản
+            </button>
+          </div>
         </div>
+
+        {showColumnMenu && (
+          <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm">
+            <div className="mb-2.5 flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-700">
+                Tùy chỉnh cột hiển thị trong bảng
+              </span>
+              <button
+                type="button"
+                onClick={resetColumns}
+                className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Khôi phục mặc định
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {COLUMN_DEFS.map((col) => (
+                <label
+                  key={col.key}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                    visibleColumns[col.key]
+                      ? "border-blue-200 bg-blue-50 text-blue-800"
+                      : "border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={visibleColumns[col.key]}
+                    onChange={() => toggleColumn(col.key)}
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  {col.label}
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
 
         <NaturalLanguageSearchBar
           onSessionExpired={onSessionExpired}
@@ -492,6 +666,130 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
             </div>
           </div>
 
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3">
+            <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Lọc nhanh:
+            </span>
+            {[
+              {
+                label: "Đang bán",
+                active: filters.availabilityStatus === "FOR_SALE",
+                onClick: () =>
+                  updateFilterParam({
+                    availabilityStatus:
+                      filters.availabilityStatus === "FOR_SALE"
+                        ? undefined
+                        : "FOR_SALE",
+                  }),
+              },
+              {
+                label: "Cho thuê",
+                active: filters.transactionType === "RENT",
+                onClick: () =>
+                  updateFilterParam({
+                    transactionType:
+                      filters.transactionType === "RENT" ? undefined : "RENT",
+                  }),
+              },
+              {
+                label: "Đã xác minh",
+                active: filters.verificationStatus === "VERIFIED",
+                onClick: () =>
+                  updateFilterParam({
+                    verificationStatus:
+                      filters.verificationStatus === "VERIFIED"
+                        ? undefined
+                        : "VERIFIED",
+                  }),
+              },
+              {
+                label: "Giá < 5 tỷ",
+                active:
+                  filters.minPrice === undefined &&
+                  filters.maxPrice === 5_000_000_000,
+                onClick: () =>
+                  updateFilterParam(
+                    filters.minPrice === undefined &&
+                      filters.maxPrice === 5_000_000_000
+                      ? { minPrice: undefined, maxPrice: undefined }
+                      : { minPrice: undefined, maxPrice: "5000000000" },
+                  ),
+              },
+              {
+                label: "5 – 10 tỷ",
+                active:
+                  filters.minPrice === 5_000_000_000 &&
+                  filters.maxPrice === 10_000_000_000,
+                onClick: () =>
+                  updateFilterParam(
+                    filters.minPrice === 5_000_000_000 &&
+                      filters.maxPrice === 10_000_000_000
+                      ? { minPrice: undefined, maxPrice: undefined }
+                      : { minPrice: "5000000000", maxPrice: "10000000000" },
+                  ),
+              },
+              {
+                label: "10 – 20 tỷ",
+                active:
+                  filters.minPrice === 10_000_000_000 &&
+                  filters.maxPrice === 20_000_000_000,
+                onClick: () =>
+                  updateFilterParam(
+                    filters.minPrice === 10_000_000_000 &&
+                      filters.maxPrice === 20_000_000_000
+                      ? { minPrice: undefined, maxPrice: undefined }
+                      : { minPrice: "10000000000", maxPrice: "20000000000" },
+                  ),
+              },
+              {
+                label: "> 20 tỷ",
+                active:
+                  filters.minPrice === 20_000_000_000 &&
+                  filters.maxPrice === undefined,
+                onClick: () =>
+                  updateFilterParam(
+                    filters.minPrice === 20_000_000_000 &&
+                      filters.maxPrice === undefined
+                      ? { minPrice: undefined, maxPrice: undefined }
+                      : { minPrice: "20000000000", maxPrice: undefined },
+                  ),
+              },
+              {
+                label: "DT ≥ 40 m²",
+                active: filters.minArea === 40 && filters.maxArea === undefined,
+                onClick: () =>
+                  updateFilterParam(
+                    filters.minArea === 40 && filters.maxArea === undefined
+                      ? { minArea: undefined }
+                      : { minArea: "40", maxArea: undefined },
+                  ),
+              },
+              {
+                label: "DT ≥ 60 m²",
+                active: filters.minArea === 60 && filters.maxArea === undefined,
+                onClick: () =>
+                  updateFilterParam(
+                    filters.minArea === 60 && filters.maxArea === undefined
+                      ? { minArea: undefined }
+                      : { minArea: "60", maxArea: undefined },
+                  ),
+              },
+            ].map((chip) => (
+              <button
+                key={chip.label}
+                type="button"
+                onClick={chip.onClick}
+                className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                  chip.active
+                    ? "border-blue-600 bg-blue-600 text-white shadow-sm"
+                    : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-slate-100"
+                }`}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+
           {activeChips.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
               {activeChips.map((chip) => (
@@ -573,109 +871,225 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
               <table className="min-w-full divide-y divide-slate-200 text-xs">
                 <thead className="bg-slate-50 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                   <tr>
-                    <th className="whitespace-nowrap px-2.5 py-2">Mã</th>
-                    <th className="px-2.5 py-2">Tiêu đề</th>
-                    <th className="whitespace-nowrap px-2.5 py-2">Giao dịch</th>
-                    <th className="whitespace-nowrap px-2.5 py-2">Loại hình</th>
-                    <th className="whitespace-nowrap px-2.5 py-2">Giá</th>
-                    <th className="whitespace-nowrap px-2.5 py-2">Diện tích</th>
-                    <th className="whitespace-nowrap px-2.5 py-2">Khả dụng</th>
-                    <th className="whitespace-nowrap px-2.5 py-2">Xác minh</th>
-                    <th className="sticky right-0 whitespace-nowrap bg-slate-50 px-2.5 py-2 text-right shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)]">
+                    {visibleColumns.code && (
+                      <th className="whitespace-nowrap px-2.5 py-2.5">Mã</th>
+                    )}
+                    {visibleColumns.title && (
+                      <th className="px-2.5 py-2.5">Tiêu đề / Địa chỉ</th>
+                    )}
+                    {visibleColumns.price && (
+                      <th className="whitespace-nowrap px-2.5 py-2.5">Giá chào</th>
+                    )}
+                    {visibleColumns.unitPrice && (
+                      <th className="whitespace-nowrap px-2.5 py-2.5">Giá / m²</th>
+                    )}
+                    {visibleColumns.area && (
+                      <th className="whitespace-nowrap px-2.5 py-2.5">Diện tích</th>
+                    )}
+                    {visibleColumns.location && (
+                      <th className="whitespace-nowrap px-2.5 py-2.5">Phường / Quận</th>
+                    )}
+                    {visibleColumns.transactionType && (
+                      <th className="whitespace-nowrap px-2.5 py-2.5">Giao dịch</th>
+                    )}
+                    {visibleColumns.propertyType && (
+                      <th className="whitespace-nowrap px-2.5 py-2.5">Loại hình</th>
+                    )}
+                    {visibleColumns.availability && (
+                      <th className="whitespace-nowrap px-2.5 py-2.5">Khả dụng</th>
+                    )}
+                    {visibleColumns.source && (
+                      <th className="whitespace-nowrap px-2.5 py-2.5">
+                        Nguồn & Xác minh
+                      </th>
+                    )}
+                    {visibleColumns.maps && (
+                      <th className="whitespace-nowrap px-2.5 py-2.5">
+                        Maps & Nguồn gốc
+                      </th>
+                    )}
+                    <th className="sticky right-0 whitespace-nowrap bg-slate-50 px-2.5 py-2.5 text-right shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)]">
                       Thao tác
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {items.map((prop) => (
-                    <tr key={prop.id} className="hover:bg-slate-50">
-                      <td className="whitespace-nowrap px-2.5 py-2 font-mono text-xs font-semibold text-slate-700">
-                        {prop.code}
-                      </td>
-                      <td className="max-w-[220px] truncate px-2.5 py-2 font-medium text-slate-900">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            navigate(`/properties/${prop.id}`, {
-                              state: {
-                                returnTo: `${location.pathname}${location.search}`,
-                              },
-                            })
-                          }
-                          className="truncate text-left hover:underline"
-                          title={prop.title}
-                        >
-                          {prop.title}
-                        </button>
-                      </td>
-                      <td className="whitespace-nowrap px-2.5 py-2 text-slate-600">
-                        {TRANSACTION_TYPE_LABELS[prop.transactionType]}
-                      </td>
-                      <td className="whitespace-nowrap px-2.5 py-2 text-slate-600">
-                        {typeLabelMap.get(prop.propertyTypeCode) ??
-                          prop.propertyTypeCode}
-                      </td>
-                      <td className="whitespace-nowrap px-2.5 py-2 font-semibold tabular-nums text-slate-900">
-                        {formatVnd(prop.priceVnd)}
-                      </td>
-                      <td className="whitespace-nowrap px-2.5 py-2 tabular-nums text-slate-600">
-                        {prop.areaSqm !== null ? `${prop.areaSqm} m²` : "—"}
-                      </td>
-                      <td className="whitespace-nowrap px-2.5 py-2">
-                        <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
-                          {AVAILABILITY_STATUS_LABELS[prop.availabilityStatus]}
-                        </span>
-                      </td>
-                      <td className="whitespace-nowrap px-2.5 py-2">
-                        <span
-                          className={
-                            prop.verificationStatus === "VERIFIED"
-                              ? "inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700"
-                              : "inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800"
-                          }
-                        >
-                          {VERIFICATION_STATUS_LABELS[prop.verificationStatus]}
-                        </span>
-                      </td>
-                      <td className="sticky right-0 whitespace-nowrap bg-white px-2.5 py-2 text-right shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)]">
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              navigate(`/properties/${prop.id}`, {
-                                state: {
-                                  returnTo: `${location.pathname}${location.search}`,
-                                },
-                              })
+                  {items.map((prop) => {
+                    const sourceName = prop.sourceId
+                      ? sourceLabelMap.get(prop.sourceId)
+                      : null;
+                    const locationSummary = [
+                      prop.location?.ward,
+                      prop.location?.district,
+                    ]
+                      .filter(Boolean)
+                      .join(", ");
+
+                    return (
+                      <tr key={prop.id} className="hover:bg-slate-50/80">
+                        {visibleColumns.code && (
+                          <td className="whitespace-nowrap px-2.5 py-2 font-mono text-xs font-semibold text-slate-700">
+                            {prop.code}
+                          </td>
+                        )}
+                        {visibleColumns.title && (
+                          <td className="max-w-[230px] truncate px-2.5 py-2 font-medium text-slate-900">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                navigate(`/properties/${prop.id}`, {
+                                  state: {
+                                    returnTo: `${location.pathname}${location.search}`,
+                                  },
+                                })
+                              }
+                              className="truncate text-left hover:text-blue-600 hover:underline"
+                              title={prop.title}
+                            >
+                              {prop.title}
+                            </button>
+                          </td>
+                        )}
+                        {visibleColumns.price && (
+                          <td
+                            className="whitespace-nowrap px-2.5 py-2 font-bold tabular-nums text-slate-900"
+                            title={formatVnd(prop.priceVnd)}
+                          >
+                            {formatPriceShort(prop.priceVnd)}
+                          </td>
+                        )}
+                        {visibleColumns.unitPrice && (
+                          <td className="whitespace-nowrap px-2.5 py-2 tabular-nums text-slate-600">
+                            {formatUnitPriceShort(prop.unitPricePerSqm)}
+                          </td>
+                        )}
+                        {visibleColumns.area && (
+                          <td className="whitespace-nowrap px-2.5 py-2 tabular-nums text-slate-700">
+                            {prop.areaSqm !== null ? `${prop.areaSqm} m²` : "—"}
+                          </td>
+                        )}
+                        {visibleColumns.location && (
+                          <td
+                            className="max-w-[160px] truncate px-2.5 py-2 text-slate-600"
+                            title={
+                              prop.location?.fullAddress || locationSummary || ""
                             }
-                            title="Xem chi tiết"
-                            className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                           >
-                            <Eye className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingProperty(prop);
-                              setDrawerOpen(true);
-                            }}
-                            title="Chỉnh sửa"
-                            className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleDelete(prop)}
-                            title="Xóa"
-                            className="rounded p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                            {locationSummary || prop.location?.province || "—"}
+                          </td>
+                        )}
+                        {visibleColumns.transactionType && (
+                          <td className="whitespace-nowrap px-2.5 py-2 text-slate-600">
+                            {TRANSACTION_TYPE_LABELS[prop.transactionType]}
+                          </td>
+                        )}
+                        {visibleColumns.propertyType && (
+                          <td className="whitespace-nowrap px-2.5 py-2 text-slate-600">
+                            {typeLabelMap.get(prop.propertyTypeCode) ??
+                              prop.propertyTypeCode}
+                          </td>
+                        )}
+                        {visibleColumns.availability && (
+                          <td className="whitespace-nowrap px-2.5 py-2">
+                            <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                              {AVAILABILITY_STATUS_LABELS[prop.availabilityStatus]}
+                            </span>
+                          </td>
+                        )}
+                        {visibleColumns.source && (
+                          <td className="whitespace-nowrap px-2.5 py-2">
+                            <div className="flex items-center gap-1.5">
+                              {sourceName && (
+                                <span className="inline-flex rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700">
+                                  {sourceName}
+                                </span>
+                              )}
+                              <span
+                                className={
+                                  prop.verificationStatus === "VERIFIED"
+                                    ? "inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700"
+                                    : "inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800"
+                                }
+                              >
+                                {prop.verificationStatus === "VERIFIED" && (
+                                  <ShieldCheck className="h-3 w-3" />
+                                )}
+                                {VERIFICATION_STATUS_LABELS[prop.verificationStatus]}
+                              </span>
+                            </div>
+                          </td>
+                        )}
+                        {visibleColumns.maps && (
+                          <td className="whitespace-nowrap px-2.5 py-2">
+                            <div className="inline-flex items-center gap-1.5">
+                              <a
+                                href={buildGoogleMapsUrl(prop)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700 hover:bg-blue-100"
+                                title="Mở vị trí trên Google Maps"
+                              >
+                                <MapPin className="h-3 w-3" />
+                                Maps
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  navigate(`/properties/${prop.id}`, {
+                                    state: {
+                                      returnTo: `${location.pathname}${location.search}`,
+                                    },
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                                title="Xem nguồn gốc & hồ sơ chi tiết"
+                              >
+                                <ExternalLink className="h-3 w-3" />
+                                Nguồn gốc
+                              </button>
+                            </div>
+                          </td>
+                        )}
+                        <td className="sticky right-0 whitespace-nowrap bg-white px-2.5 py-2 text-right shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)]">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                navigate(`/properties/${prop.id}`, {
+                                  state: {
+                                    returnTo: `${location.pathname}${location.search}`,
+                                  },
+                                })
+                              }
+                              title="Xem chi tiết"
+                              className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                            >
+                              <Eye className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingProperty(prop);
+                                setDrawerOpen(true);
+                              }}
+                              title="Chỉnh sửa"
+                              className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDelete(prop)}
+                              title="Xóa"
+                              className="rounded p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
