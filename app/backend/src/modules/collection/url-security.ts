@@ -1,4 +1,6 @@
 import dns from "node:dns/promises";
+import http from "node:http";
+import https from "node:https";
 import net from "node:net";
 
 export class UrlSecurityError extends Error {
@@ -127,6 +129,12 @@ export function validatePublicUrl(rawUrl: string): URL {
   if (!trimmed) {
     throw new UrlSecurityError("URL_INVALID", "Vui lòng nhập URL hợp lệ.");
   }
+  if (trimmed.length > 2048) {
+    throw new UrlSecurityError(
+      "URL_TOO_LONG",
+      "URL vượt quá độ dài tối đa cho phép (2048 ký tự).",
+    );
+  }
 
   let parsed: URL;
   try {
@@ -187,9 +195,10 @@ const defaultDnsLookup: DnsLookupFn = async (hostname) => {
 export async function resolveAndValidateHost(
   hostname: string,
   dnsLookup: DnsLookupFn = defaultDnsLookup,
-): Promise<void> {
+): Promise<{ address: string; family: number }> {
   const cleanHost = hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (net.isIP(cleanHost) !== 0) {
+  const ipVersion = net.isIP(cleanHost);
+  if (ipVersion !== 0) {
     if (isBlockedIp(cleanHost)) {
       throw new UrlSecurityError(
         "URL_SSRF_BLOCKED",
@@ -197,7 +206,7 @@ export async function resolveAndValidateHost(
         403,
       );
     }
-    return;
+    return { address: cleanHost, family: ipVersion };
   }
 
   let records: Array<{ address: string; family: number }>;
@@ -219,6 +228,7 @@ export async function resolveAndValidateHost(
     );
   }
 
+  // Reject if ANY resolved record points to a blocked/private IP (blocks mixed public+private DNS)
   for (const rec of records) {
     if (isBlockedIp(rec.address)) {
       throw new UrlSecurityError(
@@ -228,6 +238,129 @@ export async function resolveAndValidateHost(
       );
     }
   }
+
+  return records[0]!;
+}
+
+function pinnedNodeFetch(
+  targetUrl: URL,
+  pinned: { address: string; family: number },
+  timeoutMs: number,
+  maxBytes: number,
+): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const isHttps = targetUrl.protocol === "https:";
+    const transport = isHttps ? https : http;
+    const req = transport.request(
+      {
+        protocol: targetUrl.protocol,
+        hostname: targetUrl.hostname,
+        port: targetUrl.port || (isHttps ? 443 : 80),
+        path: `${targetUrl.pathname}${targetUrl.search}`,
+        method: "GET",
+        timeout: timeoutMs,
+        headers: {
+          Host: targetUrl.host,
+          "User-Agent":
+            "RealEstateManagement-LocalCRM/1.0 (+single-url-preview)",
+          Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1",
+          "Accept-Language": "vi-VN,vi;q=0.9,en;q=0.5",
+        },
+        // Pin socket connection to the exact pre-validated IP (prevents TOCTOU DNS rebinding)
+        lookup: (_host, _opts, cb) => {
+          cb(null, pinned.address, pinned.family);
+        },
+        ...(isHttps
+          ? {
+              servername: targetUrl.hostname,
+              rejectUnauthorized: true,
+            }
+          : {}),
+      },
+      (res) => {
+        const status = res.statusCode ?? 502;
+        const headers = new Headers();
+        for (const [k, v] of Object.entries(res.headers)) {
+          if (Array.isArray(v)) {
+            for (const item of v) headers.append(k, item);
+          } else if (typeof v === "string") {
+            headers.set(k, v);
+          }
+        }
+
+        if (status >= 300 && status < 400) {
+          res.resume();
+          resolve(new Response(null, { status, headers }));
+          return;
+        }
+
+        const chunks: Buffer[] = [];
+        let totalBytes = 0;
+        let aborted = false;
+
+        res.on("data", (chunk: Buffer) => {
+          if (aborted) return;
+          totalBytes += chunk.byteLength;
+          if (totalBytes > maxBytes) {
+            aborted = true;
+            req.destroy();
+            reject(
+              new UrlSecurityError(
+                "RESPONSE_TOO_LARGE",
+                "Nội dung trang web vượt quá giới hạn dung lượng cho phép.",
+                413,
+              ),
+            );
+            return;
+          }
+          chunks.push(chunk);
+        });
+
+        res.on("end", () => {
+          if (aborted) return;
+          resolve(new Response(Buffer.concat(chunks), { status, headers }));
+        });
+
+        res.on("error", () => {
+          if (aborted) return;
+          reject(
+            new UrlSecurityError(
+              "FETCH_FAILED",
+              "Không thể đọc dữ liệu từ website nguồn.",
+              502,
+            ),
+          );
+        });
+      },
+    );
+
+    req.on("timeout", () => {
+      req.destroy();
+      reject(
+        new UrlSecurityError(
+          "FETCH_TIMEOUT",
+          "Hết thời gian chờ khi kết nối tới website nguồn.",
+          504,
+        ),
+      );
+    });
+
+    req.on("error", (err) => {
+      if (err instanceof UrlSecurityError) {
+        reject(err);
+        return;
+      }
+      reject(
+        new UrlSecurityError(
+          "FETCH_FAILED",
+          "Không thể kết nối tới website nguồn.",
+          502,
+        ),
+      );
+    });
+
+    req.end();
+  });
 }
 
 export async function secureFetchHtml(
@@ -238,48 +371,50 @@ export async function secureFetchHtml(
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
   const dnsLookup = options.dnsLookup ?? defaultDnsLookup;
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = options.fetchImpl;
 
   let currentUrl = validatePublicUrl(rawUrl);
   const visitedUrls = new Set<string>([currentUrl.toString()]);
   let redirectCount = 0;
 
   while (true) {
-    await resolveAndValidateHost(currentUrl.hostname, dnsLookup);
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const pinned = await resolveAndValidateHost(currentUrl.hostname, dnsLookup);
 
     let response: Response;
-    try {
-      response = await fetchImpl(currentUrl.toString(), {
-        method: "GET",
-        redirect: "manual",
-        signal: controller.signal,
-        headers: {
-          "User-Agent":
-            "RealEstateManagement-LocalCRM/1.0 (+single-url-preview)",
-          Accept:
-            "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1",
-          "Accept-Language": "vi-VN,vi;q=0.9,en;q=0.5",
-        },
-      });
-    } catch (err: unknown) {
-      clearTimeout(timer);
-      if (err instanceof Error && err.name === "AbortError") {
+    if (fetchImpl) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        response = await fetchImpl(currentUrl.toString(), {
+          method: "GET",
+          redirect: "manual",
+          signal: controller.signal,
+          headers: {
+            "User-Agent":
+              "RealEstateManagement-LocalCRM/1.0 (+single-url-preview)",
+            Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1",
+            "Accept-Language": "vi-VN,vi;q=0.9,en;q=0.5",
+          },
+        });
+      } catch (err: unknown) {
+        clearTimeout(timer);
+        if (err instanceof Error && err.name === "AbortError") {
+          throw new UrlSecurityError(
+            "FETCH_TIMEOUT",
+            "Hết thời gian chờ khi kết nối tới website nguồn.",
+            504,
+          );
+        }
         throw new UrlSecurityError(
-          "FETCH_TIMEOUT",
-          "Hết thời gian chờ khi kết nối tới website nguồn.",
-          504,
+          "FETCH_FAILED",
+          "Không thể kết nối tới website nguồn.",
+          502,
         );
+      } finally {
+        clearTimeout(timer);
       }
-      throw new UrlSecurityError(
-        "FETCH_FAILED",
-        "Không thể kết nối tới website nguồn.",
-        502,
-      );
-    } finally {
-      clearTimeout(timer);
+    } else {
+      response = await pinnedNodeFetch(currentUrl, pinned, timeoutMs, maxBytes);
     }
 
     // Handle 3xx redirects manually with full SSRF re-validation

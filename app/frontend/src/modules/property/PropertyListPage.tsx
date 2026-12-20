@@ -908,7 +908,9 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                       <th className="whitespace-nowrap px-2.5 py-2.5">Diện tích</th>
                     )}
                     {visibleColumns.location && (
-                      <th className="whitespace-nowrap px-2.5 py-2.5">Phường / Quận</th>
+                      <th className="whitespace-nowrap px-2.5 py-2.5">
+                        Phường / Quận / TP
+                      </th>
                     )}
                     {visibleColumns.transactionType && (
                       <th className="whitespace-nowrap px-2.5 py-2.5">Giao dịch</th>
@@ -1008,12 +1010,33 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                         )}
                         {visibleColumns.location && (
                           <td
-                            className="max-w-[160px] truncate px-2.5 py-2 text-slate-600"
+                            className="min-w-[170px] px-2.5 py-2 text-slate-600"
                             title={
                               prop.location?.fullAddress || locationSummary || ""
                             }
                           >
-                            {locationSummary || prop.location?.province || "—"}
+                            {(() => {
+                              const parts = locationSummary
+                                .split(",")
+                                .map((s) => s.trim())
+                                .filter(Boolean);
+                              if (parts.length === 0) return "—";
+                              if (parts.length === 1) {
+                                return <span className="text-xs">{parts[0]}</span>;
+                              }
+                              const city = parts[parts.length - 1];
+                              const sub = parts.slice(0, -1).join(", ");
+                              return (
+                                <div className="leading-tight">
+                                  <div className="text-xs font-medium text-slate-800">
+                                    {sub}
+                                  </div>
+                                  <div className="text-[11px] text-slate-500">
+                                    {city}
+                                  </div>
+                                </div>
+                              );
+                            })()}
                           </td>
                         )}
                         {visibleColumns.transactionType && (

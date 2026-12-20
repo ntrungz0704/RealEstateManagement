@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import * as schema from "../../core/db/schema.js";
@@ -96,7 +96,7 @@ export class CollectionService {
   private readonly registry: AdapterRegistry;
   private readonly idempotencyCache = new Map<
     string,
-    { result: unknown; expiresAt: number }
+    { payloadHash: string; result: unknown; expiresAt: number }
   >();
 
   constructor(
@@ -112,11 +112,25 @@ export class CollectionService {
     return this.registry;
   }
 
-  private getCachedIdempotency<T>(key: string | null | undefined): T | null {
+  private hashPayload(payload: unknown): string {
+    return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
+  }
+
+  private getCachedIdempotency<T>(
+    key: string | null | undefined,
+    payloadHash: string,
+  ): T | null {
     if (!key) return null;
     const now = this.clock().getTime();
     const hit = this.idempotencyCache.get(key);
     if (hit && hit.expiresAt > now) {
+      if (hit.payloadHash !== payloadHash) {
+        throw new CollectionError(
+          "IDEMPOTENCY_KEY_CONFLICT",
+          "Idempotency key đã được sử dụng cho một yêu cầu với dữ liệu khác.",
+          409,
+        );
+      }
       return hit.result as T;
     }
     if (hit) this.idempotencyCache.delete(key);
@@ -125,11 +139,13 @@ export class CollectionService {
 
   private setCachedIdempotency(
     key: string | null | undefined,
+    payloadHash: string,
     result: unknown,
   ): void {
     if (!key) return;
     const now = this.clock().getTime();
     this.idempotencyCache.set(key, {
+      payloadHash,
       result,
       expiresAt: now + 10 * 60 * 1000, // 10 minutes
     });
@@ -291,11 +307,20 @@ export class CollectionService {
     sourceRecordId: string;
     idempotentReplay: boolean;
   }> {
+    const payloadHash = this.hashPayload({
+      op: "create",
+      sourceUrl: input.sourceUrl,
+      title: input.title,
+      transactionType: input.transactionType,
+      propertyTypeCode: input.propertyTypeCode,
+      priceVnd: input.priceVnd ?? null,
+      areaSqm: input.areaSqm ?? null,
+    });
     const cached = this.getCachedIdempotency<{
       propertyId: string;
       propertyCode: string;
       sourceRecordId: string;
-    }>(input.idempotencyKey);
+    }>(input.idempotencyKey, payloadHash);
     if (cached) {
       return { ...cached, idempotentReplay: true };
     }
@@ -413,7 +438,7 @@ export class CollectionService {
       return { propertyId, propertyCode, sourceRecordId };
     });
 
-    this.setCachedIdempotency(input.idempotencyKey, result);
+    this.setCachedIdempotency(input.idempotencyKey, payloadHash, result);
     return { ...result, idempotentReplay: false };
   }
 
@@ -422,10 +447,16 @@ export class CollectionService {
     sourceRecordId: string;
     idempotentReplay: boolean;
   }> {
+    const payloadHash = this.hashPayload({
+      op: "link",
+      sourceUrl: input.sourceUrl,
+      propertyId: input.propertyId,
+      sourceId: input.sourceId ?? null,
+    });
     const cached = this.getCachedIdempotency<{
       propertyId: string;
       sourceRecordId: string;
-    }>(input.idempotencyKey);
+    }>(input.idempotencyKey, payloadHash);
     if (cached) {
       return { ...cached, idempotentReplay: true };
     }
@@ -502,7 +533,7 @@ export class CollectionService {
       propertyId: result.propertyId,
       sourceRecordId: result.sourceRecordId,
     };
-    this.setCachedIdempotency(input.idempotencyKey, out);
+    this.setCachedIdempotency(input.idempotencyKey, payloadHash, out);
     return { ...out, idempotentReplay: result.replayed };
   }
 }
