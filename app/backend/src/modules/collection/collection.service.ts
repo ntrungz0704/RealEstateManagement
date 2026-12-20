@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import * as schema from "../../core/db/schema.js";
 import {
   properties,
   propertyHistory,
   propertyLocations,
+  propertySequences,
   propertySources,
   propertyTypeConfigs,
   sourceRecords,
@@ -367,7 +368,17 @@ export class CollectionService {
           if (n > maxNum) maxNum = n;
         }
       }
-      const propertyCode = `BDS-${String(maxNum + 1).padStart(4, "0")}`;
+      const nextNum = maxNum + 1;
+      const propertyCode = `BDS-${String(nextNum).padStart(4, "0")}`;
+      await tx
+        .insert(propertySequences)
+        .values({ name: "BDS", nextVal: nextNum + 1 })
+        .onConflictDoUpdate({
+          target: propertySequences.name,
+          set: {
+            nextVal: sql`CASE WHEN ${propertySequences.nextVal} < ${nextNum + 1} THEN ${nextNum + 1} ELSE ${propertySequences.nextVal} END`,
+          },
+        });
       const propertyId = randomUUID();
       const sourceRecordId = randomUUID();
       const nowIso = this.clock().toISOString();
