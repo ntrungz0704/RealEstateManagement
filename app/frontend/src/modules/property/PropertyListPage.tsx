@@ -74,7 +74,9 @@ type ColumnKey =
   | "price"
   | "unitPrice"
   | "area"
-  | "location"
+  | "ward"
+  | "district"
+  | "province"
   | "transactionType"
   | "propertyType"
   | "availability"
@@ -87,7 +89,9 @@ const COLUMN_DEFS: Array<{ key: ColumnKey; label: string; defaultOn: boolean }> 
   { key: "price", label: "Giá chào", defaultOn: true },
   { key: "unitPrice", label: "Giá / m²", defaultOn: true },
   { key: "area", label: "Diện tích", defaultOn: true },
-  { key: "location", label: "Phường / Quận", defaultOn: true },
+  { key: "ward", label: "Phường / Xã", defaultOn: true },
+  { key: "district", label: "Quận / Huyện", defaultOn: true },
+  { key: "province", label: "Tỉnh / TP", defaultOn: true },
   { key: "availability", label: "Khả dụng", defaultOn: true },
   { key: "source", label: "Nguồn & Xác minh", defaultOn: true },
   { key: "maps", label: "Maps & Nguồn gốc", defaultOn: true },
@@ -157,6 +161,47 @@ function normalizeAddressParts(
     }
   }
   return result.join(", ");
+}
+
+function extractAdminLevels(loc: PropertyProfile["location"]): {
+  ward: string | null;
+  district: string | null;
+  province: string | null;
+} {
+  if (!loc) return { ward: null, district: null, province: null };
+  let ward = loc.ward?.trim() || null;
+  let district = loc.district?.trim() || null;
+  let province = loc.province?.trim() || null;
+
+  // If district contains comma-separated parts (e.g. "Bình Hưng Hòa, TP Hồ Chí Minh"), split cleanly
+  if (district && district.includes(",")) {
+    const parts = district
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const last = parts[parts.length - 1] ?? "";
+    if (!province && /^(tp\.?\s*|thành phố|tỉnh)\b/i.test(last)) {
+      province = last;
+      parts.pop();
+    }
+    const remaining = parts.filter(
+      (p) => !ward || p.toLowerCase() !== ward.toLowerCase(),
+    );
+    district = remaining.length > 0 ? remaining.join(", ") : null;
+  }
+
+  // Deduplicate if district equals ward or province
+  if (district && ward && district.toLowerCase() === ward.toLowerCase()) {
+    district = null;
+  }
+  if (district && province && district.toLowerCase() === province.toLowerCase()) {
+    district = null;
+  }
+  if (ward && province && ward.toLowerCase() === province.toLowerCase()) {
+    ward = null;
+  }
+
+  return { ward, district, province };
 }
 
 function buildGoogleMapsUrl(prop: PropertyProfile): string {
@@ -907,9 +952,19 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                     {visibleColumns.area && (
                       <th className="whitespace-nowrap px-2.5 py-2.5">Diện tích</th>
                     )}
-                    {visibleColumns.location && (
+                    {visibleColumns.ward && (
                       <th className="whitespace-nowrap px-2.5 py-2.5">
-                        Phường / Quận / TP
+                        Phường / Xã
+                      </th>
+                    )}
+                    {visibleColumns.district && (
+                      <th className="whitespace-nowrap px-2.5 py-2.5">
+                        Quận / Huyện
+                      </th>
+                    )}
+                    {visibleColumns.province && (
+                      <th className="whitespace-nowrap px-2.5 py-2.5">
+                        Tỉnh / TP
                       </th>
                     )}
                     {visibleColumns.transactionType && (
@@ -949,11 +1004,7 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                       prop.location?.province,
                     ]);
 
-                    const locationSummary = normalizeAddressParts([
-                      prop.location?.ward,
-                      prop.location?.district,
-                      prop.location?.province,
-                    ]);
+                    const adminLevels = extractAdminLevels(prop.location);
 
                     return (
                       <tr key={prop.id} className="hover:bg-slate-50/80">
@@ -1008,35 +1059,19 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                             {prop.areaSqm !== null ? `${prop.areaSqm} m²` : "—"}
                           </td>
                         )}
-                        {visibleColumns.location && (
-                          <td
-                            className="min-w-[170px] px-2.5 py-2 text-slate-600"
-                            title={
-                              prop.location?.fullAddress || locationSummary || ""
-                            }
-                          >
-                            {(() => {
-                              const parts = locationSummary
-                                .split(",")
-                                .map((s) => s.trim())
-                                .filter(Boolean);
-                              if (parts.length === 0) return "—";
-                              if (parts.length === 1) {
-                                return <span className="text-xs">{parts[0]}</span>;
-                              }
-                              const city = parts[parts.length - 1];
-                              const sub = parts.slice(0, -1).join(", ");
-                              return (
-                                <div className="leading-tight">
-                                  <div className="text-xs font-medium text-slate-800">
-                                    {sub}
-                                  </div>
-                                  <div className="text-[11px] text-slate-500">
-                                    {city}
-                                  </div>
-                                </div>
-                              );
-                            })()}
+                        {visibleColumns.ward && (
+                          <td className="whitespace-nowrap px-2.5 py-2 text-slate-700">
+                            {adminLevels.ward ?? "—"}
+                          </td>
+                        )}
+                        {visibleColumns.district && (
+                          <td className="whitespace-nowrap px-2.5 py-2 text-slate-700">
+                            {adminLevels.district ?? "—"}
+                          </td>
+                        )}
+                        {visibleColumns.province && (
+                          <td className="whitespace-nowrap px-2.5 py-2 text-slate-600">
+                            {adminLevels.province ?? "—"}
                           </td>
                         )}
                         {visibleColumns.transactionType && (
