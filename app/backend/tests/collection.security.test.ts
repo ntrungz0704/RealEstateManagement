@@ -54,10 +54,38 @@ describe("WP-08 Security — URL Validation & SSRF Protection", () => {
     }
   });
 
-  it("blocks DNS resolving to a private IP", async () => {
+  it("blocks DNS resolving to a private IP, mixed public+private DNS, and DNS rebinding sequence", async () => {
     await expect(
       secureFetchHtml("https://evil.example.com/listing", {
         dnsLookup: async () => [{ address: "192.168.1.50", family: 4 }],
+      }),
+    ).rejects.toMatchObject({ code: "URL_SSRF_BLOCKED" });
+
+    // Mixed public + private records must fail closed
+    await expect(
+      secureFetchHtml("https://mixed.example.com/listing", {
+        dnsLookup: async () => [
+          { address: "93.184.216.34", family: 4 },
+          { address: "10.0.0.5", family: 4 },
+        ],
+      }),
+    ).rejects.toMatchObject({ code: "URL_SSRF_BLOCKED" });
+
+    // DNS rebinding across redirect: 1st hop public, 2nd hop resolves to private IP
+    let calls = 0;
+    await expect(
+      secureFetchHtml("https://rebind.example.com/step1", {
+        dnsLookup: async () => {
+          calls += 1;
+          return calls === 1
+            ? [{ address: "93.184.216.34", family: 4 }]
+            : [{ address: "127.0.0.1", family: 4 }];
+        },
+        fetchImpl: async () =>
+          new Response(null, {
+            status: 302,
+            headers: { location: "https://rebind.example.com/step2" },
+          }),
       }),
     ).rejects.toMatchObject({ code: "URL_SSRF_BLOCKED" });
   });

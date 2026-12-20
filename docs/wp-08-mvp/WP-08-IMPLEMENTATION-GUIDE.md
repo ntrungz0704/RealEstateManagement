@@ -21,8 +21,10 @@ WP-08 implements a secure, single-URL property collection pipeline integrated in
 Implemented in `app/backend/src/modules/collection/url-security.ts`:
 - **Protocol & Credentials:** Strictly `http:` / `https:`; rejects `file:`, `ftp:`, `javascript:`, and URLs with `username`/`password`.
 - **Host & IP Blocking:** Blocks `localhost`, `*.localhost`, `*.local`, `*.internal`, `metadata.google.internal`, IPv4 loopback/private/link-local/CGNAT/multicast/reserved (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, etc.), IPv6 loopback/ULA/link-local/multicast (`::1`, `fc00::/7`, `fe80::/10`, `ff00::/8`), and IPv4-mapped IPv6 (`::ffff:*`).
-- **DNS Validation:** Resolves DNS (`all: true`) before connecting and blocks if any resolved IP is private/internal.
-- **Redirect, Timeout, Size & Content-Type:** Manual redirect handling with full SSRF re-validation on every hop, redirect loop detection, max 5 redirects, 10s timeout (`AbortController`), strict `text/html` / `application/xhtml+xml` check, and streaming 2 MB body cap.
+- **DNS Validation & Socket-Level IP Pinning:** Resolves DNS (`all: true`) before connecting, rejects if ANY resolved IP is private/internal (blocking mixed public+private DNS), and pins the exact pre-validated IP at socket connection time via custom `lookup` on Node `http.request`/`https.request` while preserving `Host` header, TLS SNI (`servername`), and `rejectUnauthorized: true`.
+- **Redirect, Timeout, Size & Content-Type:** Manual redirect handling with full SSRF re-validation on every hop, redirect loop detection, max 5 redirects, 10s timeout, strict `text/html` / `application/xhtml+xml` check, URL max length 2048 chars, and streaming 2 MB body cap.
+- **Idempotency Conflict Protection:** Reusing the same `idempotencyKey` with a different payload returns `409 Conflict (IDEMPOTENCY_KEY_CONFLICT)` via SHA-256 payload hashing.
+- **Browser QA (6 Viewports):** Verified `/collection` across `360×800`, `390×844`, `768×1024`, `1024×768`, `1280×800`, `1440×900` — 6/6 PASS, 0 horizontal overflow, 0 console errors.
 
 ## 4. Duplicate Detection (OD-08-05 — TQ-01) & Persistence
 - Reuses `DuplicateService.evaluate()` directly.

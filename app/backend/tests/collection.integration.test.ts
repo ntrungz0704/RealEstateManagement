@@ -130,6 +130,16 @@ describe("WP-08 Integration — Single URL Collection, TQ-01 & Provenance", () =
       expect(create2.json().data.propertyId).toBe(created.propertyId);
       expect(create2.json().data.idempotentReplay).toBe(true);
 
+      // Same idempotencyKey with DIFFERENT payload must return 409 IDEMPOTENCY_KEY_CONFLICT
+      const createConflict = await app.inject({
+        method: "POST",
+        url: "/api/v1/collection/confirm-create",
+        headers: { cookie },
+        payload: { ...createPayload, title: "Tiêu đề khác gây xung đột" },
+      });
+      expect(createConflict.statusCode).toBe(409);
+      expect(createConflict.json().error.code).toBe("IDEMPOTENCY_KEY_CONFLICT");
+
       // 3. Re-scan same listing -> TQ-01 detects duplicate candidate
       const rescan = await app.inject({
         method: "POST",

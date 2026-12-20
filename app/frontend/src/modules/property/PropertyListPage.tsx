@@ -4,6 +4,8 @@ import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Building2,
+  ChevronLeft,
+  ChevronRight,
   Columns3,
   ExternalLink,
   Eye,
@@ -37,6 +39,7 @@ import {
   type VerificationStatus,
 } from "./property.api";
 import { NaturalLanguageSearchBar } from "./NaturalLanguageSearchBar";
+import { buildPaginationRange } from "./pagination";
 import { PropertyFormDrawer } from "./PropertyFormDrawer";
 
 interface PropertyListPageProps {
@@ -74,7 +77,10 @@ type ColumnKey =
   | "price"
   | "unitPrice"
   | "area"
-  | "location"
+  | "ward"
+  | "province"
+  | "contact"
+  | "planning"
   | "transactionType"
   | "propertyType"
   | "availability"
@@ -87,7 +93,10 @@ const COLUMN_DEFS: Array<{ key: ColumnKey; label: string; defaultOn: boolean }> 
   { key: "price", label: "Giá chào", defaultOn: true },
   { key: "unitPrice", label: "Giá / m²", defaultOn: true },
   { key: "area", label: "Diện tích", defaultOn: true },
-  { key: "location", label: "Phường / Quận", defaultOn: true },
+  { key: "ward", label: "Phường / Xã", defaultOn: true },
+  { key: "province", label: "Tỉnh / TP", defaultOn: false },
+  { key: "contact", label: "Đầu chủ / Zalo", defaultOn: true },
+  { key: "planning", label: "Quy hoạch", defaultOn: true },
   { key: "availability", label: "Khả dụng", defaultOn: true },
   { key: "source", label: "Nguồn & Xác minh", defaultOn: true },
   { key: "maps", label: "Maps & Nguồn gốc", defaultOn: true },
@@ -159,6 +168,79 @@ function normalizeAddressParts(
   return result.join(", ");
 }
 
+function extractAdminLevels(loc: PropertyProfile["location"]): {
+  ward: string | null;
+  district: string | null;
+  province: string | null;
+} {
+  if (!loc) return { ward: null, district: null, province: null };
+  let ward = loc.ward?.trim() || null;
+  let district = loc.district?.trim() || null;
+  let province = loc.province?.trim() || null;
+
+  // If district contains comma-separated parts (e.g. "Bình Hưng Hòa, TP Hồ Chí Minh"), split cleanly
+  if (district && district.includes(",")) {
+    const parts = district
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const last = parts[parts.length - 1] ?? "";
+    if (!province && /^(tp\.?\s*|thành phố|tỉnh)\b/i.test(last)) {
+      province = last;
+      parts.pop();
+    }
+    const remaining = parts.filter(
+      (p) => !ward || p.toLowerCase() !== ward.toLowerCase(),
+    );
+    district = remaining.length > 0 ? remaining.join(", ") : null;
+  }
+
+  // Deduplicate if district equals ward or province
+  if (district && ward && district.toLowerCase() === ward.toLowerCase()) {
+    district = null;
+  }
+  if (district && province && district.toLowerCase() === province.toLowerCase()) {
+    district = null;
+  }
+  if (ward && province && ward.toLowerCase() === province.toLowerCase()) {
+    ward = null;
+  }
+
+  return { ward, district, province };
+}
+
+function getCustomFieldValue(
+  prop: PropertyProfile,
+  key: string,
+): string | null {
+  const found = prop.customFields?.find((f) => f.fieldKey === key);
+  const val = found?.fieldValue?.trim();
+  return val && val.length > 0 ? val : null;
+}
+
+function parseOwnerContact(raw: string | null): {
+  name: string | null;
+  phone: string | null;
+} {
+  if (!raw) return { name: null, phone: null };
+  const phoneMatch = raw.match(/(0[35789]\d{8})/);
+  const phone = phoneMatch?.[1] ?? null;
+  const name = raw
+    .replace(/(0[35789]\d{8})/, "")
+    .replace(/[-–|,]+$/g, "")
+    .trim();
+  return { name: name || null, phone };
+}
+
+function buildPlanningUrl(prop: PropertyProfile): string {
+  const query = normalizeAddressParts([
+    prop.location?.fullAddress || prop.title,
+    prop.location?.ward,
+    prop.location?.province,
+  ]);
+  return `https://gisxaydung.tphcm.gov.vn/tracuuttqh?q=${encodeURIComponent(query)}`;
+}
+
 function buildGoogleMapsUrl(prop: PropertyProfile): string {
   const parts = [
     prop.location?.fullAddress || prop.title,
@@ -201,7 +283,7 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
       sortBy: (searchParams.get("sortBy") as PropertySortBy) || "updatedAt",
       sortOrder: (searchParams.get("sortOrder") as SortOrder) || "desc",
       page,
-      pageSize: 20,
+      pageSize: 12,
     };
   }, [searchParams]);
 
@@ -209,6 +291,21 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
   useEffect(() => {
     setKeywordInput(filters.keyword ?? "");
   }, [filters.keyword]);
+
+  const [wardInput, setWardInput] = useState(filters.district ?? "");
+  useEffect(() => {
+    setWardInput(filters.district ?? "");
+  }, [filters.district]);
+
+  useEffect(() => {
+    const trimmed = wardInput.trim();
+    const current = (filters.district ?? "").trim();
+    if (trimmed === current) return;
+    const timer = setTimeout(() => {
+      updateFilterParam({ district: trimmed || undefined });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [wardInput]);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingProperty, setEditingProperty] =
@@ -289,6 +386,7 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
 
   const clearAllFilters = () => {
     setKeywordInput("");
+    setWardInput("");
     setSearchParams(new URLSearchParams());
   };
 
@@ -328,7 +426,7 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
   if (filters.district)
     activeChips.push({
       key: "district",
-      label: `Quận/Huyện: ${filters.district}`,
+      label: `Phường/Xã: ${filters.district}`,
     });
   if (filters.minPrice !== undefined)
     activeChips.push({
@@ -631,10 +729,10 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
 
             <input
               type="text"
-              aria-label="Lọc quận/huyện"
-              value={filters.district ?? ""}
-              onChange={(e) => updateFilterParam({ district: e.target.value })}
-              placeholder="Quận / Huyện..."
+              aria-label="Lọc phường/xã"
+              value={wardInput}
+              onChange={(e) => setWardInput(e.target.value)}
+              placeholder="Phường / Xã..."
               className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
             />
 
@@ -907,8 +1005,25 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                     {visibleColumns.area && (
                       <th className="whitespace-nowrap px-2.5 py-2.5">Diện tích</th>
                     )}
-                    {visibleColumns.location && (
-                      <th className="whitespace-nowrap px-2.5 py-2.5">Phường / Quận</th>
+                    {visibleColumns.ward && (
+                      <th className="whitespace-nowrap px-2.5 py-2.5">
+                        Phường / Xã
+                      </th>
+                    )}
+                    {visibleColumns.province && (
+                      <th className="whitespace-nowrap px-2.5 py-2.5">
+                        Tỉnh / TP
+                      </th>
+                    )}
+                    {visibleColumns.contact && (
+                      <th className="whitespace-nowrap px-2.5 py-2.5">
+                        Đầu chủ / Zalo
+                      </th>
+                    )}
+                    {visibleColumns.planning && (
+                      <th className="whitespace-nowrap px-2.5 py-2.5">
+                        Quy hoạch
+                      </th>
                     )}
                     {visibleColumns.transactionType && (
                       <th className="whitespace-nowrap px-2.5 py-2.5">Giao dịch</th>
@@ -947,11 +1062,22 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                       prop.location?.province,
                     ]);
 
-                    const locationSummary = normalizeAddressParts([
-                      prop.location?.ward,
-                      prop.location?.district,
-                      prop.location?.province,
-                    ]);
+                    const frontage = getCustomFieldValue(prop, "frontage_m");
+                    const floors = getCustomFieldValue(prop, "floors");
+                    const commission = getCustomFieldValue(
+                      prop,
+                      "commission_info",
+                    );
+                    const specChips = [
+                      frontage ? `MT ${frontage}m` : null,
+                      floors ? `${floors} tầng` : null,
+                      commission ? `HH ${commission}` : null,
+                    ].filter((v): v is string => Boolean(v));
+
+                    const ownerContact = parseOwnerContact(
+                      getCustomFieldValue(prop, "owner_manager_info"),
+                    );
+                    const adminLevels = extractAdminLevels(prop.location);
 
                     return (
                       <tr key={prop.id} className="hover:bg-slate-50/80">
@@ -986,6 +1112,18 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                                   {fullAddressLine}
                                 </p>
                               )}
+                            {specChips.length > 0 && (
+                              <div className="mt-1 flex flex-wrap gap-1">
+                                {specChips.map((chip) => (
+                                  <span
+                                    key={chip}
+                                    className="inline-flex rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600"
+                                  >
+                                    {chip}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
                           </td>
                         )}
                         {visibleColumns.price && (
@@ -1006,14 +1144,61 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                             {prop.areaSqm !== null ? `${prop.areaSqm} m²` : "—"}
                           </td>
                         )}
-                        {visibleColumns.location && (
-                          <td
-                            className="max-w-[160px] truncate px-2.5 py-2 text-slate-600"
-                            title={
-                              prop.location?.fullAddress || locationSummary || ""
-                            }
-                          >
-                            {locationSummary || prop.location?.province || "—"}
+                        {visibleColumns.ward && (
+                          <td className="whitespace-nowrap px-2.5 py-2 text-slate-700">
+                            {adminLevels.ward ?? "—"}
+                          </td>
+                        )}
+                        {visibleColumns.province && (
+                          <td className="whitespace-nowrap px-2.5 py-2 text-slate-600">
+                            {adminLevels.province ?? "—"}
+                          </td>
+                        )}
+                        {visibleColumns.contact && (
+                          <td className="whitespace-nowrap px-2.5 py-2">
+                            {ownerContact.name || ownerContact.phone ? (
+                              <div className="space-y-0.5">
+                                {ownerContact.name && (
+                                  <div className="max-w-[135px] truncate text-xs font-semibold text-slate-800">
+                                    {ownerContact.name}
+                                  </div>
+                                )}
+                                {ownerContact.phone && (
+                                  <div className="flex items-center gap-1.5">
+                                    <a
+                                      href={`tel:${ownerContact.phone}`}
+                                      className="font-mono text-[11px] font-medium text-slate-700 hover:text-blue-600 hover:underline"
+                                    >
+                                      {ownerContact.phone}
+                                    </a>
+                                    <a
+                                      href={`https://zalo.me/${ownerContact.phone}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 hover:bg-sky-100"
+                                      title={`Nhắn Zalo ${ownerContact.phone}`}
+                                    >
+                                      Zalo
+                                    </a>
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-slate-400">—</span>
+                            )}
+                          </td>
+                        )}
+                        {visibleColumns.planning && (
+                          <td className="whitespace-nowrap px-2.5 py-2">
+                            <a
+                              href={buildPlanningUrl(prop)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                              title="Tra cứu quy hoạch TP.HCM"
+                            >
+                              Tra QH
+                            </a>
                           </td>
                         )}
                         {visibleColumns.transactionType && (
@@ -1133,13 +1318,22 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
             </div>
 
             {totalPages > 1 && (
-              <div className="flex items-center justify-between border-t border-slate-200 px-4 py-3 text-sm text-slate-600">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3 text-xs text-slate-500">
                 <span>
-                  Trang {page} / {totalPages}
+                  Hiển thị{" "}
+                  <strong className="text-slate-800">
+                    {(page - 1) * (filters.pageSize ?? 12) + 1}–
+                    {Math.min(page * (filters.pageSize ?? 12), total)}
+                  </strong>{" "}
+                  / {total.toLocaleString("vi-VN")} BĐS
                 </span>
-                <div className="flex gap-2">
+                <nav
+                  aria-label="Phân trang danh sách BĐS"
+                  className="inline-flex items-center gap-1"
+                >
                   <button
                     type="button"
+                    aria-label="Trang trước"
                     disabled={page <= 1}
                     onClick={() =>
                       updateFilterParam(
@@ -1147,12 +1341,39 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                         false,
                       )
                     }
-                    className="rounded border border-slate-300 px-3 py-1 disabled:opacity-40"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    Trước
+                    <ChevronLeft className="h-4 w-4" />
                   </button>
+                  {buildPaginationRange(page, totalPages, 4).map((item, idx) =>
+                    item === "..." ? (
+                      <span
+                        key={`ellipsis-${idx}`}
+                        className="inline-flex h-8 w-8 items-center justify-center text-slate-400"
+                      >
+                        ...
+                      </span>
+                    ) : (
+                      <button
+                        key={item}
+                        type="button"
+                        aria-current={item === page ? "page" : undefined}
+                        onClick={() =>
+                          updateFilterParam({ page: String(item) }, false)
+                        }
+                        className={`inline-flex h-8 min-w-[32px] items-center justify-center rounded-lg px-2 text-xs font-semibold transition-colors ${
+                          item === page
+                            ? "bg-blue-600 text-white shadow-sm"
+                            : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        {item}
+                      </button>
+                    ),
+                  )}
                   <button
                     type="button"
+                    aria-label="Trang sau"
                     disabled={page >= totalPages}
                     onClick={() =>
                       updateFilterParam(
@@ -1160,11 +1381,11 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                         false,
                       )
                     }
-                    className="rounded border border-slate-300 px-3 py-1 disabled:opacity-40"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    Sau
+                    <ChevronRight className="h-4 w-4" />
                   </button>
-                </div>
+                </nav>
               </div>
             )}
           </div>
