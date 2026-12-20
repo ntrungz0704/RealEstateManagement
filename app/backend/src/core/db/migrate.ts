@@ -648,3 +648,136 @@ export async function applyFollowUpMigrations(client: Client): Promise<void> {
     ON shortlist_items(created_at DESC, id ASC)
   `);
 }
+
+/**
+ * Applies WP-11B Phase 1 tables (deals, deal_history, property_viewings),
+ * indexes, constraints, and DEAL sequence seed idempotently.
+ * Note: Sequential DDL is idempotent via IF NOT EXISTS / INSERT OR IGNORE,
+ * not wrapped in an atomic down-migration framework.
+ */
+export async function applyDealAndViewingMigrations(
+  client: Client,
+): Promise<void> {
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS deals (
+      id TEXT PRIMARY KEY,
+      code TEXT NOT NULL UNIQUE,
+      property_id TEXT NOT NULL REFERENCES properties(id) ON DELETE RESTRICT,
+      primary_customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE RESTRICT,
+      co_buyer_notes TEXT,
+      transaction_type TEXT NOT NULL DEFAULT 'SALE'
+        CHECK (transaction_type IN ('SALE', 'RENT')),
+      status TEXT NOT NULL DEFAULT 'NEGOTIATING'
+        CHECK (status IN ('NEGOTIATING', 'DEPOSIT', 'CONTRACTED', 'COMPLETED', 'CANCELLED', 'LOST')),
+      asking_price_vnd INTEGER
+        CHECK (asking_price_vnd IS NULL OR asking_price_vnd >= 0),
+      agreed_price_vnd INTEGER
+        CHECK (agreed_price_vnd IS NULL OR agreed_price_vnd >= 0),
+      deposit_amount_vnd INTEGER
+        CHECK (deposit_amount_vnd IS NULL OR deposit_amount_vnd >= 0),
+      deposit_date TEXT,
+      contract_date TEXT,
+      opened_at TEXT NOT NULL,
+      completed_at TEXT,
+      closed_at TEXT,
+      failure_reason TEXT,
+      failure_note TEXT,
+      notes TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT
+    )
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_deals_property
+    ON deals(property_id)
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_deals_customer
+    ON deals(primary_customer_id)
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_deals_status
+    ON deals(status)
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_deals_deleted_at
+    ON deals(deleted_at)
+  `);
+
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS deal_history (
+      id TEXT PRIMARY KEY,
+      deal_id TEXT NOT NULL REFERENCES deals(id) ON DELETE RESTRICT,
+      field_name TEXT NOT NULL,
+      old_value TEXT,
+      new_value TEXT,
+      change_reason TEXT,
+      changed_at TEXT NOT NULL
+    )
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_deal_history_deal_id
+    ON deal_history(deal_id, changed_at DESC, id DESC)
+  `);
+
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS property_viewings (
+      id TEXT PRIMARY KEY,
+      customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE RESTRICT,
+      property_id TEXT NOT NULL REFERENCES properties(id) ON DELETE RESTRICT,
+      appointment_id TEXT REFERENCES viewing_appointments(id) ON DELETE SET NULL,
+      deal_id TEXT REFERENCES deals(id) ON DELETE SET NULL,
+      viewed_at TEXT NOT NULL,
+      guide_name TEXT,
+      outcome TEXT NOT NULL DEFAULT 'CONSIDERING'
+        CHECK (outcome IN ('INTERESTED', 'CONSIDERING', 'OFFERED', 'NOT_SUITABLE')),
+      interest_level INTEGER
+        CHECK (interest_level IS NULL OR (interest_level >= 1 AND interest_level <= 5)),
+      offered_price_vnd INTEGER
+        CHECK (offered_price_vnd IS NULL OR offered_price_vnd >= 0),
+      customer_feedback TEXT,
+      rejection_reason TEXT,
+      next_action_note TEXT,
+      notes TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT
+    )
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_viewings_property
+    ON property_viewings(property_id)
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_viewings_customer
+    ON property_viewings(customer_id)
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_viewings_appointment
+    ON property_viewings(appointment_id)
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_viewings_deal
+    ON property_viewings(deal_id)
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_viewings_viewed_at
+    ON property_viewings(viewed_at DESC, id DESC)
+  `);
+
+  await client.execute(`
+    INSERT OR IGNORE INTO property_sequences (name, next_val)
+    VALUES ('DEAL', 1)
+  `);
+}
