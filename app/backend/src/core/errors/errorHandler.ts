@@ -5,6 +5,8 @@ import { MediaSecurityError } from "../../modules/property/mediaStorage.js";
 import { PropertyError } from "../../modules/property/property.service.js";
 import { VerificationError } from "../../modules/property/verification.service.js";
 import { SourceError } from "../../modules/source/source.service.js";
+import { DealError } from "../../modules/deal/deal.service.js";
+import { ViewingError } from "../../modules/viewing/viewing.service.js";
 
 export function registerErrorHandler(
   error:
@@ -14,7 +16,9 @@ export function registerErrorHandler(
     | SourceError
     | PropertyError
     | MediaSecurityError
-    | VerificationError,
+    | VerificationError
+    | DealError
+    | ViewingError,
   _request: FastifyRequest,
   reply: FastifyReply,
 ): void {
@@ -34,7 +38,9 @@ export function registerErrorHandler(
     error instanceof SourceError ||
     error instanceof PropertyError ||
     error instanceof MediaSecurityError ||
-    error instanceof VerificationError
+    error instanceof VerificationError ||
+    error instanceof DealError ||
+    error instanceof ViewingError
   ) {
     void reply.status(error.statusCode).send({
       error: {
