@@ -399,7 +399,7 @@ export const dealCommissions = sqliteTable("deal_commissions", {
     .unique()
     .references(() => deals.id, { onDelete: "restrict" }),
   calcMode: text("calc_mode").notNull().default("PERCENT"),
-  ratePercent: real("rate_percent"),
+  rateBps: integer("rate_bps"),
   fixedAmountVnd: integer("fixed_amount_vnd"),
   expectedGrossVnd: integer("expected_gross_vnd").notNull(),
   splitOutVnd: integer("split_out_vnd").notNull().default(0),
@@ -424,6 +424,10 @@ export const commissionReceipts = sqliteTable("commission_receipts", {
   paymentMethod: text("payment_method").notNull().default("BANK_TRANSFER"),
   payerName: text("payer_name"),
   referenceCode: text("reference_code"),
+  idempotencyKey: text("idempotency_key").unique(),
+  status: text("status").notNull().default("ACTIVE"),
+  voidedAt: text("voided_at"),
+  voidReason: text("void_reason"),
   notes: text("notes"),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
@@ -443,7 +447,8 @@ export const financialTransactions = sqliteTable("financial_transactions", {
   }),
   commissionReceiptId: text("commission_receipt_id")
     .unique()
-    .references(() => commissionReceipts.id, { onDelete: "cascade" }),
+    .references(() => commissionReceipts.id, { onDelete: "restrict" }),
+  status: text("status").notNull().default("ACTIVE"),
   paymentMethod: text("payment_method").notNull().default("BANK_TRANSFER"),
   description: text("description").notNull(),
   notes: text("notes"),
