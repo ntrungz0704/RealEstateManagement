@@ -12,7 +12,7 @@ export function PageContainer({
   return (
     <div
       data-testid="page-container"
-      className={`mx-auto w-full max-w-[1440px] space-y-6 ${className}`.trim()}
+      className={`w-full space-y-6 ${className}`.trim()}
     >
       {children}
     </div>
