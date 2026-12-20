@@ -8,6 +8,7 @@ import {
   applyAuthMigrations,
   applyCustomerMigrations,
   applyDealAndViewingMigrations,
+  applyFinanceMigrations,
   applyFollowUpMigrations,
   applyPropertyMigrations,
   applySourceMigrations,
@@ -54,6 +55,8 @@ import { registerDealRoutes } from "./modules/deal/deal.routes.js";
 import { DealService } from "./modules/deal/deal.service.js";
 import { registerViewingRoutes } from "./modules/viewing/viewing.routes.js";
 import { ViewingService } from "./modules/viewing/viewing.service.js";
+import { registerFinanceRoutes } from "./modules/finance/finance.routes.js";
+import { FinanceService } from "./modules/finance/finance.service.js";
 import { SourceService } from "./modules/source/source.service.js";
 import {
   AuthService,
@@ -157,6 +160,7 @@ export async function buildApp(
   await applyCustomerMigrations(dbConn.client);
   await applyFollowUpMigrations(dbConn.client);
   await applyDealAndViewingMigrations(dbConn.client);
+  await applyFinanceMigrations(dbConn.client);
 
   const authService = new AuthService(
     dbConn.db,
@@ -225,6 +229,8 @@ export async function buildApp(
   registerDealRoutes(app, authService, dealService);
   const viewingService = new ViewingService(dbConn.db);
   registerViewingRoutes(app, authService, viewingService);
+  const financeService = new FinanceService(dbConn, options.clock);
+  registerFinanceRoutes(app, authService, financeService);
   registerBackupRoutes(app, authService, {
     client: dbConn.client,
     trustedDataDir: env.DATA_DIR,

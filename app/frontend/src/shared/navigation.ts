@@ -8,6 +8,7 @@ import {
   Settings,
   Star,
   Users,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { vi } from "./i18n/vi";
@@ -91,6 +92,14 @@ export const MVP_NAV_ITEMS: NavItemConfig[] = [
     group: "crm",
     icon: Briefcase,
     screenId: "DEAL-001",
+  },
+  {
+    id: "finance",
+    path: "/finance",
+    label: "Tài chính & Hoa hồng",
+    group: "crm",
+    icon: Wallet,
+    screenId: "FIN-001",
   },
   {
     id: "settings",

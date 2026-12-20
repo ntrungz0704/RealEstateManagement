@@ -781,3 +781,93 @@ export async function applyDealAndViewingMigrations(
     VALUES ('DEAL', 1)
   `);
 }
+
+/**
+ * Applies WP-11C Commission, Commission Receipts & Brokerage Financial Cashflow tables idempotently.
+ * Enforces OD-11A-03 (split_out_vnd + commission_receipts), OD-11A-04 (deposit excluded from cashflow),
+ * OD-11A-05 (nullable deal_id / property_id), and anti double-counting via UNIQUE commission_receipt_id.
+ */
+export async function applyFinanceMigrations(client: Client): Promise<void> {
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS deal_commissions (
+      id TEXT PRIMARY KEY,
+      deal_id TEXT NOT NULL UNIQUE REFERENCES deals(id) ON DELETE RESTRICT,
+      calc_mode TEXT NOT NULL DEFAULT 'PERCENT' CHECK (calc_mode IN ('PERCENT', 'FIXED')),
+      rate_percent REAL CHECK (rate_percent IS NULL OR (rate_percent >= 0 AND rate_percent <= 100)),
+      fixed_amount_vnd INTEGER CHECK (fixed_amount_vnd IS NULL OR fixed_amount_vnd >= 0),
+      expected_gross_vnd INTEGER NOT NULL CHECK (expected_gross_vnd >= 0),
+      split_out_vnd INTEGER NOT NULL DEFAULT 0 CHECK (split_out_vnd >= 0),
+      expected_net_vnd INTEGER NOT NULL CHECK (expected_net_vnd >= 0),
+      notes TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS commission_receipts (
+      id TEXT PRIMARY KEY,
+      deal_commission_id TEXT NOT NULL REFERENCES deal_commissions(id) ON DELETE RESTRICT,
+      deal_id TEXT NOT NULL REFERENCES deals(id) ON DELETE RESTRICT,
+      amount_vnd INTEGER NOT NULL CHECK (amount_vnd > 0),
+      received_at TEXT NOT NULL,
+      payment_method TEXT NOT NULL DEFAULT 'BANK_TRANSFER' CHECK (payment_method IN ('CASH', 'BANK_TRANSFER', 'OTHER')),
+      payer_name TEXT,
+      reference_code TEXT,
+      notes TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_commission_receipts_deal
+    ON commission_receipts(deal_id, received_at DESC)
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_commission_receipts_commission
+    ON commission_receipts(deal_commission_id)
+  `);
+
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS financial_transactions (
+      id TEXT PRIMARY KEY,
+      type TEXT NOT NULL CHECK (type IN ('INCOME', 'EXPENSE')),
+      category TEXT NOT NULL CHECK (category IN (
+        'COMMISSION', 'MARKETING', 'VIEWING_COST', 'REFERRAL_SPLIT',
+        'OFFICE', 'OTHER_INCOME', 'OTHER_EXPENSE'
+      )),
+      amount_vnd INTEGER NOT NULL CHECK (amount_vnd > 0),
+      occurred_at TEXT NOT NULL,
+      deal_id TEXT REFERENCES deals(id) ON DELETE SET NULL,
+      property_id TEXT REFERENCES properties(id) ON DELETE SET NULL,
+      commission_receipt_id TEXT UNIQUE REFERENCES commission_receipts(id) ON DELETE CASCADE,
+      payment_method TEXT NOT NULL DEFAULT 'BANK_TRANSFER' CHECK (payment_method IN ('CASH', 'BANK_TRANSFER', 'OTHER')),
+      description TEXT NOT NULL,
+      notes TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_fin_tx_occurred
+    ON financial_transactions(occurred_at DESC, id DESC)
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_fin_tx_type_category
+    ON financial_transactions(type, category)
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_fin_tx_deal
+    ON financial_transactions(deal_id)
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_fin_tx_property
+    ON financial_transactions(property_id)
+  `);
+}

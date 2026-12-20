@@ -391,3 +391,64 @@ export const propertyViewings = sqliteTable("property_viewings", {
 });
 
 export type PropertyViewingRow = typeof propertyViewings.$inferSelect;
+
+export const dealCommissions = sqliteTable("deal_commissions", {
+  id: text("id").primaryKey(),
+  dealId: text("deal_id")
+    .notNull()
+    .unique()
+    .references(() => deals.id, { onDelete: "restrict" }),
+  calcMode: text("calc_mode").notNull().default("PERCENT"),
+  ratePercent: real("rate_percent"),
+  fixedAmountVnd: integer("fixed_amount_vnd"),
+  expectedGrossVnd: integer("expected_gross_vnd").notNull(),
+  splitOutVnd: integer("split_out_vnd").notNull().default(0),
+  expectedNetVnd: integer("expected_net_vnd").notNull(),
+  notes: text("notes"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export type DealCommissionRow = typeof dealCommissions.$inferSelect;
+
+export const commissionReceipts = sqliteTable("commission_receipts", {
+  id: text("id").primaryKey(),
+  dealCommissionId: text("deal_commission_id")
+    .notNull()
+    .references(() => dealCommissions.id, { onDelete: "restrict" }),
+  dealId: text("deal_id")
+    .notNull()
+    .references(() => deals.id, { onDelete: "restrict" }),
+  amountVnd: integer("amount_vnd").notNull(),
+  receivedAt: text("received_at").notNull(),
+  paymentMethod: text("payment_method").notNull().default("BANK_TRANSFER"),
+  payerName: text("payer_name"),
+  referenceCode: text("reference_code"),
+  notes: text("notes"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export type CommissionReceiptRow = typeof commissionReceipts.$inferSelect;
+
+export const financialTransactions = sqliteTable("financial_transactions", {
+  id: text("id").primaryKey(),
+  type: text("type").notNull(),
+  category: text("category").notNull(),
+  amountVnd: integer("amount_vnd").notNull(),
+  occurredAt: text("occurred_at").notNull(),
+  dealId: text("deal_id").references(() => deals.id, { onDelete: "set null" }),
+  propertyId: text("property_id").references(() => properties.id, {
+    onDelete: "set null",
+  }),
+  commissionReceiptId: text("commission_receipt_id")
+    .unique()
+    .references(() => commissionReceipts.id, { onDelete: "cascade" }),
+  paymentMethod: text("payment_method").notNull().default("BANK_TRANSFER"),
+  description: text("description").notNull(),
+  notes: text("notes"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export type FinancialTransactionRow = typeof financialTransactions.$inferSelect;

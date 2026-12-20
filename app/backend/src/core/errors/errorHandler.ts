@@ -7,6 +7,7 @@ import { VerificationError } from "../../modules/property/verification.service.j
 import { SourceError } from "../../modules/source/source.service.js";
 import { DealError } from "../../modules/deal/deal.service.js";
 import { ViewingError } from "../../modules/viewing/viewing.service.js";
+import { FinanceError } from "../../modules/finance/finance.service.js";
 
 export function registerErrorHandler(
   error:
@@ -18,7 +19,8 @@ export function registerErrorHandler(
     | MediaSecurityError
     | VerificationError
     | DealError
-    | ViewingError,
+    | ViewingError
+    | FinanceError,
   _request: FastifyRequest,
   reply: FastifyReply,
 ): void {
@@ -40,7 +42,8 @@ export function registerErrorHandler(
     error instanceof MediaSecurityError ||
     error instanceof VerificationError ||
     error instanceof DealError ||
-    error instanceof ViewingError
+    error instanceof ViewingError ||
+    error instanceof FinanceError
   ) {
     void reply.status(error.statusCode).send({
       error: {
