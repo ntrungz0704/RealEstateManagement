@@ -43,7 +43,6 @@ import {
 import { MarketingPostModal } from "./MarketingPostModal";
 import { buildPaginationRange } from "./pagination";
 import { PropertyFormDrawer } from "./PropertyFormDrawer";
-import { evaluatePropertyScore } from "./propertyScoring";
 
 interface PropertyListPageProps {
   onSessionExpired: () => void;
@@ -82,7 +81,6 @@ type ColumnKey =
   | "area"
   | "ward"
   | "province"
-  | "score"
   | "contact"
   | "planning"
   | "marketing"
@@ -100,7 +98,6 @@ const COLUMN_DEFS: Array<{ key: ColumnKey; label: string; defaultOn: boolean }> 
   { key: "area", label: "Diện tích", defaultOn: true },
   { key: "ward", label: "Phường / Xã", defaultOn: true },
   { key: "province", label: "Tỉnh / TP", defaultOn: false },
-  { key: "score", label: "Điểm / Hạng", defaultOn: true },
   { key: "contact", label: "Đầu chủ / Zalo", defaultOn: true },
   { key: "planning", label: "Quy hoạch", defaultOn: true },
   { key: "marketing", label: "Đăng tin", defaultOn: true },
@@ -319,11 +316,11 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
     useState<PropertyProfile | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [showColumnMenu, setShowColumnMenu] = useState(false);
-  const [scoreDetailProp, setScoreDetailProp] =
-    useState<PropertyProfile | null>(null);
   const [marketingProp, setMarketingProp] = useState<PropertyProfile | null>(
     null,
   );
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [exportIncludePii, setExportIncludePii] = useState(false);
   const [searchingSmart, setSearchingSmart] = useState(false);
   const [visibleColumns, setVisibleColumns] =
     useState<Record<ColumnKey, boolean>>(loadSavedColumns);
@@ -504,11 +501,15 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
 
   const [exportingExcel, setExportingExcel] = useState(false);
 
-  async function handleExportExcel() {
+  async function handleExportExcel(includePii: boolean) {
     if (exportingExcel) return;
     setExportingExcel(true);
     try {
       const params = new URLSearchParams();
+      if (includePii) {
+        params.set("includePii", "true");
+        params.set("piiConfirmed", "true");
+      }
       if (filters.keyword) params.set("keyword", filters.keyword);
       if (filters.ftsQuery) params.set("ftsQuery", filters.ftsQuery);
       if (filters.transactionType)
@@ -580,7 +581,10 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
             </button>
             <button
               type="button"
-              onClick={() => void handleExportExcel()}
+              onClick={() => {
+                setExportIncludePii(false);
+                setShowExportModal(true);
+              }}
               disabled={exportingExcel || total === 0}
               className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
               title="Xuất danh sách BĐS theo bộ lọc hiện tại ra file Excel (.xlsx)"
@@ -1118,11 +1122,6 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                         Tỉnh / TP
                       </th>
                     )}
-                    {visibleColumns.score && (
-                      <th className="whitespace-nowrap px-2.5 py-2.5">
-                        Điểm / Hạng
-                      </th>
-                    )}
                     {visibleColumns.contact && (
                       <th className="whitespace-nowrap px-2.5 py-2.5">
                         Đầu chủ / Zalo
@@ -1190,7 +1189,6 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                     const ownerContact = parseOwnerContact(
                       getCustomFieldValue(prop, "owner_manager_info"),
                     );
-                    const scoreInfo = evaluatePropertyScore(prop);
                     const adminLevels = extractAdminLevels(prop.location);
 
                     return (
@@ -1266,25 +1264,6 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                         {visibleColumns.province && (
                           <td className="whitespace-nowrap px-2.5 py-2 text-slate-600">
                             {adminLevels.province ?? "—"}
-                          </td>
-                        )}
-                        {visibleColumns.score && (
-                          <td className="whitespace-nowrap px-2.5 py-2">
-                            <button
-                              type="button"
-                              onClick={() => setScoreDetailProp(prop)}
-                              className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 hover:bg-slate-100"
-                              title="Xem chi tiết tiêu chí chấm điểm & tiện ích xung quanh"
-                            >
-                              <span className="font-mono text-xs font-bold text-slate-900 underline decoration-dotted">
-                                {scoreInfo.score}
-                              </span>
-                              <span
-                                className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${scoreInfo.tierClass}`}
-                              >
-                                {scoreInfo.tier}
-                              </span>
-                            </button>
                           </td>
                         )}
                         {visibleColumns.contact && (
@@ -1548,150 +1527,78 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
           onSessionExpired={onSessionExpired}
         />
 
-        {scoreDetailProp && (() => {
-          const info = evaluatePropertyScore(scoreDetailProp);
-          const owner = parseOwnerContact(
-            getCustomFieldValue(scoreDetailProp, "owner_manager_info"),
-          );
-          const addr = normalizeAddressParts([
-            scoreDetailProp.location?.fullAddress || scoreDetailProp.title,
-            scoreDetailProp.location?.ward,
-            scoreDetailProp.location?.province,
-          ]);
-          return (
+        {showExportModal && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Xác nhận xuất Excel"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+            onClick={() => setShowExportModal(false)}
+          >
             <div
-              role="dialog"
-              aria-modal="true"
-              aria-label={`Chi tiết điểm: ${scoreDetailProp.title}`}
-              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-              onClick={() => setScoreDetailProp(null)}
+              className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl space-y-4"
+              onClick={(e) => e.stopPropagation()}
             >
-              <div
-                className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-5 shadow-xl space-y-4"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900">
-                      Chi tiết điểm: {scoreDetailProp.title}
-                    </h2>
-                    <div className="mt-1 flex items-center gap-2 text-xs text-slate-600">
-                      <span>
-                        Điểm:{" "}
-                        <strong className="text-slate-900">
-                          {info.score}/100
-                        </strong>
-                      </span>
-                      <span>·</span>
-                      <span>Đánh giá:</span>
-                      <span
-                        className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${info.tierClass}`}
-                      >
-                        {info.tier}
-                      </span>
-                    </div>
-                    <p className="mt-1.5 text-xs text-slate-600">
-                      {info.tierSummary}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setScoreDetailProp(null)}
-                    className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
+              <div className="flex items-start justify-between gap-3">
+                <h2 className="text-base font-bold text-slate-900">
+                  Xuất danh sách BĐS ra Excel (.xlsx)
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShowExportModal(false)}
+                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <p className="text-xs text-slate-600">
+                Mặc định file Excel xuất ra <strong>không bao gồm</strong> thông
+                tin cá nhân nhạy cảm (tên, số điện thoại đầu chủ) theo chính
+                sách bảo vệ dữ liệu OD-DATA-06.
+              </p>
+              <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={exportIncludePii}
+                  onChange={(e) => setExportIncludePii(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600"
+                />
+                <span>
+                  Bao gồm thông tin liên hệ đầu chủ (Họ tên, SĐT — dữ liệu PII)
+                </span>
+              </label>
+              {exportIncludePii && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                  <strong>Cảnh báo bảo mật:</strong> File Excel sẽ chứa họ tên
+                  và số điện thoại đầu chủ. Vui lòng lưu trữ an toàn và không
+                  chia sẻ công khai.
                 </div>
-
-                <div className="flex flex-wrap gap-1.5">
-                  <a
-                    href={buildGoogleMapsUrl(scoreDetailProp)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="rounded-md bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100"
-                  >
-                    Mở Maps
-                  </a>
-                  <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`trường học gần ${addr}`)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="rounded-md bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100"
-                  >
-                    Trường học
-                  </a>
-                  <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`chợ siêu thị gần ${addr}`)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="rounded-md bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100"
-                  >
-                    Chợ / Siêu thị
-                  </a>
-                  <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`bệnh viện ủy ban gần ${addr}`)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="rounded-md bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100"
-                  >
-                    Bệnh viện / UBND
-                  </a>
-                  {owner.phone && (
-                    <a
-                      href={`https://zalo.me/${owner.phone}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="rounded-md bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-100"
-                    >
-                      Zalo đầu chủ
-                    </a>
-                  )}
-                </div>
-
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    Dẫn chứng tiêu chí chấm điểm
-                  </div>
-                  {info.breakdown.length === 0 ? (
-                    <p className="text-xs text-slate-500">
-                      Chưa đủ dữ liệu mặt tiền / diện tích / đơn giá để cộng
-                      điểm.
-                    </p>
-                  ) : (
-                    <ul className="space-y-1.5 text-xs">
-                      {info.breakdown.map((item) => (
-                        <li
-                          key={item.label}
-                          className="flex items-center justify-between gap-2"
-                        >
-                          <span className="text-slate-700">
-                            {item.label}{" "}
-                            <span className="text-slate-400">
-                              ({item.evidence})
-                            </span>
-                          </span>
-                          <span className="font-mono font-semibold text-emerald-700">
-                            +{item.points}đ
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setScoreDetailProp(null)}
-                    className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
-                  >
-                    Đóng
-                  </button>
-                </div>
+              )}
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowExportModal(false)}
+                  className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  disabled={exportingExcel}
+                  onClick={async () => {
+                    setShowExportModal(false);
+                    await handleExportExcel(exportIncludePii);
+                  }}
+                  className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  {exportIncludePii
+                    ? "Tôi xác nhận & Xuất kèm PII"
+                    : "Xuất Excel (không PII)"}
+                </button>
               </div>
             </div>
-          );
-        })()}
+          </div>
+        )}
 
         <MarketingPostModal
           property={marketingProp}
