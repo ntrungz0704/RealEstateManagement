@@ -1,14 +1,41 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { FolderPlus, Plus, Search } from "lucide-react";
 import { PageContainer } from "../../components/layout/PageContainer";
 import { PageHeader } from "../../components/layout/PageHeader";
+import { listProperties } from "../property/property.api";
 import {
+  addToShortlist,
   fetchShortlist,
   removeFromShortlist,
   updateShortlistNote,
   type ShortlistItem,
 } from "./shortlistApi";
+
+const FOLDERS_KEY = "rem_shortlist_folders_v1";
+const ITEM_FOLDERS_KEY = "rem_shortlist_item_folders_v1";
+
+function loadFolders(): string[] {
+  try {
+    const raw = localStorage.getItem(FOLDERS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function loadItemFolders(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(ITEM_FOLDERS_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
 
 function formatPriceVnd(price: number | null): string {
   if (price === null) return "—";
@@ -29,6 +56,72 @@ export function ShortlistPage() {
   const [noteDraft, setNoteDraft] = useState("");
   const [noteError, setNoteError] = useState<string | null>(null);
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [folders, setFolders] = useState<string[]>(loadFolders);
+  const [itemFolders, setItemFolders] =
+    useState<Record<string, string>>(loadItemFolders);
+  const [activeFolder, setActiveFolder] = useState<string>("ALL");
+  const [newFolderName, setNewFolderName] = useState("");
+  const [showNewFolder, setShowNewFolder] = useState(false);
+
+  const [quickSearch, setQuickSearch] = useState("");
+  const [showQuickAdd, setShowQuickAdd] = useState(false);
+
+  const quickSearchQuery = useQuery({
+    queryKey: ["shortlist-quick-search", quickSearch],
+    queryFn: () =>
+      listProperties({
+        keyword: quickSearch.trim() || undefined,
+        page: 1,
+        pageSize: 50,
+      }),
+    enabled: showQuickAdd,
+  });
+
+  const addMutation = useMutation({
+    mutationFn: (propertyId: string) => addToShortlist(propertyId),
+    onSuccess: (_res, propertyId) => {
+      if (activeFolder !== "ALL") {
+        const nextMap = { ...itemFolders, [propertyId]: activeFolder };
+        setItemFolders(nextMap);
+        try {
+          localStorage.setItem(ITEM_FOLDERS_KEY, JSON.stringify(nextMap));
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+      void queryClient.invalidateQueries({ queryKey: ["shortlist"] });
+    },
+  });
+
+  const handleCreateFolder = () => {
+    const name = newFolderName.trim();
+    if (!name || folders.includes(name)) return;
+    const next = [...folders, name];
+    setFolders(next);
+    setActiveFolder(name);
+    setNewFolderName("");
+    setShowNewFolder(false);
+    try {
+      localStorage.setItem(FOLDERS_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleAssignFolder = (propertyId: string, folder: string) => {
+    const nextMap = { ...itemFolders };
+    if (!folder) {
+      delete nextMap[propertyId];
+    } else {
+      nextMap[propertyId] = folder;
+    }
+    setItemFolders(nextMap);
+    try {
+      localStorage.setItem(ITEM_FOLDERS_KEY, JSON.stringify(nextMap));
+    } catch {
+      // ignore
+    }
+  };
 
   const shortlistQuery = useQuery({
     queryKey: ["shortlist"],
@@ -83,21 +176,173 @@ export function ShortlistPage() {
   };
 
   const items = shortlistQuery.data ?? [];
+  const filteredItems =
+    activeFolder === "ALL"
+      ? items
+      : items.filter((it) => itemFolders[it.propertyId] === activeFolder);
+  const existingIds = new Set(items.map((it) => it.propertyId));
 
   return (
     <PageContainer>
       <PageHeader
         title="Shortlist"
-        description="Danh sách bất động sản cá nhân đang theo dõi và ghi chú ưu tiên."
         actions={
-          <Link
-            to="/properties"
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            Tìm thêm BĐS
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowQuickAdd((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
+            >
+              <Plus className="h-4 w-4" />
+              Thêm BĐS tại đây
+            </button>
+            <Link
+              to="/properties"
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Tìm thêm BĐS
+            </Link>
+          </div>
         }
       />
+
+      {/* Folder Tabs */}
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setActiveFolder("ALL")}
+          className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+            activeFolder === "ALL"
+              ? "bg-slate-900 text-white"
+              : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+          }`}
+        >
+          Tất cả ({items.length})
+        </button>
+        {folders.map((folder) => {
+          const count = items.filter(
+            (it) => itemFolders[it.propertyId] === folder,
+          ).length;
+          return (
+            <button
+              key={folder}
+              type="button"
+              onClick={() => setActiveFolder(folder)}
+              className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+                activeFolder === folder
+                  ? "bg-blue-600 text-white"
+                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              📁 {folder} ({count})
+            </button>
+          );
+        })}
+        {showNewFolder ? (
+          <div className="flex items-center gap-1.5">
+            <input
+              type="text"
+              value={newFolderName}
+              onChange={(e) => setNewFolderName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleCreateFolder();
+                }
+              }}
+              placeholder="Tên thư mục mới..."
+              className="rounded-lg border border-slate-300 px-2.5 py-1 text-sm focus:border-blue-600 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={handleCreateFolder}
+              className="rounded-lg bg-blue-600 px-3 py-1 text-sm font-medium text-white hover:bg-blue-700"
+            >
+              Tạo
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowNewFolder(false)}
+              className="rounded-lg border border-slate-200 px-2.5 py-1 text-sm text-slate-600"
+            >
+              Hủy
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowNewFolder(true)}
+            className="inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-600 hover:border-blue-400 hover:text-blue-700"
+          >
+            <FolderPlus className="h-4 w-4" />
+            Tạo thư mục
+          </button>
+        )}
+      </div>
+
+      {/* Quick Add Property right inside Shortlist */}
+      {showQuickAdd && (
+        <div className="mb-4 rounded-xl border border-blue-200 bg-blue-50/40 p-4 space-y-3">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <input
+              type="text"
+              value={quickSearch}
+              onChange={(e) => setQuickSearch(e.target.value)}
+              placeholder="Tìm nhanh theo mã BDS-*, tiêu đề, địa chỉ để thêm ngay vào Shortlist..."
+              className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm focus:border-blue-600 focus:outline-none"
+            />
+          </div>
+          <div className="max-h-80 overflow-y-auto divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+            {(quickSearchQuery.data?.items ?? []).map((p) => {
+              const already = existingIds.has(p.id);
+              const addr =
+                p.location?.fullAddress ||
+                [p.location?.ward, p.location?.district, p.location?.province]
+                  .filter(Boolean)
+                  .join(", ");
+              return (
+                <div
+                  key={p.id}
+                  className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm hover:bg-slate-50"
+                >
+                  <div className="min-w-0">
+                    <div>
+                      <span className="font-mono text-xs font-semibold text-slate-500 mr-2">
+                        {p.code}
+                      </span>
+                      <span className="font-medium text-slate-900">
+                        {p.title}
+                      </span>
+                      <span className="ml-2 text-xs font-semibold text-blue-700">
+                        {formatPriceVnd(p.priceVnd)}
+                      </span>
+                      {p.areaSqm !== null && (
+                        <span className="ml-2 text-xs text-slate-500">
+                          · {p.areaSqm} m²
+                        </span>
+                      )}
+                    </div>
+                    {addr && (
+                      <div className="mt-0.5 truncate text-xs text-slate-500">
+                        📍 {addr}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={already || addMutation.isPending}
+                    onClick={() => addMutation.mutate(p.id)}
+                    className="shrink-0 rounded-md bg-blue-600 px-3 py-1 text-xs font-semibold text-white hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-500"
+                  >
+                    {already ? "Đã có" : "+ Thêm"}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {shortlistQuery.isLoading ? (
         <div
@@ -149,7 +394,7 @@ export function ShortlistPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {items.map((item) => {
+              {filteredItems.map((item) => {
                 const isEditing = editingPropertyId === item.propertyId;
                 const isConfirming = confirmRemoveId === item.propertyId;
                 return (
@@ -167,8 +412,28 @@ export function ShortlistPage() {
                           </Link>
                         )}
                       </div>
-                      <div className="mt-0.5 text-xs text-slate-500">
-                        {item.propertyCode ?? "—"}
+                      <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500">
+                        <span>{item.propertyCode ?? "—"}</span>
+                        {folders.length > 0 && (
+                          <select
+                            aria-label="Chọn thư mục Shortlist"
+                            value={itemFolders[item.propertyId] ?? ""}
+                            onChange={(e) =>
+                              handleAssignFolder(
+                                item.propertyId,
+                                e.target.value,
+                              )
+                            }
+                            className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] text-slate-700"
+                          >
+                            <option value="">Chưa phân thư mục</option>
+                            {folders.map((f) => (
+                              <option key={f} value={f}>
+                                📁 {f}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                       </div>
                     </td>
                     <td className="px-4 py-3 text-slate-700">
@@ -197,11 +462,17 @@ export function ShortlistPage() {
                           <textarea
                             value={noteDraft}
                             onChange={(e) => setNoteDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" && !e.shiftKey) {
+                                e.preventDefault();
+                                handleSaveNote(item.propertyId);
+                              }
+                            }}
                             rows={2}
                             maxLength={520}
                             aria-label="Ghi chú Shortlist"
-                            className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:border-slate-500 focus:outline-none"
-                            placeholder="Nhập ghi chú (tối đa 500 ký tự)..."
+                            className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-900 focus:border-slate-500 focus:outline-none"
+                            placeholder="Enter để lưu, Shift+Enter để xuống dòng (tối đa 500 ký tự)..."
                           />
                           <div className="flex items-center justify-between text-[11px] text-slate-500">
                             <span>{noteDraft.trim().length}/500</span>

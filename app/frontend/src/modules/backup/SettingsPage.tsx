@@ -102,7 +102,6 @@ export function SettingsPage() {
     <PageContainer>
       <PageHeader
         title="Cài đặt — Sao lưu & Khôi phục"
-        description="Quản lý bản sao lưu cục bộ (DATA_DIR/backups). Dung lượng lưu trữ có thể tăng theo thời gian."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <label className="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">

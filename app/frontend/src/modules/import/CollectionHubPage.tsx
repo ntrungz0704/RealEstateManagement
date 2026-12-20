@@ -15,7 +15,6 @@ export function CollectionHubPage() {
       <div className="space-y-6">
         <PageHeader
           title="Thu thập & Nhập dữ liệu"
-          description="Nhập nguồn hàng từ Excel/CSV theo chuẩn an toàn dữ liệu và rà soát bản ghi trùng lặp."
           badge={
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
               <ShieldCheck className="h-3.5 w-3.5" />

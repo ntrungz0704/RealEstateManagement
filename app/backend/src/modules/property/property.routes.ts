@@ -184,11 +184,20 @@ export function registerPropertyRoutes(
       const allowPii =
         rawQuery.includePii === "true" && rawQuery.piiConfirmed === "true";
       const query = listQuerySchema.parse(request.query);
-      const result = await propertyService.listProperties({
-        ...query,
-        page: 1,
-        pageSize: 5000,
-      });
+      const allItems = [];
+      let currentPage = 1;
+      let totalPages = 1;
+      do {
+        const pageRes = await propertyService.listProperties({
+          ...query,
+          page: currentPage,
+          pageSize: 100,
+        });
+        allItems.push(...pageRes.items);
+        totalPages = pageRes.pagination.totalPages;
+        currentPage += 1;
+      } while (currentPage <= totalPages && allItems.length < 20000);
+      const result = { items: allItems };
 
       const wb = new ExcelJS.Workbook();
       wb.creator = "RealEstateManagement";
