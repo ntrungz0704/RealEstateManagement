@@ -14,6 +14,7 @@ import { AccountSettingsPage } from "./modules/settings/AccountSettingsPage";
 import { SourceDetailPage } from "./modules/source/SourceDetailPage";
 import { SourceListPage } from "./modules/source/SourceListPage";
 import { ImportWizardPage } from "./modules/import/ImportWizardPage";
+import { CollectionHubPage } from "./modules/import/CollectionHubPage";
 import { CustomersPage } from "./modules/customer/CustomersPage";
 import { SettingsPage } from "./modules/backup/SettingsPage";
 import { DashboardPage } from "./modules/dashboard/DashboardPage";
@@ -22,7 +23,6 @@ import { DealsPage } from "./modules/deal/DealsPage";
 import { DealDetailPage } from "./modules/deal/DealDetailPage";
 import { ViewingsPage } from "./modules/viewing/ViewingsPage";
 import { DuplicateReviewPage } from "./modules/duplicate/DuplicateReviewPage";
-import { PlaceholderPage } from "./modules/workspace/PlaceholderPage";
 import { vi } from "./shared/i18n/vi";
 
 export function AppRoutes() {
@@ -140,15 +140,7 @@ export function AppRoutes() {
             }
           />
           <Route path="/shortlist" element={<ShortlistPage />} />
-          <Route
-            path="/collection"
-            element={
-              <PlaceholderPage
-                title={vi.navItems.collection}
-                screenId="COLL-001"
-              />
-            }
-          />
+          <Route path="/collection" element={<CollectionHubPage />} />
           <Route path="/collection/import" element={<ImportWizardPage />} />
           <Route path="/duplicates" element={<DuplicateReviewPage />} />
           <Route path="/import" element={<ImportWizardPage />} />
