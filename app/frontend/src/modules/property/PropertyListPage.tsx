@@ -570,27 +570,29 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
         {!listQuery.isLoading && !listQuery.isError && items.length > 0 && (
           <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-slate-200 text-sm">
-                <thead className="bg-slate-50 text-left text-xs font-medium uppercase tracking-wider text-slate-500">
+              <table className="min-w-full divide-y divide-slate-200 text-xs">
+                <thead className="bg-slate-50 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                   <tr>
-                    <th className="px-4 py-3">Mã</th>
-                    <th className="px-4 py-3">Tiêu đề</th>
-                    <th className="px-4 py-3">Giao dịch</th>
-                    <th className="px-4 py-3">Loại hình</th>
-                    <th className="px-4 py-3">Giá</th>
-                    <th className="px-4 py-3">Diện tích</th>
-                    <th className="px-4 py-3">Khả dụng</th>
-                    <th className="px-4 py-3">Xác minh</th>
-                    <th className="px-4 py-3 text-right">Thao tác</th>
+                    <th className="whitespace-nowrap px-2.5 py-2">Mã</th>
+                    <th className="px-2.5 py-2">Tiêu đề</th>
+                    <th className="whitespace-nowrap px-2.5 py-2">Giao dịch</th>
+                    <th className="whitespace-nowrap px-2.5 py-2">Loại hình</th>
+                    <th className="whitespace-nowrap px-2.5 py-2">Giá</th>
+                    <th className="whitespace-nowrap px-2.5 py-2">Diện tích</th>
+                    <th className="whitespace-nowrap px-2.5 py-2">Khả dụng</th>
+                    <th className="whitespace-nowrap px-2.5 py-2">Xác minh</th>
+                    <th className="sticky right-0 whitespace-nowrap bg-slate-50 px-2.5 py-2 text-right shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)]">
+                      Thao tác
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {items.map((prop) => (
                     <tr key={prop.id} className="hover:bg-slate-50">
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-slate-700">
+                      <td className="whitespace-nowrap px-2.5 py-2 font-mono text-xs font-semibold text-slate-700">
                         {prop.code}
                       </td>
-                      <td className="px-4 py-3 font-medium text-slate-900">
+                      <td className="max-w-[220px] truncate px-2.5 py-2 font-medium text-slate-900">
                         <button
                           type="button"
                           onClick={() =>
@@ -600,35 +602,42 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                               },
                             })
                           }
-                          className="text-left hover:underline"
+                          className="truncate text-left hover:underline"
+                          title={prop.title}
                         >
                           {prop.title}
                         </button>
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-600">
+                      <td className="whitespace-nowrap px-2.5 py-2 text-slate-600">
                         {TRANSACTION_TYPE_LABELS[prop.transactionType]}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-600">
+                      <td className="whitespace-nowrap px-2.5 py-2 text-slate-600">
                         {typeLabelMap.get(prop.propertyTypeCode) ??
                           prop.propertyTypeCode}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-900">
+                      <td className="whitespace-nowrap px-2.5 py-2 font-semibold tabular-nums text-slate-900">
                         {formatVnd(prop.priceVnd)}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-600">
+                      <td className="whitespace-nowrap px-2.5 py-2 tabular-nums text-slate-600">
                         {prop.areaSqm !== null ? `${prop.areaSqm} m²` : "—"}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3">
-                        <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+                      <td className="whitespace-nowrap px-2.5 py-2">
+                        <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
                           {AVAILABILITY_STATUS_LABELS[prop.availabilityStatus]}
                         </span>
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3">
-                        <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+                      <td className="whitespace-nowrap px-2.5 py-2">
+                        <span
+                          className={
+                            prop.verificationStatus === "VERIFIED"
+                              ? "inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700"
+                              : "inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800"
+                          }
+                        >
                           {VERIFICATION_STATUS_LABELS[prop.verificationStatus]}
                         </span>
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right">
+                      <td className="sticky right-0 whitespace-nowrap bg-white px-2.5 py-2 text-right shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)]">
                         <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
