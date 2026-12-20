@@ -120,42 +120,6 @@ export function scanCollectionUrl(url: string): Promise<ScanUrlResponse> {
   return apiPost<ScanUrlResponse>("/api/v1/collection/scan", { url });
 }
 
-export interface CollectionExcelExportItem {
-  sourceUrl: string;
-  title: string;
-  transactionType: string;
-  propertyTypeCode: string;
-  priceVnd?: number | null;
-  areaSqm?: number | null;
-  ward?: string | null;
-  province?: string | null;
-  fullAddress?: string | null;
-  notes?: string | null;
-}
-
-export async function downloadCollectionExcel(
-  items: CollectionExcelExportItem[],
-): Promise<void> {
-  const response = await fetch("/api/v1/collection/export-excel", {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ items }),
-  });
-  if (!response.ok) {
-    throw new Error(`Xuất file Excel thất bại (${response.status}).`);
-  }
-  const blob = await response.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `quet-url-bds-${new Date().toISOString().slice(0, 10)}.xlsx`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-}
-
 export function confirmCreateFromUrl(payload: ConfirmCreatePayload): Promise<{
   propertyId: string;
   propertyCode: string;
