@@ -23,7 +23,7 @@ export function Topbar({
   const [notiOpen, setNotiOpen] = useState(false);
 
   return (
-    <header className="relative z-20 flex h-13 items-center justify-between gap-2 border-b border-border-subtle bg-surface px-3 py-2 sm:px-4 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-center lg:gap-3">
+    <header className="sticky top-0 z-20 flex h-13 items-center justify-between gap-2 border-b border-border-subtle bg-surface px-3 py-2 sm:px-4 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-center lg:gap-3">
       {/* Left: Mobile menu button + Breadcrumb */}
       <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
         <button

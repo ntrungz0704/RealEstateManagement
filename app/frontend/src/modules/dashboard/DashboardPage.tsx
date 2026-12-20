@@ -1,4 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
+import {
+  AlertCircle,
+  Building2,
+  Calendar,
+  TrendingUp,
+  Users,
+  Wallet,
+} from "lucide-react";
 import { Link } from "react-router-dom";
 import { PageContainer } from "../../components/layout/PageContainer";
 import { PageHeader } from "../../components/layout/PageHeader";
@@ -90,51 +98,119 @@ export function DashboardPage() {
               {data.sectionErrors.kpis}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Link
-                to="/properties"
-                className="rounded-xl border border-slate-200 bg-white p-4 hover:border-slate-300"
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <Link
+                  to="/properties"
+                  className="flex items-start justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-shadow hover:border-blue-300 hover:shadow-md"
+                >
+                  <div>
+                    <p className="text-xs font-medium text-slate-500">
+                      BĐS đang quản lý
+                    </p>
+                    <p className="mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
+                      {data.kpis.activeProperties.toLocaleString("vi-VN")}
+                    </p>
+                  </div>
+                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+                    <Building2 className="h-5 w-5" />
+                  </div>
+                </Link>
+                <Link
+                  to="/customers"
+                  className="flex items-start justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-shadow hover:border-emerald-300 hover:shadow-md"
+                >
+                  <div>
+                    <p className="text-xs font-medium text-slate-500">
+                      Khách hàng đang theo dõi
+                    </p>
+                    <p className="mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
+                      {data.kpis.activeCustomers.toLocaleString("vi-VN")}
+                    </p>
+                  </div>
+                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                    <Users className="h-5 w-5" />
+                  </div>
+                </Link>
+                <Link
+                  to="/customers"
+                  className="flex items-start justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-shadow hover:border-amber-300 hover:shadow-md"
+                >
+                  <div>
+                    <p className="text-xs font-medium text-slate-500">
+                      Lịch hẹn hôm nay
+                    </p>
+                    <p className="mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
+                      {data.kpis.todayAppointments.toLocaleString("vi-VN")}
+                    </p>
+                  </div>
+                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+                    <Calendar className="h-5 w-5" />
+                  </div>
+                </Link>
+                <Link
+                  to="/customers"
+                  className="flex items-start justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-shadow hover:border-rose-300 hover:shadow-md"
+                >
+                  <div>
+                    <p className="text-xs font-medium text-slate-500">
+                      Việc quá hạn
+                    </p>
+                    <p className="mt-1.5 text-2xl font-bold tabular-nums text-rose-600">
+                      {data.kpis.overdueTasks.toLocaleString("vi-VN")}
+                    </p>
+                  </div>
+                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-rose-50 text-rose-600">
+                    <AlertCircle className="h-5 w-5" />
+                  </div>
+                </Link>
+              </div>
+
+              {/* Cashflow Section — Enterprise Layout (WP-11C Gated, zero fake data) */}
+              <section
+                aria-label="Tổng quan dòng tiền"
+                className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
               >
-                <p className="text-xs font-medium text-slate-500">
-                  BĐS đang quản lý
-                </p>
-                <p className="mt-1 text-2xl font-semibold text-slate-900">
-                  {data.kpis.activeProperties}
-                </p>
-              </Link>
-              <Link
-                to="/customers"
-                className="rounded-xl border border-slate-200 bg-white p-4 hover:border-slate-300"
-              >
-                <p className="text-xs font-medium text-slate-500">
-                  Khách hàng đang theo dõi
-                </p>
-                <p className="mt-1 text-2xl font-semibold text-slate-900">
-                  {data.kpis.activeCustomers}
-                </p>
-              </Link>
-              <Link
-                to="/customers"
-                className="rounded-xl border border-slate-200 bg-white p-4 hover:border-slate-300"
-              >
-                <p className="text-xs font-medium text-slate-500">
-                  Lịch hẹn hôm nay
-                </p>
-                <p className="mt-1 text-2xl font-semibold text-slate-900">
-                  {data.kpis.todayAppointments}
-                </p>
-              </Link>
-              <Link
-                to="/customers"
-                className="rounded-xl border border-slate-200 bg-white p-4 hover:border-slate-300"
-              >
-                <p className="text-xs font-medium text-slate-500">
-                  Việc quá hạn
-                </p>
-                <p className="mt-1 text-2xl font-semibold text-red-600">
-                  {data.kpis.overdueTasks}
-                </p>
-              </Link>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                  <div className="flex items-center gap-2">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white">
+                      <Wallet className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <h2 className="text-sm font-semibold text-slate-900">
+                        Dòng tiền & Hoa hồng cá nhân
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        Sẵn sàng tích hợp WP-11C (không hiển thị số liệu giả)
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
+                    <TrendingUp className="h-3 w-3" />
+                    Chờ kích hoạt WP-11C
+                  </span>
+                </div>
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {[
+                    { label: "Tổng tiền thực nhận", tone: "text-emerald-700" },
+                    { label: "Tổng chi phí thực tế", tone: "text-rose-700" },
+                    { label: "Dòng tiền ròng", tone: "text-slate-900" },
+                    { label: "Hoa hồng còn phải thu", tone: "text-amber-700" },
+                  ].map((item) => (
+                    <div
+                      key={item.label}
+                      className="rounded-lg border border-slate-100 bg-slate-50/70 p-3"
+                    >
+                      <p className="text-xs font-medium text-slate-500">
+                        {item.label}
+                      </p>
+                      <p className={`mt-1 text-lg font-semibold ${item.tone}`}>
+                        —
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </section>
             </div>
           )}
 

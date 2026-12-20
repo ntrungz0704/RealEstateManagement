@@ -20,7 +20,7 @@ export function PageHeader({
     >
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="truncate text-xl font-semibold tracking-tight text-text-primary">
+          <h1 className="truncate text-xl font-bold tracking-tight text-slate-900">
             {title}
           </h1>
           {badge}
