@@ -1,3 +1,4 @@
+import ExcelJS from "exceljs";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { createRequireAuth } from "../auth/auth.routes.js";
@@ -38,6 +39,26 @@ const confirmLinkSchema = z.object({
   rawExtracted: z.record(z.unknown()).nullable().optional(),
   normalizedPayload: z.record(z.unknown()).nullable().optional(),
   idempotencyKey: z.string().max(128).nullable().optional(),
+});
+
+const exportExcelSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        sourceUrl: z.string().optional().default(""),
+        title: z.string().optional().default(""),
+        transactionType: z.string().optional().default("SALE"),
+        propertyTypeCode: z.string().optional().default("HOUSE"),
+        priceVnd: z.number().nullable().optional(),
+        areaSqm: z.number().nullable().optional(),
+        ward: z.string().nullable().optional(),
+        province: z.string().nullable().optional(),
+        fullAddress: z.string().nullable().optional(),
+        notes: z.string().nullable().optional(),
+      }),
+    )
+    .min(1, "Danh sách xuất Excel không được trống.")
+    .max(50, "Tối đa 50 bất động sản mỗi lần xuất."),
 });
 
 export function registerCollectionRoutes(
@@ -161,6 +182,71 @@ export function registerCollectionRoutes(
           },
         });
       }
+    },
+  );
+
+  app.post(
+    "/api/v1/collection/export-excel",
+    { preHandler: authGuard },
+    async (request, reply) => {
+      const parsed = exportExcelSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({
+          ok: false,
+          error: {
+            code: "VALIDATION_ERROR",
+            message: parsed.error.issues[0]?.message ?? "Dữ liệu không hợp lệ.",
+          },
+        });
+      }
+
+      const wb = new ExcelJS.Workbook();
+      wb.creator = "RealEstateManagement";
+      wb.created = new Date();
+      const ws = wb.addWorksheet("Quet_URL_Cong_Khai");
+
+      ws.columns = [
+        { header: "Tiêu đề", key: "title", width: 38 },
+        { header: "Loại giao dịch", key: "transactionType", width: 14 },
+        { header: "Loại hình", key: "propertyTypeCode", width: 16 },
+        { header: "Giá (VND)", key: "priceVnd", width: 18 },
+        { header: "Diện tích (m²)", key: "areaSqm", width: 14 },
+        { header: "Phường / Xã", key: "ward", width: 20 },
+        { header: "Tỉnh / TP", key: "province", width: 18 },
+        { header: "Địa chỉ", key: "fullAddress", width: 42 },
+        { header: "URL nguồn", key: "sourceUrl", width: 42 },
+        { header: "Ghi chú", key: "notes", width: 36 },
+      ];
+
+      ws.getRow(1).font = { bold: true };
+
+      for (const item of parsed.data.items) {
+        ws.addRow({
+          title: item.title,
+          transactionType: item.transactionType === "RENT" ? "RENT" : "SALE",
+          propertyTypeCode: item.propertyTypeCode,
+          priceVnd: item.priceVnd ?? "",
+          areaSqm: item.areaSqm ?? "",
+          ward: item.ward ?? "",
+          province: item.province ?? "",
+          fullAddress: item.fullAddress ?? "",
+          sourceUrl: item.sourceUrl,
+          notes: item.notes ?? "",
+        });
+      }
+
+      const buffer = await wb.xlsx.writeBuffer();
+      const dateTag = new Date().toISOString().slice(0, 10);
+      return reply
+        .header(
+          "Content-Type",
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        .header(
+          "Content-Disposition",
+          `attachment; filename="quet-url-bds-${dateTag}.xlsx"`,
+        )
+        .send(Buffer.from(buffer));
     },
   );
 }
