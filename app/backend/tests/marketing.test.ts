@@ -348,4 +348,103 @@ describe("WP-13 Backend — Marketing Content Studio", () => {
     expect(bodies.size).toBe(5);
     expect(headlines.size).toBe(5);
   });
+
+  it("editorial quality: enforces legal factuality (source note 'Sổ đỏ' != verified), zero CTA duplication in Zalo, TikTok 15s/30s/60s word budget, and 15 distinct combinations", async () => {
+    const bdsRes = await built.app.inject({
+      method: "POST",
+      url: "/api/v1/properties",
+      headers: { cookie },
+      payload: {
+        title: "Nhà phố Tân Sơn Nhất 65m2",
+        transactionType: "SALE",
+        propertyTypeCode: "TOWNHOUSE",
+        priceVnd: 10_500_000_000,
+        areaSqm: 65,
+        notes: "Sổ đỏ",
+        location: {
+          province: "TP Hồ Chí Minh",
+          ward: "Tân Sơn Nhất",
+        },
+        customFields: [
+          { fieldKey: "frontage_m", fieldLabel: "Mặt tiền", fieldValue: "2" },
+          { fieldKey: "floors", fieldLabel: "Số tầng", fieldValue: "5" },
+        ],
+      },
+    });
+    expect(bdsRes.statusCode).toBe(201);
+    const bdsId = bdsRes.json().data.id as string;
+
+    // 1. Source note "Sổ đỏ" must NOT become "Đã xác minh hồ sơ"
+    const zaloRes = await built.app.inject({
+      method: "POST",
+      url: `/api/v1/marketing/properties/${bdsId}/generate`,
+      headers: { cookie },
+      payload: {
+        platform: "ZALO",
+        marketingPurpose: "OWNER_OCCUPIER",
+        targetAudience: "OWNER_OCCUPIER_BUYER",
+      },
+    });
+    const zaloGen = zaloRes.json().data.generated;
+    expect(zaloGen.body).toContain("Thông tin pháp lý theo hồ sơ: Sổ đỏ");
+    expect(zaloGen.body).not.toContain("Đã xác minh hồ sơ");
+    expect(zaloGen.body).not.toContain(zaloGen.cta); // no duplicate CTA
+
+    // 2. TikTok 15s/30s/60s voice-over word count stays within duration budget
+    for (const [sec, maxWords] of [
+      [15, 60],
+      [30, 110],
+      [60, 190],
+    ] as const) {
+      const tkRes = await built.app.inject({
+        method: "POST",
+        url: `/api/v1/marketing/properties/${bdsId}/generate`,
+        headers: { cookie },
+        payload: {
+          platform: "TIKTOK",
+          marketingPurpose: "OWNER_OCCUPIER",
+          targetAudience: "MULTI_GEN_FAMILY",
+          tiktokDurationSec: sec,
+        },
+      });
+      const tkBody = tkRes.json().data.generated.body as string;
+      const voMatches = Array.from(tkBody.matchAll(/Voice-over:\s*"([^"]+)"/g));
+      expect(voMatches.length).toBe(3);
+      const totalVoWords = voMatches
+        .map((m) => m[1]!.trim().split(/\s+/).length)
+        .reduce((a, b) => a + b, 0);
+      expect(totalVoWords).toBeLessThanOrEqual(maxWords);
+    }
+
+    // 3. 15-combination matrix produces distinct editorial outputs
+    const matrix = [
+      { platform: "FACEBOOK_GROUPS", marketingPurpose: "OWNER_OCCUPIER", targetAudience: "YOUNG_FAMILY" },
+      { platform: "FACEBOOK_GROUPS", marketingPurpose: "OWNER_OCCUPIER", targetAudience: "MULTI_GEN_FAMILY" },
+      { platform: "FACEBOOK_GROUPS", marketingPurpose: "SHORT_TERM_INVESTMENT", targetAudience: "SHORT_TERM_INVESTOR" },
+      { platform: "BATDONGSAN", marketingPurpose: "LONG_TERM_INVESTMENT", targetAudience: "LONG_TERM_INVESTOR" },
+      { platform: "BATDONGSAN", marketingPurpose: "SERVICE_APARTMENT_DEVELOPMENT", targetAudience: "CHDV_DEVELOPER" },
+      { platform: "ZALO", marketingPurpose: "EXISTING_CUSTOMER_RETENTION", targetAudience: "EXISTING_CUSTOMER" },
+      { platform: "TIKTOK", marketingPurpose: "OWNER_OCCUPIER", targetAudience: "OWNER_OCCUPIER_BUYER", tiktokDurationSec: 30 },
+      { platform: "TIKTOK", marketingPurpose: "OWNER_OCCUPIER", targetAudience: "YOUNG_FAMILY", tiktokDurationSec: 30 },
+      { platform: "TIKTOK", marketingPurpose: "OWNER_OCCUPIER", targetAudience: "MULTI_GEN_FAMILY", tiktokDurationSec: 30 },
+      { platform: "TIKTOK", marketingPurpose: "SHORT_TERM_INVESTMENT", targetAudience: "SHORT_TERM_INVESTOR", tiktokDurationSec: 30 },
+      { platform: "ZALO", marketingPurpose: "OWNER_OCCUPIER", targetAudience: "YOUNG_FAMILY" },
+      { platform: "CHOTOT", marketingPurpose: "OWNER_OCCUPIER", targetAudience: "YOUNG_FAMILY" },
+      { platform: "CHOTOT", marketingPurpose: "LONG_TERM_INVESTMENT", targetAudience: "LONG_TERM_INVESTOR" },
+      { platform: "FACEBOOK_GROUPS", marketingPurpose: "LONG_TERM_INVESTMENT", targetAudience: "RENTAL_INVESTOR" },
+      { platform: "ZALO", marketingPurpose: "OTHER", targetAudience: "CUSTOM", customInstructions: "Phù hợp mở studio thiết kế nhỏ" },
+    ];
+    const uniqueBodies = new Set<string>();
+    for (const m of matrix) {
+      const r = await built.app.inject({
+        method: "POST",
+        url: `/api/v1/marketing/properties/${bdsId}/generate`,
+        headers: { cookie },
+        payload: m,
+      });
+      expect(r.statusCode).toBe(200);
+      uniqueBodies.add(r.json().data.generated.body as string);
+    }
+    expect(uniqueBodies.size).toBe(15);
+  });
 });
