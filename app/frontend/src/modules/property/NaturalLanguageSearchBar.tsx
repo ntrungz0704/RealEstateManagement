@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { AlertTriangle, Check, Sparkles, X } from "lucide-react";
+import { AlertTriangle, Sparkles, X } from "lucide-react";
 import {
   PropertyApiError,
   parseNaturalLanguageSearch,
@@ -15,11 +15,15 @@ interface NaturalLanguageSearchBarProps {
     ftsQuery?: string,
   ) => void;
   onSessionExpired: () => void;
+  sortSlot?: React.ReactNode;
+  embedded?: boolean;
 }
 
 export function NaturalLanguageSearchBar({
   onConfirmSearch,
   onSessionExpired,
+  sortSlot,
+  embedded = false,
 }: NaturalLanguageSearchBarProps) {
   const [queryInput, setQueryInput] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -32,6 +36,7 @@ export function NaturalLanguageSearchBar({
   const [useFtsFallback, setUseFtsFallback] = useState(false);
 
   const requestSeqRef = useRef(0);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const parseMutation = useMutation({
     mutationFn: async (vars: { query: string; seq: number }) =>
@@ -44,7 +49,12 @@ export function NaturalLanguageSearchBar({
       setParseResult(result);
       setDraftFilters({ ...result.filters });
       setDraftTerms([...result.recognizedTerms]);
-      setUseFtsFallback(result.status === "FALLBACK");
+      const isFallback = result.status === "FALLBACK";
+      setUseFtsFallback(isFallback);
+      onConfirmSearch(
+        { ...result.filters },
+        isFallback ? (result.ftsQuery ?? result.originalQuery) : undefined,
+      );
     },
     onError: (err, vars) => {
       if (vars.seq !== requestSeqRef.current) {
@@ -65,32 +75,57 @@ export function NaturalLanguageSearchBar({
     },
   });
 
-  const handleParseSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = queryInput.trim();
-    if (!trimmed) {
-      setValidationError("Vui lòng nhập câu tìm kiếm tiếng Việt.");
-      return;
-    }
-    if (parseMutation.isPending) {
-      return;
-    }
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, []);
+
+  const triggerParse = (rawQuery: string) => {
+    const trimmed = rawQuery.trim();
+    if (!trimmed) return;
     setValidationError(null);
     const nextSeq = requestSeqRef.current + 1;
     requestSeqRef.current = nextSeq;
     parseMutation.mutate({ query: trimmed, seq: nextSeq });
   };
 
+  const handleParseSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    const trimmed = queryInput.trim();
+    if (!trimmed) {
+      setValidationError("Vui lòng nhập câu tìm kiếm tiếng Việt.");
+      return;
+    }
+    triggerParse(trimmed);
+  };
+
   const handleRemoveDraftTerm = (filterKey: keyof PropertySearchFilters) => {
     setDraftTerms((prev) => prev.filter((t) => t.filterKey !== filterKey));
-    setDraftFilters((prev) => {
-      const next = { ...prev };
-      delete next[filterKey];
-      return next;
-    });
+    const next = { ...draftFilters };
+    delete next[filterKey];
+    setDraftFilters(next);
+    if (parseResult) {
+      onConfirmSearch(
+        next,
+        useFtsFallback
+          ? (parseResult.ftsQuery ?? parseResult.originalQuery)
+          : undefined,
+      );
+    }
   };
 
   const handleClearParse = () => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
     requestSeqRef.current += 1;
     setQueryInput("");
     setValidationError(null);
@@ -98,23 +133,20 @@ export function NaturalLanguageSearchBar({
     setDraftFilters({});
     setDraftTerms([]);
     setUseFtsFallback(false);
-  };
-
-  const handleConfirm = () => {
-    if (!parseResult) return;
-    onConfirmSearch(
-      draftFilters,
-      useFtsFallback
-        ? (parseResult.ftsQuery ?? parseResult.originalQuery)
-        : undefined,
-    );
+    onConfirmSearch({}, undefined);
   };
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+    <div
+      className={
+        embedded
+          ? "space-y-3"
+          : "rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-3"
+      }
+    >
       <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-600">
         <Sparkles className="h-3.5 w-3.5 text-slate-700" />
-        Tìm kiếm ngôn ngữ tự nhiên (Tiếng Việt)
+        Tìm kiếm thông minh (Mã BĐS, địa chỉ hoặc câu tiếng Việt)
       </div>
 
       <form onSubmit={handleParseSubmit} className="flex flex-wrap gap-2">
@@ -123,17 +155,27 @@ export function NaturalLanguageSearchBar({
           aria-label="Tìm kiếm ngôn ngữ tự nhiên"
           value={queryInput}
           onChange={(e) => {
+            const val = e.target.value;
             requestSeqRef.current += 1;
-            setQueryInput(e.target.value);
+            setQueryInput(val);
             if (validationError) setValidationError(null);
-            if (parseResult) {
+            if (debounceTimerRef.current) {
+              clearTimeout(debounceTimerRef.current);
+              debounceTimerRef.current = null;
+            }
+            if (!val.trim()) {
               setParseResult(null);
               setDraftFilters({});
               setDraftTerms([]);
               setUseFtsFallback(false);
+              onConfirmSearch({}, undefined);
+              return;
             }
+            debounceTimerRef.current = setTimeout(() => {
+              triggerParse(val);
+            }, 600);
           }}
-          placeholder="Ví dụ: nhà phố quận 7 dưới 8 tỷ đã xác minh"
+          placeholder="Tìm theo mã BDS-*, địa chỉ hoặc câu tiếng Việt (vd: nhà phố phường Tân Sơn Nhất dưới 10 tỷ trên 50m²)..."
           className="flex-1 min-w-[240px] rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
         />
         <button
@@ -141,8 +183,9 @@ export function NaturalLanguageSearchBar({
           disabled={parseMutation.isPending}
           className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
         >
-          {parseMutation.isPending ? "Đang phân tích..." : "Phân tích"}
+          {parseMutation.isPending ? "Đang tìm..." : "Tìm kiếm"}
         </button>
+        {sortSlot}
       </form>
 
       {validationError && (
@@ -202,7 +245,7 @@ export function NaturalLanguageSearchBar({
           {draftTerms.length > 0 && (
             <div className="space-y-1.5">
               <p className="text-xs font-medium text-slate-600">
-                Tiêu chí đã nhận diện (có thể gỡ trước khi xác nhận):
+                Tiêu chí đã nhận diện (bấm × để gỡ):
               </p>
               <div className="flex flex-wrap gap-2">
                 {draftTerms.map((term) => (
@@ -234,21 +277,13 @@ export function NaturalLanguageSearchBar({
             </p>
           )}
 
-          <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3">
+          <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-2">
             <button
               type="button"
               onClick={handleClearParse}
               className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
             >
-              Hủy phân tích
-            </button>
-            <button
-              type="button"
-              onClick={handleConfirm}
-              className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-800"
-            >
-              <Check className="h-3.5 w-3.5" />
-              Xác nhận & Tìm kiếm
+              Xóa tìm kiếm
             </button>
           </div>
         </div>

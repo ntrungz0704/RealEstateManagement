@@ -8,15 +8,13 @@ import {
   ChevronRight,
   Columns3,
   Download,
-  ExternalLink,
   Eye,
-  MapPin,
   Pencil,
   Plus,
   RefreshCw,
   RotateCcw,
-  Search,
   ShieldCheck,
+  Star,
   Trash2,
   Upload,
   X,
@@ -43,6 +41,15 @@ import { MarketingPostModal } from "./MarketingPostModal";
 import { buildPaginationRange } from "./pagination";
 import { NaturalLanguageSearchBar } from "./NaturalLanguageSearchBar";
 import { PropertyFormDrawer } from "./PropertyFormDrawer";
+import { listCustomers } from "../customer/customerApi";
+import {
+  fetchCustomerFitForProperties,
+  type CustomerFitResult,
+} from "../matching/matching.api";
+import { FitScoreModal } from "../matching/FitScoreModal";
+import { fetchMarketingDraftsSummary } from "../marketing/marketing.api";
+import { fetchShortlist } from "../shortlist/shortlistApi";
+import { ShortlistFolderPopover } from "../shortlist/ShortlistFolderPopover";
 
 interface PropertyListPageProps {
   onSessionExpired: () => void;
@@ -73,7 +80,7 @@ function parsePositiveFloat(val: string | null): number | undefined {
   return Number.isFinite(num) && num > 0 ? num : undefined;
 }
 
-type ColumnKey =
+export type ColumnKey =
   | "code"
   | "title"
   | "price"
@@ -82,50 +89,102 @@ type ColumnKey =
   | "ward"
   | "province"
   | "contact"
-  | "planning"
-  | "marketing"
   | "transactionType"
   | "propertyType"
   | "availability"
   | "source"
-  | "maps";
+  | "fitScore"
+  | "marketingContent";
 
-const COLUMN_DEFS: Array<{ key: ColumnKey; label: string; defaultOn: boolean }> = [
-  { key: "code", label: "Mã BĐS", defaultOn: true },
-  { key: "title", label: "Tiêu đề / Địa chỉ", defaultOn: true },
+export const COLUMN_DEFS: Array<{
+  key: ColumnKey;
+  label: string;
+  defaultOn: boolean;
+  required?: boolean;
+}> = [
+  { key: "code", label: "Mã BĐS", defaultOn: true, required: true },
+  { key: "title", label: "Tiêu đề / Địa chỉ", defaultOn: true, required: true },
   { key: "price", label: "Giá chào", defaultOn: true },
   { key: "unitPrice", label: "Giá / m²", defaultOn: true },
   { key: "area", label: "Diện tích", defaultOn: true },
   { key: "ward", label: "Phường / Xã", defaultOn: true },
-  { key: "province", label: "Tỉnh / TP", defaultOn: false },
   { key: "contact", label: "Đầu chủ / Zalo", defaultOn: true },
-  { key: "planning", label: "Quy hoạch", defaultOn: true },
-  { key: "marketing", label: "Đăng tin", defaultOn: true },
   { key: "availability", label: "Khả dụng", defaultOn: true },
-  { key: "source", label: "Nguồn & Xác minh", defaultOn: true },
-  { key: "maps", label: "Maps & Nguồn gốc", defaultOn: true },
+  { key: "province", label: "Tỉnh / TP", defaultOn: false },
+  { key: "source", label: "Nguồn & Xác minh", defaultOn: false },
   { key: "transactionType", label: "Giao dịch", defaultOn: false },
   { key: "propertyType", label: "Loại hình", defaultOn: false },
+  { key: "fitScore", label: "Độ phù hợp", defaultOn: false },
+  { key: "marketingContent", label: "Nội dung đăng tin", defaultOn: false },
 ];
 
-const DEFAULT_VISIBLE_COLUMNS: Record<ColumnKey, boolean> = COLUMN_DEFS.reduce(
-  (acc, col) => {
-    acc[col.key] = col.defaultOn;
-    return acc;
-  },
-  {} as Record<ColumnKey, boolean>,
+export const REQUIRED_COLUMN_KEYS: ReadonlySet<ColumnKey> = new Set(
+  COLUMN_DEFS.filter((c) => c.required).map((c) => c.key),
 );
 
-const COLUMNS_STORAGE_KEY = "rem_property_table_columns_v1";
+export const DEFAULT_VISIBLE_COLUMNS: Record<ColumnKey, boolean> =
+  COLUMN_DEFS.reduce(
+    (acc, col) => {
+      acc[col.key] = col.defaultOn;
+      return acc;
+    },
+    {} as Record<ColumnKey, boolean>,
+  );
 
-function loadSavedColumns(): Record<ColumnKey, boolean> {
+export const COLUMNS_STORAGE_KEY = "rem_property_table_columns_v2";
+export const COLUMNS_STORAGE_VERSION = 2;
+
+interface StoredColumnsPayload {
+  version: number;
+  columns: Partial<Record<ColumnKey, boolean>>;
+}
+
+function enforceRequiredColumns(
+  cols: Record<ColumnKey, boolean>,
+): Record<ColumnKey, boolean> {
+  const next = { ...cols };
+  for (const key of REQUIRED_COLUMN_KEYS) {
+    next[key] = true;
+  }
+  return next;
+}
+
+export function loadSavedColumns(): Record<ColumnKey, boolean> {
   try {
     const raw = window.localStorage.getItem(COLUMNS_STORAGE_KEY);
-    if (!raw) return DEFAULT_VISIBLE_COLUMNS;
-    const parsed = JSON.parse(raw) as Partial<Record<ColumnKey, boolean>>;
-    return { ...DEFAULT_VISIBLE_COLUMNS, ...parsed };
+    if (!raw) return { ...DEFAULT_VISIBLE_COLUMNS };
+    const parsed = JSON.parse(raw) as unknown;
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      (parsed as StoredColumnsPayload).version !== COLUMNS_STORAGE_VERSION ||
+      !(parsed as StoredColumnsPayload).columns ||
+      typeof (parsed as StoredColumnsPayload).columns !== "object"
+    ) {
+      return { ...DEFAULT_VISIBLE_COLUMNS };
+    }
+    const storedCols = (parsed as StoredColumnsPayload).columns;
+    const merged: Record<ColumnKey, boolean> = { ...DEFAULT_VISIBLE_COLUMNS };
+    for (const def of COLUMN_DEFS) {
+      if (typeof storedCols[def.key] === "boolean") {
+        merged[def.key] = storedCols[def.key] as boolean;
+      }
+    }
+    return enforceRequiredColumns(merged);
   } catch {
-    return DEFAULT_VISIBLE_COLUMNS;
+    return { ...DEFAULT_VISIBLE_COLUMNS };
+  }
+}
+
+function persistColumns(columns: Record<ColumnKey, boolean>): void {
+  try {
+    const payload: StoredColumnsPayload = {
+      version: COLUMNS_STORAGE_VERSION,
+      columns: enforceRequiredColumns(columns),
+    };
+    window.localStorage.setItem(COLUMNS_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage errors
   }
 }
 
@@ -236,26 +295,6 @@ function parseOwnerContact(raw: string | null): {
   return { name: name || null, phone };
 }
 
-function buildPlanningUrl(prop: PropertyProfile): string {
-  const query = normalizeAddressParts([
-    prop.location?.fullAddress || prop.title,
-    prop.location?.ward,
-    prop.location?.province,
-  ]);
-  return `https://gisxaydung.tphcm.gov.vn/tracuuttqh?q=${encodeURIComponent(query)}`;
-}
-
-function buildGoogleMapsUrl(prop: PropertyProfile): string {
-  const parts = [
-    prop.location?.fullAddress || prop.title,
-    prop.location?.ward,
-    prop.location?.district,
-    prop.location?.province,
-  ].filter((p): p is string => Boolean(p && p.trim().length > 0));
-  const query = parts.join(", ");
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
-}
-
 export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -291,11 +330,6 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
     };
   }, [searchParams]);
 
-  const [keywordInput, setKeywordInput] = useState(filters.keyword ?? "");
-  useEffect(() => {
-    setKeywordInput(filters.keyword ?? "");
-  }, [filters.keyword]);
-
   const [wardInput, setWardInput] = useState(filters.district ?? "");
   useEffect(() => {
     setWardInput(filters.district ?? "");
@@ -321,28 +355,26 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
   );
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportIncludePii, setExportIncludePii] = useState(false);
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string>("");
+  const [sortByFitScore, setSortByFitScore] = useState(false);
+  const [activeFitResult, setActiveFitResult] =
+    useState<CustomerFitResult | null>(null);
   const [visibleColumns, setVisibleColumns] =
     useState<Record<ColumnKey, boolean>>(loadSavedColumns);
 
   const toggleColumn = (key: ColumnKey) => {
+    if (REQUIRED_COLUMN_KEYS.has(key)) return;
     setVisibleColumns((prev) => {
-      const next = { ...prev, [key]: !prev[key] };
-      try {
-        window.localStorage.setItem(COLUMNS_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // Ignore storage errors
-      }
+      const next = enforceRequiredColumns({ ...prev, [key]: !prev[key] });
+      persistColumns(next);
       return next;
     });
   };
 
   const resetColumns = () => {
-    setVisibleColumns(DEFAULT_VISIBLE_COLUMNS);
-    try {
-      window.localStorage.removeItem(COLUMNS_STORAGE_KEY);
-    } catch {
-      // Ignore storage errors
-    }
+    const defaults = { ...DEFAULT_VISIBLE_COLUMNS };
+    setVisibleColumns(defaults);
+    persistColumns(defaults);
   };
 
   const visibleColCount = Object.values(visibleColumns).filter(Boolean).length;
@@ -361,6 +393,57 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
     queryKey: ["sources-for-filter"],
     queryFn: listSources,
   });
+
+  const customersQuery = useQuery({
+    queryKey: ["customers-for-matching"],
+    queryFn: () => listCustomers({ page: 1, pageSize: 100 }),
+  });
+
+  const rawPageItems = listQuery.data?.items ?? [];
+  const pagePropertyIds = useMemo(
+    () => rawPageItems.map((p) => p.id),
+    [rawPageItems],
+  );
+
+  const fitQuery = useQuery({
+    queryKey: ["customer-fit", selectedCustomerId, pagePropertyIds],
+    queryFn: () =>
+      fetchCustomerFitForProperties(selectedCustomerId, pagePropertyIds),
+    enabled: Boolean(selectedCustomerId) && pagePropertyIds.length > 0,
+  });
+
+  const draftsSummaryQuery = useQuery({
+    queryKey: ["marketing-drafts-summary", pagePropertyIds],
+    queryFn: () => fetchMarketingDraftsSummary(pagePropertyIds),
+    enabled: pagePropertyIds.length > 0,
+  });
+
+  const shortlistQuery = useQuery({
+    queryKey: ["shortlist"],
+    queryFn: fetchShortlist,
+  });
+
+  const shortlistedIds = useMemo(
+    () => new Set((shortlistQuery.data ?? []).map((s) => s.propertyId)),
+    [shortlistQuery.data],
+  );
+
+  const fitMap = useMemo(() => {
+    const map = new Map<string, CustomerFitResult>();
+    for (const r of fitQuery.data?.results ?? []) {
+      map.set(r.propertyId, r);
+    }
+    return map;
+  }, [fitQuery.data]);
+
+  const selectedCustomerName = useMemo(() => {
+    const found = (customersQuery.data?.items ?? []).find(
+      (c) => c.id === selectedCustomerId,
+    );
+    return found?.fullName ?? "";
+  }, [customersQuery.data, selectedCustomerId]);
+
+  const showFitScoreCol = Boolean(selectedCustomerId) || visibleColumns.fitScore;
 
   useEffect(() => {
     const err = listQuery.error;
@@ -394,7 +477,6 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
   };
 
   const clearAllFilters = () => {
-    setKeywordInput("");
     setWardInput("");
     setSearchParams(new URLSearchParams());
   };
@@ -492,7 +574,18 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
     }
   };
 
-  const items = listQuery.data?.items ?? [];
+  const items = useMemo(() => {
+    const base = listQuery.data?.items ?? [];
+    if (!selectedCustomerId || !sortByFitScore) return base;
+    return [...base].sort((a, b) => {
+      const fa = fitMap.get(a.id);
+      const fb = fitMap.get(b.id);
+      if ((fa?.hasHardConflict ?? false) !== (fb?.hasHardConflict ?? false)) {
+        return fa?.hasHardConflict ? 1 : -1;
+      }
+      return (fb?.score ?? -1) - (fa?.score ?? -1);
+    });
+  }, [listQuery.data?.items, selectedCustomerId, sortByFitScore, fitMap]);
   const pagination = listQuery.data?.pagination;
   const total = pagination?.total ?? 0;
   const totalPages = pagination?.totalPages ?? 1;
@@ -566,6 +659,35 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Chọn khách hàng để đánh giá độ phù hợp"
+              value={selectedCustomerId}
+              onChange={(e) => {
+                setSelectedCustomerId(e.target.value);
+                if (!e.target.value) setSortByFitScore(false);
+              }}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 focus:border-blue-500 focus:outline-none"
+            >
+              <option value="">Độ phù hợp: Chưa chọn khách hàng</option>
+              {(customersQuery.data?.items ?? []).map((c) => (
+                <option key={c.id} value={c.id}>
+                  KH: {c.fullName}
+                </option>
+              ))}
+            </select>
+            {selectedCustomerId && (
+              <button
+                type="button"
+                onClick={() => setSortByFitScore((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors ${
+                  sortByFitScore
+                    ? "border-blue-500 bg-blue-50 text-blue-700"
+                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                Sắp xếp theo Độ phù hợp
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setShowColumnMenu((v) => !v)}
@@ -632,92 +754,77 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
               {COLUMN_DEFS.map((col) => (
                 <label
                   key={col.key}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
-                    visibleColumns[col.key]
-                      ? "border-blue-200 bg-blue-50 text-blue-800"
-                      : "border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100"
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                    col.required
+                      ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-600"
+                      : visibleColumns[col.key]
+                        ? "cursor-pointer border-blue-200 bg-blue-50 text-blue-800"
+                        : "cursor-pointer border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100"
                   }`}
                 >
                   <input
                     type="checkbox"
                     checked={visibleColumns[col.key]}
+                    disabled={Boolean(col.required)}
                     onChange={() => toggleColumn(col.key)}
-                    className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
                   />
                   {col.label}
+                  {col.required && (
+                    <span className="text-[10px] font-normal text-slate-400">
+                      (Bắt buộc)
+                    </span>
+                  )}
                 </label>
               ))}
             </div>
           </div>
         )}
 
-        <NaturalLanguageSearchBar
-          onSessionExpired={onSessionExpired}
-          onConfirmSearch={(nlFilters, ftsQuery) => {
-            const next = new URLSearchParams();
-            if (nlFilters.transactionType)
-              next.set("transactionType", nlFilters.transactionType);
-            if (nlFilters.propertyTypeCode)
-              next.set("propertyTypeCode", nlFilters.propertyTypeCode);
-            if (nlFilters.district) next.set("district", nlFilters.district);
-            if (nlFilters.minPrice !== undefined)
-              next.set("minPrice", String(nlFilters.minPrice));
-            if (nlFilters.maxPrice !== undefined)
-              next.set("maxPrice", String(nlFilters.maxPrice));
-            if (nlFilters.minArea !== undefined)
-              next.set("minArea", String(nlFilters.minArea));
-            if (nlFilters.maxArea !== undefined)
-              next.set("maxArea", String(nlFilters.maxArea));
-            if (nlFilters.availabilityStatus)
-              next.set("availabilityStatus", nlFilters.availabilityStatus);
-            if (nlFilters.verificationStatus)
-              next.set("verificationStatus", nlFilters.verificationStatus);
-            if (ftsQuery) next.set("ftsQuery", ftsQuery);
-            setSearchParams(next);
-          }}
-        />
-
         <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-4">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              updateFilterParam({ keyword: keywordInput });
+          <NaturalLanguageSearchBar
+            embedded
+            onSessionExpired={onSessionExpired}
+            sortSlot={
+              <select
+                aria-label="Sắp xếp"
+                value={`${filters.sortBy ?? "updatedAt"}:${filters.sortOrder ?? "desc"}`}
+                onChange={(e) => {
+                  const [sortBy, sortOrder] = e.target.value.split(":");
+                  updateFilterParam({ sortBy, sortOrder }, false);
+                }}
+                className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+              >
+                {SORT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            }
+            onConfirmSearch={(nlFilters, ftsQuery) => {
+              const next = new URLSearchParams();
+              if (nlFilters.transactionType)
+                next.set("transactionType", nlFilters.transactionType);
+              if (nlFilters.propertyTypeCode)
+                next.set("propertyTypeCode", nlFilters.propertyTypeCode);
+              if (nlFilters.district) next.set("district", nlFilters.district);
+              if (nlFilters.minPrice !== undefined)
+                next.set("minPrice", String(nlFilters.minPrice));
+              if (nlFilters.maxPrice !== undefined)
+                next.set("maxPrice", String(nlFilters.maxPrice));
+              if (nlFilters.minArea !== undefined)
+                next.set("minArea", String(nlFilters.minArea));
+              if (nlFilters.maxArea !== undefined)
+                next.set("maxArea", String(nlFilters.maxArea));
+              if (nlFilters.availabilityStatus)
+                next.set("availabilityStatus", nlFilters.availabilityStatus);
+              if (nlFilters.verificationStatus)
+                next.set("verificationStatus", nlFilters.verificationStatus);
+              if (ftsQuery) next.set("ftsQuery", ftsQuery);
+              setSearchParams(next);
             }}
-            className="flex flex-wrap gap-2"
-          >
-            <div className="relative flex-1 min-w-[240px]">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <input
-                type="text"
-                aria-label="Tìm kiếm bất động sản"
-                value={keywordInput}
-                onChange={(e) => setKeywordInput(e.target.value)}
-                placeholder="Tìm theo tiêu đề, mã BDS-*, địa chỉ..."
-                className="w-full rounded-md border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100"
-              />
-            </div>
-            <button
-              type="submit"
-              className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-            >
-              Tìm kiếm
-            </button>
-            <select
-              aria-label="Sắp xếp"
-              value={`${filters.sortBy ?? "updatedAt"}:${filters.sortOrder ?? "desc"}`}
-              onChange={(e) => {
-                const [sortBy, sortOrder] = e.target.value.split(":");
-                updateFilterParam({ sortBy, sortOrder }, false);
-              }}
-              className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
-            >
-              {SORT_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </form>
+          />
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <select
@@ -1097,16 +1204,6 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                         Đầu chủ / Zalo
                       </th>
                     )}
-                    {visibleColumns.planning && (
-                      <th className="whitespace-nowrap px-2.5 py-2.5">
-                        Quy hoạch
-                      </th>
-                    )}
-                    {visibleColumns.marketing && (
-                      <th className="whitespace-nowrap px-2.5 py-2.5">
-                        Đăng tin
-                      </th>
-                    )}
                     {visibleColumns.transactionType && (
                       <th className="whitespace-nowrap px-2.5 py-2.5">Giao dịch</th>
                     )}
@@ -1121,9 +1218,14 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                         Nguồn & Xác minh
                       </th>
                     )}
-                    {visibleColumns.maps && (
+                    {showFitScoreCol && (
                       <th className="whitespace-nowrap px-2.5 py-2.5">
-                        Maps & Nguồn gốc
+                        Độ phù hợp
+                      </th>
+                    )}
+                    {visibleColumns.marketingContent && (
+                      <th className="whitespace-nowrap px-2.5 py-2.5">
+                        Nội dung đăng tin
                       </th>
                     )}
                     <th className="sticky right-0 whitespace-nowrap bg-slate-50 px-2.5 py-2.5 text-right shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)]">
@@ -1169,37 +1271,48 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                           </td>
                         )}
                         {visibleColumns.title && (
-                          <td className="min-w-[240px] max-w-[320px] px-2.5 py-2">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                navigate(`/properties/${prop.id}`, {
-                                  state: {
-                                    returnTo: `${location.pathname}${location.search}`,
-                                  },
-                                })
-                              }
-                              className="block max-w-full truncate text-left font-medium text-slate-900 hover:text-blue-600 hover:underline"
-                              title={prop.title}
-                            >
-                              {prop.title}
-                            </button>
+                          <td className="min-w-[260px] max-w-[350px] px-2.5 py-2.5">
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  navigate(`/properties/${prop.id}`, {
+                                    state: {
+                                      returnTo: `${location.pathname}${location.search}`,
+                                    },
+                                  })
+                                }
+                                className="block max-w-full truncate text-left text-[15px] font-semibold text-slate-900 hover:text-blue-600 hover:underline"
+                                title={prop.title}
+                              >
+                                {prop.title}
+                              </button>
+                              {shortlistedIds.has(prop.id) && (
+                                <span
+                                  className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700"
+                                  title="BĐS đang có trong Shortlist"
+                                >
+                                  <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-500" />
+                                  Shortlist
+                                </span>
+                              )}
+                            </div>
                             {fullAddressLine &&
                               fullAddressLine.toLowerCase() !==
                                 prop.title.trim().toLowerCase() && (
                                 <p
-                                  className="mt-0.5 line-clamp-1 text-[11px] text-slate-500"
+                                  className="mt-0.5 line-clamp-1 text-xs text-slate-500"
                                   title={fullAddressLine}
                                 >
                                   {fullAddressLine}
                                 </p>
                               )}
                             {specChips.length > 0 && (
-                              <div className="mt-1 flex flex-wrap gap-1">
+                              <div className="mt-1.5 flex flex-wrap gap-1.5">
                                 {specChips.map((chip) => (
                                   <span
                                     key={chip}
-                                    className="inline-flex rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600"
+                                    className="inline-flex rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600"
                                   >
                                     {chip}
                                   </span>
@@ -1270,31 +1383,6 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                             )}
                           </td>
                         )}
-                        {visibleColumns.planning && (
-                          <td className="whitespace-nowrap px-2.5 py-2">
-                            <a
-                              href={buildPlanningUrl(prop)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-                              title="Tra cứu quy hoạch TP.HCM"
-                            >
-                              Tra QH
-                            </a>
-                          </td>
-                        )}
-                        {visibleColumns.marketing && (
-                          <td className="whitespace-nowrap px-2.5 py-2">
-                            <button
-                              type="button"
-                              onClick={() => setMarketingProp(prop)}
-                              className="inline-flex items-center rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
-                              title="Soạn bài đăng Facebook / Zalo / Chợ Tốt / BĐS"
-                            >
-                              Đăng tin
-                            </button>
-                          </td>
-                        )}
                         {visibleColumns.transactionType && (
                           <td className="whitespace-nowrap px-2.5 py-2 text-slate-600">
                             {TRANSACTION_TYPE_LABELS[prop.transactionType]}
@@ -1336,39 +1424,84 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                             </div>
                           </td>
                         )}
-                        {visibleColumns.maps && (
+                        {showFitScoreCol && (
                           <td className="whitespace-nowrap px-2.5 py-2">
-                            <div className="inline-flex items-center gap-1.5">
-                              <a
-                                href={buildGoogleMapsUrl(prop)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700 hover:bg-blue-100"
-                                title="Mở vị trí trên Google Maps"
-                              >
-                                <MapPin className="h-3 w-3" />
-                                Maps
-                              </a>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  navigate(`/properties/${prop.id}`, {
-                                    state: {
-                                      returnTo: `${location.pathname}${location.search}`,
-                                    },
-                                  })
-                                }
-                                className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
-                                title="Xem nguồn gốc & hồ sơ chi tiết"
-                              >
-                                <ExternalLink className="h-3 w-3" />
-                                Nguồn gốc
-                              </button>
-                            </div>
+                            {!selectedCustomerId ? (
+                              <span className="text-[11px] text-slate-400">
+                                Chưa chọn khách hàng
+                              </span>
+                            ) : fitQuery.isLoading ? (
+                              <span className="text-[11px] text-slate-400">
+                                Đang tính...
+                              </span>
+                            ) : (() => {
+                              const fit = fitMap.get(prop.id);
+                              if (!fit) {
+                                return (
+                                  <span className="text-[11px] text-slate-400">
+                                    Chưa đủ dữ liệu
+                                  </span>
+                                );
+                              }
+                              const badgeClass = fit.hasHardConflict
+                                ? "border-red-200 bg-red-50 text-red-700"
+                                : fit.score === null
+                                  ? "border-slate-200 bg-slate-50 text-slate-600"
+                                  : fit.score >= 80
+                                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                    : fit.score >= 60
+                                      ? "border-blue-200 bg-blue-50 text-blue-700"
+                                      : "border-amber-200 bg-amber-50 text-amber-800";
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveFitResult(fit)}
+                                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold hover:opacity-80 ${badgeClass}`}
+                                  title="Xem chi tiết giải thích độ phù hợp"
+                                >
+                                  {fit.score !== null ? `${fit.score}%` : "—"} •{" "}
+                                  {fit.classificationLabel}
+                                </button>
+                              );
+                            })()}
+                          </td>
+                        )}
+                        {visibleColumns.marketingContent && (
+                          <td className="whitespace-nowrap px-2.5 py-2">
+                            {(() => {
+                              const info = draftsSummaryQuery.data?.[prop.id];
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => setMarketingProp(prop)}
+                                  className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
+                                >
+                                  Soạn nội dung
+                                  {info && info.count > 0 && (
+                                    <span className="rounded-full bg-amber-200 px-1.5 text-[10px] text-amber-900">
+                                      {info.count}
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })()}
                           </td>
                         )}
                         <td className="sticky right-0 whitespace-nowrap bg-white px-2.5 py-2 text-right shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)]">
                           <div className="inline-flex items-center gap-1">
+                            <ShortlistFolderPopover
+                              propertyId={prop.id}
+                              propertyCode={prop.code}
+                              isShortlisted={shortlistedIds.has(prop.id)}
+                              onChanged={() => {
+                                void queryClient.invalidateQueries({
+                                  queryKey: ["shortlist"],
+                                });
+                                void queryClient.invalidateQueries({
+                                  queryKey: ["dashboard"],
+                                });
+                              }}
+                            />
                             <button
                               type="button"
                               onClick={() =>
@@ -1573,6 +1706,17 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
         <MarketingPostModal
           property={marketingProp}
           onClose={() => setMarketingProp(null)}
+          onDraftSaved={() => {
+            void queryClient.invalidateQueries({
+              queryKey: ["marketing-drafts-summary"],
+            });
+          }}
+        />
+
+        <FitScoreModal
+          result={activeFitResult}
+          customerName={selectedCustomerName}
+          onClose={() => setActiveFitResult(null)}
         />
       </div>
     </PageContainer>

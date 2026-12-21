@@ -10,6 +10,7 @@ import {
   applyDealAndViewingMigrations,
   applyFinanceMigrations,
   applyFollowUpMigrations,
+  applyMarketingMigrations,
   applyPropertyMigrations,
   applySourceMigrations,
 } from "./core/db/migrate.js";
@@ -57,6 +58,10 @@ import { registerViewingRoutes } from "./modules/viewing/viewing.routes.js";
 import { ViewingService } from "./modules/viewing/viewing.service.js";
 import { registerFinanceRoutes } from "./modules/finance/finance.routes.js";
 import { FinanceService } from "./modules/finance/finance.service.js";
+import { registerMatchingRoutes } from "./modules/matching/matching.routes.js";
+import { MatchingService } from "./modules/matching/matching.service.js";
+import { registerMarketingRoutes } from "./modules/marketing/marketing.routes.js";
+import { MarketingService } from "./modules/marketing/marketing.service.js";
 import { SourceService } from "./modules/source/source.service.js";
 import {
   AuthService,
@@ -161,6 +166,7 @@ export async function buildApp(
   await applyFollowUpMigrations(dbConn.client);
   await applyDealAndViewingMigrations(dbConn.client);
   await applyFinanceMigrations(dbConn.client);
+  await applyMarketingMigrations(dbConn.client);
 
   const authService = new AuthService(
     dbConn.db,
@@ -231,6 +237,10 @@ export async function buildApp(
   registerViewingRoutes(app, authService, viewingService);
   const financeService = new FinanceService(dbConn, options.clock);
   registerFinanceRoutes(app, authService, financeService);
+  const matchingService = new MatchingService(dbConn);
+  registerMatchingRoutes(app, matchingService, authService);
+  const marketingService = new MarketingService(dbConn);
+  registerMarketingRoutes(app, marketingService, authService);
   registerBackupRoutes(app, authService, {
     client: dbConn.client,
     trustedDataDir: env.DATA_DIR,

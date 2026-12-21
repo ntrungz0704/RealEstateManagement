@@ -9,6 +9,17 @@ import { DealError } from "../../modules/deal/deal.service.js";
 import { ViewingError } from "../../modules/viewing/viewing.service.js";
 import { FinanceError } from "../../modules/finance/finance.service.js";
 
+export class AppError extends Error {
+  constructor(
+    public readonly statusCode: number,
+    public readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "AppError";
+  }
+}
+
 export function registerErrorHandler(
   error:
     | FastifyError
@@ -20,7 +31,8 @@ export function registerErrorHandler(
     | VerificationError
     | DealError
     | ViewingError
-    | FinanceError,
+    | FinanceError
+    | AppError,
   _request: FastifyRequest,
   reply: FastifyReply,
 ): void {
@@ -43,7 +55,8 @@ export function registerErrorHandler(
     error instanceof VerificationError ||
     error instanceof DealError ||
     error instanceof ViewingError ||
-    error instanceof FinanceError
+    error instanceof FinanceError ||
+    error instanceof AppError
   ) {
     void reply.status(error.statusCode).send({
       error: {
