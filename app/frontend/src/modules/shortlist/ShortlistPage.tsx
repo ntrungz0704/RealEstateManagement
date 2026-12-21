@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderPlus, Plus, Search } from "lucide-react";
+import { FolderPlus, Pencil, Plus, Search, X } from "lucide-react";
 import { PageContainer } from "../../components/layout/PageContainer";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { listProperties } from "../property/property.api";
@@ -108,6 +108,50 @@ export function ShortlistPage() {
     }
   };
 
+  const handleRenameFolder = (oldName: string) => {
+    const raw = window.prompt("Nhập tên mới cho thư mục:", oldName);
+    const nextName = raw?.trim();
+    if (!nextName || nextName === oldName || folders.includes(nextName)) return;
+    const nextFolders = folders.map((f) => (f === oldName ? nextName : f));
+    const nextMap: Record<string, string> = {};
+    for (const [propId, f] of Object.entries(itemFolders)) {
+      nextMap[propId] = f === oldName ? nextName : f;
+    }
+    setFolders(nextFolders);
+    setItemFolders(nextMap);
+    if (activeFolder === oldName) setActiveFolder(nextName);
+    try {
+      localStorage.setItem(FOLDERS_KEY, JSON.stringify(nextFolders));
+      localStorage.setItem(ITEM_FOLDERS_KEY, JSON.stringify(nextMap));
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleDeleteFolder = (folderName: string) => {
+    if (
+      !window.confirm(
+        `Xóa thư mục "${folderName}"? Các BĐS bên trong sẽ không bị xóa mà chuyển về mục "Tất cả".`,
+      )
+    ) {
+      return;
+    }
+    const nextFolders = folders.filter((f) => f !== folderName);
+    const nextMap: Record<string, string> = {};
+    for (const [propId, f] of Object.entries(itemFolders)) {
+      if (f !== folderName) nextMap[propId] = f;
+    }
+    setFolders(nextFolders);
+    setItemFolders(nextMap);
+    if (activeFolder === folderName) setActiveFolder("ALL");
+    try {
+      localStorage.setItem(FOLDERS_KEY, JSON.stringify(nextFolders));
+      localStorage.setItem(ITEM_FOLDERS_KEY, JSON.stringify(nextMap));
+    } catch {
+      // ignore
+    }
+  };
+
   const handleAssignFolder = (propertyId: string, folder: string) => {
     const nextMap = { ...itemFolders };
     if (!folder) {
@@ -191,10 +235,23 @@ export function ShortlistPage() {
             <button
               type="button"
               onClick={() => setShowQuickAdd((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold shadow-sm transition-colors ${
+                showQuickAdd
+                  ? "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                  : "bg-blue-600 text-white hover:bg-blue-700"
+              }`}
             >
-              <Plus className="h-4 w-4" />
-              Thêm BĐS tại đây
+              {showQuickAdd ? (
+                <>
+                  <X className="h-4 w-4" />
+                  Đóng tìm kiếm
+                </>
+              ) : (
+                <>
+                  <Plus className="h-4 w-4" />
+                  Thêm BĐS tại đây
+                </>
+              )}
             </button>
             <Link
               to="/properties"
@@ -223,19 +280,50 @@ export function ShortlistPage() {
           const count = items.filter(
             (it) => itemFolders[it.propertyId] === folder,
           ).length;
+          const isActive = activeFolder === folder;
           return (
-            <button
+            <div
               key={folder}
-              type="button"
-              onClick={() => setActiveFolder(folder)}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
-                activeFolder === folder
+              className={`inline-flex items-center rounded-lg text-sm font-medium transition-colors ${
+                isActive
                   ? "bg-blue-600 text-white"
                   : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
               }`}
             >
-              📁 {folder} ({count})
-            </button>
+              <button
+                type="button"
+                onClick={() => setActiveFolder(folder)}
+                className="px-3 py-1.5"
+              >
+                📁 {folder} ({count})
+              </button>
+              <button
+                type="button"
+                onClick={() => handleRenameFolder(folder)}
+                title={`Đổi tên thư mục ${folder}`}
+                aria-label={`Đổi tên thư mục ${folder}`}
+                className={`p-1.5 ${
+                  isActive
+                    ? "text-blue-100 hover:text-white"
+                    : "text-slate-400 hover:text-slate-700"
+                }`}
+              >
+                <Pencil className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeleteFolder(folder)}
+                title={`Xóa thư mục ${folder}`}
+                aria-label={`Xóa thư mục ${folder}`}
+                className={`rounded-r-lg p-1.5 pr-2 ${
+                  isActive
+                    ? "text-blue-100 hover:text-white"
+                    : "text-slate-400 hover:text-red-600"
+                }`}
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
           );
         })}
         {showNewFolder ? (
@@ -283,13 +371,32 @@ export function ShortlistPage() {
       {/* Quick Add Property right inside Shortlist */}
       {showQuickAdd && (
         <div className="mb-4 rounded-xl border border-blue-200 bg-blue-50/40 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-blue-900">
+              Thêm nhanh BĐS vào Shortlist
+              {activeFolder !== "ALL" ? ` (Thư mục: ${activeFolder})` : ""}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowQuickAdd(false)}
+              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            >
+              <X className="h-3.5 w-3.5" />
+              Đóng
+            </button>
+          </div>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <input
               type="text"
               value={quickSearch}
               onChange={(e) => setQuickSearch(e.target.value)}
-              placeholder="Tìm nhanh theo mã BDS-*, tiêu đề, địa chỉ để thêm ngay vào Shortlist..."
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setShowQuickAdd(false);
+                }
+              }}
+              placeholder="Tìm nhanh theo mã BDS-*, tiêu đề, địa chỉ để thêm ngay vào Shortlist (Esc để đóng)..."
               className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm focus:border-blue-600 focus:outline-none"
             />
           </div>
