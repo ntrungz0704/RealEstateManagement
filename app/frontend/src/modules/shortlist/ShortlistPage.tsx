@@ -129,60 +129,87 @@ export function ShortlistPage() {
     [activeFolder],
   );
 
+  // Dedicated backend query to surface matching properties from the ENTIRE database (not just loaded pages)
+  const folderSuggestQuery = useQuery({
+    queryKey: ["shortlist-folder-suggest", folderLocToken, quickSearch],
+    queryFn: () =>
+      listProperties({
+        keyword: folderLocToken ?? undefined,
+        page: 1,
+        pageSize: 50,
+      }),
+    enabled: showQuickAdd && Boolean(folderLocToken) && !quickSearch.trim(),
+  });
+
   const quickAddList = useMemo(() => {
     const raw =
       quickSearchQuery.data?.pages.flatMap((page) => page.items) ?? [];
-    // Deduplicate by id across pages
+    const suggestedFromDb =
+      !quickSearch.trim() && folderLocToken
+        ? (folderSuggestQuery.data?.items ?? [])
+        : [];
+
     const seen = new Set<string>();
-    const unique = raw.filter((p) => {
-      if (seen.has(p.id)) return false;
-      seen.add(p.id);
-      return true;
-    });
-
-    if (!folderLocToken) {
-      return {
-        items: unique.map((p) => ({ prop: p, suggested: false })),
-        suggestedCount: 0,
-      };
-    }
-
-    const matched: Array<{ prop: (typeof unique)[number]; suggested: boolean }> =
+    const matched: Array<{ prop: (typeof raw)[number]; suggested: boolean }> =
       [];
-    const others: Array<{ prop: (typeof unique)[number]; suggested: boolean }> =
+    const others: Array<{ prop: (typeof raw)[number]; suggested: boolean }> =
       [];
 
-    for (const p of unique) {
-      const locText = normalizeVi(
-        [
-          p.location?.ward,
-          p.location?.district,
-          p.location?.province,
-          p.location?.fullAddress,
-        ]
-          .filter(Boolean)
-          .join(" "),
-      );
-      if (locText && locText.includes(folderLocToken)) {
-        matched.push({ prop: p, suggested: true });
-      } else {
-        others.push({ prop: p, suggested: false });
+    // 1. Add DB-matched folder suggestions first (verified against location/title)
+    if (folderLocToken) {
+      for (const p of suggestedFromDb) {
+        if (seen.has(p.id)) continue;
+        const locText = normalizeVi(
+          [
+            p.location?.ward,
+            p.location?.district,
+            p.location?.province,
+            p.location?.fullAddress,
+            p.title,
+          ]
+            .filter(Boolean)
+            .join(" "),
+        );
+        if (locText.includes(folderLocToken)) {
+          seen.add(p.id);
+          matched.push({ prop: p, suggested: true });
+        }
       }
     }
 
-    // Only highlight suggestions if the folder name actually matches real property locations
-    if (matched.length === 0) {
-      return {
-        items: unique.map((p) => ({ prop: p, suggested: false })),
-        suggestedCount: 0,
-      };
+    // 2. Add remaining loaded pages (boosting any location match if searching)
+    for (const p of raw) {
+      if (seen.has(p.id)) continue;
+      seen.add(p.id);
+      if (folderLocToken) {
+        const locText = normalizeVi(
+          [
+            p.location?.ward,
+            p.location?.district,
+            p.location?.province,
+            p.location?.fullAddress,
+          ]
+            .filter(Boolean)
+            .join(" "),
+        );
+        if (locText && locText.includes(folderLocToken)) {
+          matched.push({ prop: p, suggested: true });
+          continue;
+        }
+      }
+      others.push({ prop: p, suggested: false });
     }
 
     return {
       items: [...matched, ...others],
       suggestedCount: matched.length,
     };
-  }, [quickSearchQuery.data, folderLocToken]);
+  }, [
+    quickSearchQuery.data,
+    folderSuggestQuery.data,
+    folderLocToken,
+    quickSearch,
+  ]);
 
   const totalQuickCount = quickAddList.items.length;
   const startIdx = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
@@ -545,10 +572,20 @@ export function ShortlistPage() {
                 ? ` / ${quickSearchQuery.data.pages[0].pagination.total.toLocaleString("vi-VN")} tổng kho`
                 : ""}
               {quickAddList.suggestedCount > 0 && (
-                <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    scrollContainerRef.current?.scrollTo({
+                      top: 0,
+                      behavior: "smooth",
+                    });
+                  }}
+                  className="ml-2 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800 hover:bg-amber-200"
+                  title="Cuộn lên đầu để xem các căn đề xuất"
+                >
                   <Sparkles className="h-3 w-3" />
                   Đề xuất {quickAddList.suggestedCount} căn khớp khu vực "{activeFolder}"
-                </span>
+                </button>
               )}
             </span>
             {quickSearchQuery.isFetchingNextPage && (
@@ -565,11 +602,14 @@ export function ShortlistPage() {
             <div className="divide-y divide-slate-200">
               {visibleQuickItems.map(({ prop: p, suggested }) => {
                 const already = existingIds.has(p.id);
-                const addr =
-                  p.location?.fullAddress ||
-                  [p.location?.ward, p.location?.district, p.location?.province]
-                    .filter(Boolean)
-                    .join(", ");
+                const addr = [
+                  p.location?.fullAddress,
+                  p.location?.ward,
+                  p.location?.district,
+                  p.location?.province,
+                ]
+                  .filter(Boolean)
+                  .join(", ");
                 return (
                   <div
                     key={p.id}
