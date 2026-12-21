@@ -1,7 +1,12 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderPlus, Pencil, Plus, Search, X } from "lucide-react";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { FolderPlus, Pencil, Plus, Search, Sparkles, X } from "lucide-react";
 import { PageContainer } from "../../components/layout/PageContainer";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { listProperties } from "../property/property.api";
@@ -37,6 +42,30 @@ function loadItemFolders(): Record<string, string> {
   }
 }
 
+const ROW_HEIGHT = 68;
+const LIST_VIEWPORT_HEIGHT = 320;
+const OVERSCAN = 5;
+
+function normalizeVi(str: string): string {
+  return str
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .toLowerCase()
+    .trim();
+}
+
+function extractFolderLocationToken(folderName: string): string | null {
+  if (!folderName || folderName === "ALL") return null;
+  const cleaned = normalizeVi(folderName)
+    .replace(/\b(quan|huyen|phuong|xa|thanh pho|tp\.?|tinh|khu vuc)\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (cleaned.length < 2) return null;
+  return cleaned;
+}
+
 function formatPriceVnd(price: number | null): string {
   if (price === null) return "—";
   if (price >= 1_000_000_000) {
@@ -65,17 +94,117 @@ export function ShortlistPage() {
 
   const [quickSearch, setQuickSearch] = useState("");
   const [showQuickAdd, setShowQuickAdd] = useState(false);
+  const [scrollTop, setScrollTop] = useState(0);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
-  const quickSearchQuery = useQuery({
+  useEffect(() => {
+    if (!showQuickAdd) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setShowQuickAdd(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showQuickAdd]);
+
+  const quickSearchQuery = useInfiniteQuery({
     queryKey: ["shortlist-quick-search", quickSearch],
-    queryFn: () =>
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) =>
       listProperties({
         keyword: quickSearch.trim() || undefined,
-        page: 1,
+        page: pageParam,
         pageSize: 50,
       }),
+    getNextPageParam: (lastPage) => {
+      const { page, totalPages } = lastPage.pagination;
+      return page < totalPages ? page + 1 : undefined;
+    },
     enabled: showQuickAdd,
   });
+
+  const folderLocToken = useMemo(
+    () => extractFolderLocationToken(activeFolder),
+    [activeFolder],
+  );
+
+  const quickAddList = useMemo(() => {
+    const raw =
+      quickSearchQuery.data?.pages.flatMap((page) => page.items) ?? [];
+    // Deduplicate by id across pages
+    const seen = new Set<string>();
+    const unique = raw.filter((p) => {
+      if (seen.has(p.id)) return false;
+      seen.add(p.id);
+      return true;
+    });
+
+    if (!folderLocToken) {
+      return {
+        items: unique.map((p) => ({ prop: p, suggested: false })),
+        suggestedCount: 0,
+      };
+    }
+
+    const matched: Array<{ prop: (typeof unique)[number]; suggested: boolean }> =
+      [];
+    const others: Array<{ prop: (typeof unique)[number]; suggested: boolean }> =
+      [];
+
+    for (const p of unique) {
+      const locText = normalizeVi(
+        [
+          p.location?.ward,
+          p.location?.district,
+          p.location?.province,
+          p.location?.fullAddress,
+        ]
+          .filter(Boolean)
+          .join(" "),
+      );
+      if (locText && locText.includes(folderLocToken)) {
+        matched.push({ prop: p, suggested: true });
+      } else {
+        others.push({ prop: p, suggested: false });
+      }
+    }
+
+    // Only highlight suggestions if the folder name actually matches real property locations
+    if (matched.length === 0) {
+      return {
+        items: unique.map((p) => ({ prop: p, suggested: false })),
+        suggestedCount: 0,
+      };
+    }
+
+    return {
+      items: [...matched, ...others],
+      suggestedCount: matched.length,
+    };
+  }, [quickSearchQuery.data, folderLocToken]);
+
+  const totalQuickCount = quickAddList.items.length;
+  const startIdx = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
+  const endIdx = Math.min(
+    totalQuickCount,
+    Math.ceil((scrollTop + LIST_VIEWPORT_HEIGHT) / ROW_HEIGHT) + OVERSCAN,
+  );
+  const visibleQuickItems = quickAddList.items.slice(startIdx, endIdx);
+  const topSpacerHeight = startIdx * ROW_HEIGHT;
+  const bottomSpacerHeight = Math.max(0, (totalQuickCount - endIdx) * ROW_HEIGHT);
+
+  const handleQuickListScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    setScrollTop(el.scrollTop);
+    if (
+      el.scrollTop + el.clientHeight >= el.scrollHeight - 220 &&
+      quickSearchQuery.hasNextPage &&
+      !quickSearchQuery.isFetchingNextPage
+    ) {
+      void quickSearchQuery.fetchNextPage();
+    }
+  };
 
   const addMutation = useMutation({
     mutationFn: (propertyId: string) => addToShortlist(propertyId),
@@ -400,53 +529,90 @@ export function ShortlistPage() {
               className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm focus:border-blue-600 focus:outline-none"
             />
           </div>
-          <div className="max-h-80 overflow-y-auto divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
-            {(quickSearchQuery.data?.items ?? []).map((p) => {
-              const already = existingIds.has(p.id);
-              const addr =
-                p.location?.fullAddress ||
-                [p.location?.ward, p.location?.district, p.location?.province]
-                  .filter(Boolean)
-                  .join(", ");
-              return (
-                <div
-                  key={p.id}
-                  className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm hover:bg-slate-50"
-                >
-                  <div className="min-w-0">
-                    <div>
-                      <span className="font-mono text-xs font-semibold text-slate-500 mr-2">
-                        {p.code}
-                      </span>
-                      <span className="font-medium text-slate-900">
-                        {p.title}
-                      </span>
-                      <span className="ml-2 text-xs font-semibold text-blue-700">
-                        {formatPriceVnd(p.priceVnd)}
-                      </span>
-                      {p.areaSqm !== null && (
-                        <span className="ml-2 text-xs text-slate-500">
-                          · {p.areaSqm} m²
+          <div className="flex items-center justify-between text-[11px] text-slate-500">
+            <span>
+              Đã tải <strong>{totalQuickCount}</strong> BĐS
+              {quickSearchQuery.data?.pages[0]?.pagination.total
+                ? ` / ${quickSearchQuery.data.pages[0].pagination.total.toLocaleString("vi-VN")} tổng kho`
+                : ""}
+              {quickAddList.suggestedCount > 0 && (
+                <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">
+                  <Sparkles className="h-3 w-3" />
+                  Đề xuất {quickAddList.suggestedCount} căn khớp khu vực "{activeFolder}"
+                </span>
+              )}
+            </span>
+            {quickSearchQuery.isFetchingNextPage && (
+              <span className="text-blue-600">Đang tải thêm...</span>
+            )}
+          </div>
+          <div
+            ref={scrollContainerRef}
+            onScroll={handleQuickListScroll}
+            style={{ height: LIST_VIEWPORT_HEIGHT }}
+            className="overflow-y-auto rounded-lg border border-slate-200 bg-white"
+          >
+            <div style={{ height: topSpacerHeight }} />
+            <div className="divide-y divide-slate-200">
+              {visibleQuickItems.map(({ prop: p, suggested }) => {
+                const already = existingIds.has(p.id);
+                const addr =
+                  p.location?.fullAddress ||
+                  [p.location?.ward, p.location?.district, p.location?.province]
+                    .filter(Boolean)
+                    .join(", ");
+                return (
+                  <div
+                    key={p.id}
+                    style={{ height: ROW_HEIGHT }}
+                    className={`flex items-center justify-between gap-3 px-3 text-sm ${
+                      suggested
+                        ? "bg-amber-50/60 hover:bg-amber-50"
+                        : "hover:bg-slate-50"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 truncate">
+                        <span className="font-mono text-xs font-semibold text-slate-500">
+                          {p.code}
                         </span>
+                        <span className="truncate font-medium text-slate-900">
+                          {p.title}
+                        </span>
+                        {suggested && (
+                          <span className="shrink-0 inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                            <Sparkles className="h-2.5 w-2.5" />
+                            Đề xuất
+                          </span>
+                        )}
+                        <span className="shrink-0 text-xs font-semibold text-blue-700">
+                          {formatPriceVnd(p.priceVnd)}
+                        </span>
+                        {p.areaSqm !== null && (
+                          <span className="shrink-0 text-xs text-slate-500">
+                            · {p.areaSqm} m²
+                          </span>
+                        )}
+                      </div>
+                      {addr && (
+                        <div className="mt-0.5 truncate text-xs text-slate-500">
+                          📍 {addr}
+                        </div>
                       )}
                     </div>
-                    {addr && (
-                      <div className="mt-0.5 truncate text-xs text-slate-500">
-                        📍 {addr}
-                      </div>
-                    )}
+                    <button
+                      type="button"
+                      disabled={already || addMutation.isPending}
+                      onClick={() => addMutation.mutate(p.id)}
+                      className="shrink-0 rounded-md bg-blue-600 px-3 py-1 text-xs font-semibold text-white hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-500"
+                    >
+                      {already ? "Đã có" : "+ Thêm"}
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    disabled={already || addMutation.isPending}
-                    onClick={() => addMutation.mutate(p.id)}
-                    className="shrink-0 rounded-md bg-blue-600 px-3 py-1 text-xs font-semibold text-white hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-500"
-                  >
-                    {already ? "Đã có" : "+ Thêm"}
-                  </button>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
+            <div style={{ height: bottomSpacerHeight }} />
           </div>
         </div>
       )}
