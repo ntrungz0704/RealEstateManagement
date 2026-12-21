@@ -14,6 +14,7 @@ import {
   RefreshCw,
   RotateCcw,
   ShieldCheck,
+  Star,
   Trash2,
   Upload,
   X,
@@ -47,6 +48,11 @@ import {
 } from "../matching/matching.api";
 import { FitScoreModal } from "../matching/FitScoreModal";
 import { fetchMarketingDraftsSummary } from "../marketing/marketing.api";
+import {
+  addToShortlist,
+  fetchShortlist,
+  removeFromShortlist,
+} from "../shortlist/shortlistApi";
 
 interface PropertyListPageProps {
   onSessionExpired: () => void;
@@ -414,6 +420,40 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
     queryFn: () => fetchMarketingDraftsSummary(pagePropertyIds),
     enabled: pagePropertyIds.length > 0,
   });
+
+  const shortlistQuery = useQuery({
+    queryKey: ["shortlist"],
+    queryFn: fetchShortlist,
+  });
+
+  const shortlistedIds = useMemo(
+    () => new Set((shortlistQuery.data ?? []).map((s) => s.propertyId)),
+    [shortlistQuery.data],
+  );
+
+  const [togglingShortlistId, setTogglingShortlistId] = useState<string | null>(
+    null,
+  );
+
+  const handleToggleShortlist = async (propertyId: string) => {
+    if (togglingShortlistId) return;
+    setTogglingShortlistId(propertyId);
+    try {
+      if (shortlistedIds.has(propertyId)) {
+        await removeFromShortlist(propertyId);
+      } else {
+        await addToShortlist(propertyId);
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["shortlist"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+      ]);
+    } catch {
+      // Ignore transient toggle errors
+    } finally {
+      setTogglingShortlistId(null);
+    }
+  };
 
   const fitMap = useMemo(() => {
     const map = new Map<string, CustomerFitResult>();
@@ -1465,6 +1505,27 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                         )}
                         <td className="sticky right-0 whitespace-nowrap bg-white px-2.5 py-2 text-right shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)]">
                           <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={togglingShortlistId === prop.id}
+                              onClick={() => void handleToggleShortlist(prop.id)}
+                              title={
+                                shortlistedIds.has(prop.id)
+                                  ? "Đang trong Shortlist (bấm để gỡ)"
+                                  : "Thêm vào Shortlist"
+                              }
+                              className={`rounded p-1.5 transition-colors ${
+                                shortlistedIds.has(prop.id)
+                                  ? "text-amber-500 hover:bg-amber-50"
+                                  : "text-slate-400 hover:bg-slate-100 hover:text-amber-500"
+                              }`}
+                            >
+                              <Star
+                                className={`h-4 w-4 ${
+                                  shortlistedIds.has(prop.id) ? "fill-amber-400" : ""
+                                }`}
+                              />
+                            </button>
                             <button
                               type="button"
                               onClick={() =>

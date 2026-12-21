@@ -246,6 +246,8 @@ export function ShortlistPage() {
         }
       }
       void queryClient.invalidateQueries({ queryKey: ["shortlist"] });
+      void queryClient.invalidateQueries({ queryKey: ["properties"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
   });
 
@@ -314,6 +316,8 @@ export function ShortlistPage() {
         idsInFolder.map((propId) => removeFromShortlist(propId)),
       );
       void queryClient.invalidateQueries({ queryKey: ["shortlist"] });
+      void queryClient.invalidateQueries({ queryKey: ["properties"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     }
   };
 
@@ -347,6 +351,8 @@ export function ShortlistPage() {
     }) => updateShortlistNote(propertyId, note),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["shortlist"] });
+      void queryClient.invalidateQueries({ queryKey: ["properties"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       setEditingPropertyId(null);
       setNoteDraft("");
       setNoteError(null);
@@ -362,6 +368,8 @@ export function ShortlistPage() {
     mutationFn: (propertyId: string) => removeFromShortlist(propertyId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["shortlist"] });
+      void queryClient.invalidateQueries({ queryKey: ["properties"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       setConfirmRemoveId(null);
     },
   });
