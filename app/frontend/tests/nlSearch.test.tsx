@@ -46,7 +46,7 @@ function renderListPage() {
   );
 }
 
-describe("PBI-008 Frontend 4-step Natural Language Search", () => {
+describe("PBI-008 Frontend Instant Natural Language Search", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(propertyApi.listPropertyTypes).mockResolvedValue([
@@ -67,7 +67,7 @@ describe("PBI-008 Frontend 4-step Natural Language Search", () => {
     });
   });
 
-  it("parses query, shows review panel without auto-searching, allows chip removal, and executes search only after confirmation", async () => {
+  it("auto-applies parsed criteria immediately on submit without confirmation button and updates search when removing a chip", async () => {
     vi.mocked(propertyApi.parseNaturalLanguageSearch).mockResolvedValueOnce({
       originalQuery: "nhà phố quận 7 dưới 8 tỷ",
       normalizedQuery: "nhà phố quận 7 dưới 8 tỷ",
@@ -107,173 +107,63 @@ describe("PBI-008 Frontend 4-step Natural Language Search", () => {
     fireEvent.change(nlInput, {
       target: { value: "nhà phố quận 7 dưới 8 tỷ" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Phân tích" }));
+    const searchBtns = screen.getAllByRole("button", { name: "Tìm kiếm" });
+    fireEvent.click(searchBtns[0]!);
 
     expect(await screen.findByTestId("nl-review-panel")).toBeTruthy();
-    expect(screen.getByText("Loại hình: Nhà phố")).toBeTruthy();
-    expect(screen.getByText("Khu vực: Quận 7")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Xác nhận & Tìm kiếm/i })).toBeNull();
 
-    // Search must NOT execute before explicit confirmation
-    expect(propertyApi.listProperties).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(propertyApi.listProperties).toHaveBeenCalledWith(
+        expect.objectContaining({
+          propertyTypeCode: "TOWNHOUSE",
+          district: "Quận 7",
+          maxPrice: 8_000_000_000,
+        }),
+      );
+    });
 
-    // User removes District chip before confirming
+    // Removing District chip immediately updates search filters
     fireEvent.click(
       screen.getByRole("button", { name: "Gỡ tiêu chí Khu vực: Quận 7" }),
     );
 
-    // Explicit confirmation
-    fireEvent.click(
-      screen.getByRole("button", { name: "Xác nhận & Tìm kiếm" }),
-    );
-
     await waitFor(() => {
-      expect(propertyApi.listProperties).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          propertyTypeCode: "TOWNHOUSE",
-          maxPrice: 8_000_000_000,
-          district: undefined,
-        }),
-      );
+      const lastCall =
+        vi.mocked(propertyApi.listProperties).mock.calls.at(-1)?.[0];
+      expect(lastCall?.propertyTypeCode).toBe("TOWNHOUSE");
+      expect(lastCall?.district).toBeUndefined();
     });
   });
 
-  it("shows FTS5 fallback notice and executes ftsQuery on confirmation", async () => {
+  it("shows FTS5 fallback notice and executes ftsQuery immediately", async () => {
     vi.mocked(propertyApi.parseNaturalLanguageSearch).mockResolvedValueOnce({
-      originalQuery: "view sông yên tĩnh",
-      normalizedQuery: "view sông yên tĩnh",
+      originalQuery: "gần công viên thoáng mát",
+      normalizedQuery: "gần công viên thoáng mát",
       status: "FALLBACK",
       filters: {},
       recognizedTerms: [],
-      unrecognizedTerms: ["view sông yên tĩnh"],
+      unrecognizedTerms: ["gần công viên thoáng mát"],
       warnings: [],
-      ftsQuery: "view sông yên tĩnh",
+      ftsQuery: "gần công viên thoáng mát",
     });
 
     renderListPage();
 
     const nlInput = await screen.findByLabelText("Tìm kiếm ngôn ngữ tự nhiên");
-    fireEvent.change(nlInput, { target: { value: "view sông yên tĩnh" } });
-    fireEvent.click(screen.getByRole("button", { name: "Phân tích" }));
+    fireEvent.change(nlInput, {
+      target: { value: "gần công viên thoáng mát" },
+    });
+    const searchBtns = screen.getAllByRole("button", { name: "Tìm kiếm" });
+    fireEvent.click(searchBtns[0]!);
 
-    expect(await screen.findByText(/Tìm kiếm toàn văn \(FTS5\)/i)).toBeTruthy();
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Xác nhận & Tìm kiếm" }),
-    );
-
+    expect(await screen.findByText(/Tìm kiếm toàn văn \(FTS5\)/)).toBeTruthy();
     await waitFor(() => {
-      expect(propertyApi.listProperties).toHaveBeenLastCalledWith(
+      expect(propertyApi.listProperties).toHaveBeenCalledWith(
         expect.objectContaining({
-          ftsQuery: "view sông yên tĩnh",
+          ftsQuery: "gần công viên thoáng mát",
         }),
       );
     });
-  });
-
-  it("editing the query invalidates the previous preview so stale criteria cannot be confirmed", async () => {
-    vi.mocked(propertyApi.parseNaturalLanguageSearch).mockResolvedValueOnce({
-      originalQuery: "nhà phố quận 7",
-      normalizedQuery: "nhà phố quận 7",
-      status: "STRUCTURED",
-      filters: { propertyTypeCode: "TOWNHOUSE" },
-      recognizedTerms: [
-        {
-          sourceText: "nhà phố",
-          filterKey: "propertyTypeCode",
-          parsedValue: "TOWNHOUSE",
-          displayLabel: "Loại: Nhà phố",
-        },
-      ],
-      unrecognizedTerms: [],
-      warnings: [],
-      ftsQuery: undefined,
-    });
-
-    renderListPage();
-    const nlInput = await screen.findByLabelText("Tìm kiếm ngôn ngữ tự nhiên");
-    fireEvent.change(nlInput, { target: { value: "nhà phố quận 7" } });
-    fireEvent.click(screen.getByRole("button", { name: "Phân tích" }));
-
-    expect(await screen.findByText("Loại: Nhà phố")).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: "Xác nhận & Tìm kiếm" }),
-    ).toBeTruthy();
-
-    // Edit query -> preview and confirm button must disappear
-    fireEvent.change(nlInput, { target: { value: "biệt thự quận 2" } });
-    expect(screen.queryByText("Loại: Nhà phố")).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "Xác nhận & Tìm kiếm" }),
-    ).toBeNull();
-  });
-
-  it("canceling a preview while a parse request is pending prevents the late response from restoring the preview", async () => {
-    let resolvePending!: (
-      value: propertyApi.NaturalLanguageParseResult,
-    ) => void;
-    const pendingPromise = new Promise<propertyApi.NaturalLanguageParseResult>(
-      (resolve) => {
-        resolvePending = resolve;
-      },
-    );
-
-    vi.mocked(propertyApi.parseNaturalLanguageSearch)
-      .mockResolvedValueOnce({
-        originalQuery: "nhà phố",
-        normalizedQuery: "nhà phố",
-        status: "STRUCTURED",
-        filters: { propertyTypeCode: "TOWNHOUSE" },
-        recognizedTerms: [
-          {
-            sourceText: "nhà phố",
-            filterKey: "propertyTypeCode",
-            parsedValue: "TOWNHOUSE",
-            displayLabel: "Loại: Nhà phố",
-          },
-        ],
-        unrecognizedTerms: [],
-        warnings: [],
-        ftsQuery: undefined,
-      })
-      .mockReturnValueOnce(pendingPromise);
-
-    renderListPage();
-    const nlInput = await screen.findByLabelText("Tìm kiếm ngôn ngữ tự nhiên");
-
-    // 1. First parse succeeds and shows preview
-    fireEvent.change(nlInput, { target: { value: "nhà phố" } });
-    fireEvent.click(screen.getByRole("button", { name: "Phân tích" }));
-    expect(await screen.findByText("Loại: Nhà phố")).toBeTruthy();
-
-    // 2. Start a second parse (pending), then cancel
-    fireEvent.click(screen.getByRole("button", { name: "Phân tích" }));
-    fireEvent.click(screen.getByRole("button", { name: "Hủy phân tích" }));
-    expect(screen.queryByText("Loại: Nhà phố")).toBeNull();
-
-    // 3. Resolve the pending request -> preview must stay cleared
-    resolvePending({
-      originalQuery: "biệt thự",
-      normalizedQuery: "biệt thự",
-      status: "STRUCTURED",
-      filters: { propertyTypeCode: "VILLA" },
-      recognizedTerms: [
-        {
-          sourceText: "biệt thự",
-          filterKey: "propertyTypeCode",
-          parsedValue: "VILLA",
-          displayLabel: "Loại: Biệt thự",
-        },
-      ],
-      unrecognizedTerms: [],
-      warnings: [],
-      ftsQuery: undefined,
-    });
-
-    await waitFor(() => {
-      expect(screen.queryByText("Loại: Biệt thự")).toBeNull();
-    });
-    expect(
-      screen.queryByRole("button", { name: "Xác nhận & Tìm kiếm" }),
-    ).toBeNull();
   });
 });
