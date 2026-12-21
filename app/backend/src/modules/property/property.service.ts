@@ -342,6 +342,9 @@ function sanitizeFts5Query(raw: string): string | null {
   if (tokens.length === 0) {
     return null;
   }
+  if (tokens.length <= 3) {
+    return `"${tokens.join(" ")}"`;
+  }
   return tokens.map((t) => `"${t}"`).join(" ");
 }
 
