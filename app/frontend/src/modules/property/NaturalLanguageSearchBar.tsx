@@ -200,33 +200,34 @@ export function NaturalLanguageSearchBar({
       {parseResult && (
         <div
           data-testid="nl-review-panel"
-          className="rounded-md border border-slate-200 bg-white p-4 space-y-3"
+          className="rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2.5 space-y-2"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs text-slate-600">
-              Câu gốc:{" "}
-              <span className="font-semibold text-slate-900">
-                "{parseResult.originalQuery}"
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+              <span>
+                Đang tìm:{" "}
+                <strong className="text-slate-900">
+                  "{parseResult.originalQuery}"
+                </strong>
+              </span>
+              <span className="rounded-full bg-white border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                {parseResult.status === "FALLBACK"
+                  ? "Tìm kiếm toàn văn (FTS5)"
+                  : parseResult.status === "AMBIGUOUS"
+                    ? "Cần làm rõ tiêu chí"
+                    : parseResult.status === "PARTIAL"
+                      ? "Nhận diện một phần"
+                      : "Đã nhận diện tiêu chí"}
               </span>
             </div>
-            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
-              {parseResult.status === "FALLBACK"
-                ? "Tìm kiếm toàn văn (FTS5)"
-                : parseResult.status === "AMBIGUOUS"
-                  ? "Cần làm rõ tiêu chí"
-                  : parseResult.status === "PARTIAL"
-                    ? "Nhận diện một phần"
-                    : "Đã nhận diện tiêu chí"}
-            </span>
+            <button
+              type="button"
+              onClick={handleClearParse}
+              className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            >
+              Xóa tìm kiếm
+            </button>
           </div>
-
-          {parseResult.status === "FALLBACK" && (
-            <div className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
-              Không nhận diện được tiêu chí cấu trúc rõ ràng. Hệ thống sẽ sử
-              dụng tìm kiếm toàn văn (SQLite FTS5) hoặc bạn có thể thêm bộ lọc
-              thủ công bên dưới.
-            </div>
-          )}
 
           {parseResult.warnings.length > 0 && (
             <div className="space-y-1">
@@ -243,49 +244,25 @@ export function NaturalLanguageSearchBar({
           )}
 
           {draftTerms.length > 0 && (
-            <div className="space-y-1.5">
-              <p className="text-xs font-medium text-slate-600">
-                Tiêu chí đã nhận diện (bấm × để gỡ):
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {draftTerms.map((term) => (
-                  <span
-                    key={`${term.filterKey}-${term.parsedValue}`}
-                    className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-xs font-medium text-emerald-800"
+            <div className="flex flex-wrap items-center gap-1.5">
+              {draftTerms.map((term) => (
+                <span
+                  key={`${term.filterKey}-${term.parsedValue}`}
+                  className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-medium text-emerald-800"
+                >
+                  {term.displayLabel}
+                  <button
+                    type="button"
+                    aria-label={`Gỡ tiêu chí ${term.displayLabel}`}
+                    onClick={() => handleRemoveDraftTerm(term.filterKey)}
+                    className="rounded-full p-0.5 hover:bg-emerald-100"
                   >
-                    {term.displayLabel}
-                    <button
-                      type="button"
-                      aria-label={`Gỡ tiêu chí ${term.displayLabel}`}
-                      onClick={() => handleRemoveDraftTerm(term.filterKey)}
-                      className="rounded-full p-0.5 hover:bg-emerald-100"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </span>
-                ))}
-              </div>
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
             </div>
           )}
-
-          {parseResult.unrecognizedTerms.length > 0 && (
-            <p className="text-xs text-slate-500">
-              Cụm từ chưa nhận diện thành bộ lọc:{" "}
-              <span className="font-medium text-slate-700">
-                {parseResult.unrecognizedTerms.join(", ")}
-              </span>
-            </p>
-          )}
-
-          <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-2">
-            <button
-              type="button"
-              onClick={handleClearParse}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Xóa tìm kiếm
-            </button>
-          </div>
         </div>
       )}
     </div>
