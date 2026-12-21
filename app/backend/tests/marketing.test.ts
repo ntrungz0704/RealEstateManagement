@@ -257,4 +257,95 @@ describe("WP-13 Backend — Marketing Content Studio", () => {
       ),
     ).toBe(true);
   });
+
+  it("changes body, tone, benefits, and CTA when changing Target Audience under the same Purpose and Platform (YOUNG_FAMILY vs MULTI_GEN_FAMILY vs CUSTOM)", async () => {
+    const young = await built.app.inject({
+      method: "POST",
+      url: `/api/v1/marketing/properties/${propertyId}/generate`,
+      headers: { cookie },
+      payload: {
+        platform: "FACEBOOK_GROUPS",
+        marketingPurpose: "OWNER_OCCUPIER",
+        targetAudience: "YOUNG_FAMILY",
+      },
+    });
+    const multiGen = await built.app.inject({
+      method: "POST",
+      url: `/api/v1/marketing/properties/${propertyId}/generate`,
+      headers: { cookie },
+      payload: {
+        platform: "FACEBOOK_GROUPS",
+        marketingPurpose: "OWNER_OCCUPIER",
+        targetAudience: "MULTI_GEN_FAMILY",
+      },
+    });
+    const custom = await built.app.inject({
+      method: "POST",
+      url: `/api/v1/marketing/properties/${propertyId}/generate`,
+      headers: { cookie },
+      payload: {
+        platform: "FACEBOOK_GROUPS",
+        marketingPurpose: "OTHER",
+        targetAudience: "CUSTOM",
+        customInstructions: "Ưu tiên mở văn phòng công ty nhỏ",
+      },
+    });
+
+    const youngBody = young.json().data.generated.body as string;
+    const multiGenBody = multiGen.json().data.generated.body as string;
+    const customBody = custom.json().data.generated.body as string;
+
+    expect(youngBody).toContain("gia đình trẻ");
+    expect(multiGenBody).toContain("nhiều thế hệ");
+    expect(youngBody).not.toBe(multiGenBody);
+    expect(customBody).toContain("Ưu tiên mở văn phòng công ty nhỏ");
+  });
+
+  it("produces 5 genuinely distinct outputs for the 5 required real-world combinations", async () => {
+    const combos = [
+      {
+        platform: "FACEBOOK_GROUPS",
+        marketingPurpose: "OWNER_OCCUPIER",
+        targetAudience: "YOUNG_FAMILY",
+      },
+      {
+        platform: "FACEBOOK_GROUPS",
+        marketingPurpose: "SHORT_TERM_INVESTMENT",
+        targetAudience: "SHORT_TERM_INVESTOR",
+      },
+      {
+        platform: "BATDONGSAN",
+        marketingPurpose: "SERVICE_APARTMENT_DEVELOPMENT",
+        targetAudience: "CHDV_DEVELOPER",
+      },
+      {
+        platform: "TIKTOK",
+        marketingPurpose: "OWNER_OCCUPIER",
+        targetAudience: "MULTI_GEN_FAMILY",
+        tiktokDurationSec: 30,
+      },
+      {
+        platform: "ZALO",
+        marketingPurpose: "EXISTING_CUSTOMER_RETENTION",
+        targetAudience: "EXISTING_CUSTOMER",
+      },
+    ];
+
+    const bodies = new Set<string>();
+    const headlines = new Set<string>();
+    for (const payload of combos) {
+      const res = await built.app.inject({
+        method: "POST",
+        url: `/api/v1/marketing/properties/${propertyId}/generate`,
+        headers: { cookie },
+        payload,
+      });
+      expect(res.statusCode).toBe(200);
+      const gen = res.json().data.generated;
+      bodies.add(gen.body);
+      headlines.add(gen.headline);
+    }
+    expect(bodies.size).toBe(5);
+    expect(headlines.size).toBe(5);
+  });
 });

@@ -12,6 +12,7 @@ import {
 } from "../../core/db/schema.js";
 import type { SqliteConnection } from "../../core/db/sqlite.js";
 import { AppError } from "../../core/errors/errorHandler.js";
+import { generatePersonalizedMarketingContent } from "./marketing.personalizer.js";
 
 export const MARKETING_PLATFORMS = [
   "FACEBOOK_GROUPS",
@@ -147,6 +148,7 @@ export interface ContentGeneratorProvider {
       marketingPurpose?: MarketingPurpose;
       targetAudience?: MarketingAudience;
       customerContext?: CustomerPersonalizationContext | null;
+      customInstructions?: string;
     },
   ): Omit<GeneratedMarketingContent, "quality">;
 }
@@ -356,276 +358,10 @@ export class DeterministicTemplateContentGenerator
       marketingPurpose?: MarketingPurpose;
       targetAudience?: MarketingAudience;
       customerContext?: CustomerPersonalizationContext | null;
+      customInstructions?: string;
     },
   ): Omit<GeneratedMarketingContent, "quality"> {
-    const purpose: MarketingPurpose =
-      options?.marketingPurpose ?? "OWNER_OCCUPIER";
-    const audience: MarketingAudience =
-      options?.targetAudience ?? "OWNER_OCCUPIER_BUYER";
-    const isPrivateChannel = platform === "ZALO";
-    const custCtx = isPrivateChannel ? (options?.customerContext ?? null) : null;
-
-    const txLabel = prop.transactionType === "RENT" ? "Cho thuê" : "Bán";
-    const typeLabel = prop.propertyTypeLabel || "Bất động sản";
-    const locShort = formatLocationShort(prop);
-    const priceText = formatPriceVn(prop.priceVnd);
-    const areaText = prop.areaSqm !== null ? `${prop.areaSqm} m²` : null;
-    const unitPriceText =
-      prop.unitPricePerSqm !== null
-        ? `${Number((prop.unitPricePerSqm / 1_000_000).toFixed(1))} triệu/m²`
-        : null;
-
-    const missingFields: string[] = [];
-    const unverifiedWarnings: string[] = [];
-
-    if (prop.priceVnd === null) missingFields.push("Giá chào (VND)");
-    if (prop.areaSqm === null) missingFields.push("Diện tích (m²)");
-    if (!locShort) missingFields.push("Khu vực / Địa chỉ (Phường, Tỉnh/TP)");
-    if (!prop.frontageM) missingFields.push("Mặt tiền (m)");
-    if (!prop.floors) missingFields.push("Số tầng / Kết cấu");
-    if (!prop.legalInfo) missingFields.push("Chi tiết pháp lý");
-
-    const isLegalVerified =
-      prop.legalVerificationStatus === "VERIFIED" ||
-      prop.verificationStatus === "VERIFIED";
-    if (!isLegalVerified) {
-      unverifiedWarnings.push(
-        "Thông tin pháp lý chưa được xác minh — bản nháp không tự ghi 'sổ hồng riêng' hay cam kết pháp lý.",
-      );
-    }
-    if (purpose === "SERVICE_APARTMENT_DEVELOPMENT") {
-      unverifiedWarnings.push(
-        "Nội dung CHDV chỉ phản ánh hiện trạng và ý tưởng tham khảo; bắt buộc kiểm tra quy hoạch & giấy phép xây dựng trước khi cam kết.",
-      );
-    }
-
-    const structureParts = [
-      areaText ? `Diện tích: ${areaText}` : null,
-      prop.frontageM ? `Mặt tiền: ${prop.frontageM}m` : null,
-      prop.floors ? `Kết cấu: ${prop.floors} tầng` : null,
-      prop.bedrooms ? `Phòng ngủ: ${prop.bedrooms}` : null,
-      prop.bathrooms ? `Phòng tắm: ${prop.bathrooms}` : null,
-    ].filter((v): v is string => Boolean(v));
-
-    const legalLine = isLegalVerified
-      ? `Pháp lý: ${prop.legalInfo || "Đã xác minh hồ sơ"}.`
-      : "Pháp lý: Đang cập nhật / cần xác minh trực tiếp khi xem thực tế.";
-
-    const locTag = prop.ward
-      ? `#${prop.ward.replace(/\s+/g, "")}`
-      : prop.province
-        ? `#${prop.province.replace(/\s+/g, "")}`
-        : "#BatDongSan";
-    const baseHashtags = `${locTag} #${typeLabel.replace(/\s+/g, "")} #NhaDat`;
-
-    const purposeConfig: Record<
-      MarketingPurpose,
-      { angle: string; sectionBlock: string; cta: string; tag: string }
-    > = {
-      OWNER_OCCUPIER: {
-        angle: `Gợi ý an cư thực tế cho ${MARKETING_AUDIENCE_LABELS[audience].toLowerCase()}`,
-        sectionBlock: `Điểm phù hợp nhu cầu ở thực: Không gian sử dụng rõ ràng (${structureParts.join(", ") || "đang cập nhật công năng"}), thuận tiện sinh hoạt hằng ngày tại khu vực ${locShort ?? "hiện hữu"}.`,
-        cta: `Liên hệ xem nhà thực tế để trực tiếp cảm nhận không gian sống (Mã: ${prop.code}).`,
-        tag: "#MuaOThuc #AnCu",
-      },
-      SHORT_TERM_INVESTMENT: {
-        angle: `Cơ hội cân nhắc cho ${MARKETING_AUDIENCE_LABELS[audience].toLowerCase()}`,
-        sectionBlock: `Thông số cân nhắc đầu tư ngắn hạn: Giá chào ${priceText ?? "đang cập nhật"}${unitPriceText ? ` (~${unitPriceText})` : ""}, vị trí ${locShort ?? "đang cập nhật"}. Nhà đầu tư nên đối chiếu thêm giao dịch thực tế cùng khu vực trước khi quyết định (không cam kết lợi nhuận hay thanh khoản).`,
-        cta: `Nhắn tin nhận đầy đủ hồ sơ hiện trạng để thẩm định bài toán đầu tư (Mã: ${prop.code}).`,
-        tag: "#DauTuNganHan",
-      },
-      LONG_TERM_INVESTMENT: {
-        angle: `Tài sản tích lũy trung & dài hạn cho ${MARKETING_AUDIENCE_LABELS[audience].toLowerCase()}`,
-        sectionBlock: `Đặc điểm khai thác & nắm giữ dài hạn: Vị trí ${locShort ?? "đang cập nhật"}, hiện trạng ${structureParts.join(", ") || "đang cập nhật"}. Phù hợp nhà đầu tư ưu tiên giá trị sử dụng thực và nắm giữ dài hạn (không suy diễn quy hoạch hay tỷ suất sinh lời chưa kiểm chứng).`,
-        cta: `Liên hệ trao đổi chi tiết hồ sơ và hẹn khảo sát thực tế khu vực (Mã: ${prop.code}).`,
-        tag: "#DauTuDaiHan #TichLuyTaiSan",
-      },
-      SERVICE_APARTMENT_DEVELOPMENT: {
-        angle: `Khảo sát tiềm năng phát triển CHDV cho ${MARKETING_AUDIENCE_LABELS[audience].toLowerCase()}`,
-        sectionBlock: [
-          `[Thông tin hiện trạng]: ${structureParts.join(" | ") || "Chưa đủ thông số diện tích/kết cấu"}.`,
-          `[Ý tưởng khai thác tham khảo]: Có thể nghiên cứu phương án cải tạo hoặc khai thác lưu trú tùy theo hiện trạng thực tế.`,
-          `[Thông tin cần xác minh]: Bắt buộc kiểm tra quy hoạch, mật độ xây dựng, số tầng được phép và giấy phép PCCC/xây dựng tại cơ quan chức năng trước khi đầu tư CHDV.`,
-        ].join("\n"),
-        cta: `Liên hệ nhận thông tin hiện trạng & hẹn khảo sát thực địa để kiểm tra điều kiện quy hoạch (Mã: ${prop.code}).`,
-        tag: "#DauTuCHDV #CanHoDichVu",
-      },
-      EXISTING_CUSTOMER_RETENTION: {
-        angle: custCtx
-          ? `Gửi riêng anh/chị ${custCtx.fullName} — sản phẩm mới phù hợp nhu cầu đã trao đổi`
-          : `Cập nhật nguồn hàng mới phù hợp dành cho khách hàng đang theo dõi`,
-        sectionBlock: custCtx
-          ? `Lý do gửi anh/chị tham khảo: Dựa trên nhu cầu đã ghi nhận${custCtx.preferredLocation ? ` (khu vực ${custCtx.preferredLocation})` : ""}${custCtx.budgetMaxVnd ? ` (ngân sách ≤ ${formatPriceVn(custCtx.budgetMaxVnd)})` : ""}, căn ${prop.code} tại ${locShort ?? "khu vực quan tâm"} có mức giá ${priceText ?? "thương lượng"} khá sát tiêu chí.`
-          : `Cập nhật nhanh một căn mới trong kho hàng có thông số rõ ràng để anh/chị tham khảo thêm lựa chọn phù hợp.`,
-        cta: `Anh/chị xem qua thông tin, nếu thấy hợp ý nhắn lại để em sắp xếp lịch xem thực tế nhé (Mã: ${prop.code}).`,
-        tag: "#CapNhatNguonHang",
-      },
-      OTHER: {
-        angle: `Thông tin thực tế ${typeLabel.toLowerCase()} đang chào ${txLabel.toLowerCase()}`,
-        sectionBlock: `Thông số hiện trạng: ${structureParts.join(" | ") || "Đang cập nhật"}.`,
-        cta: `Liên hệ trực tiếp để nhận thêm thông tin thực tế và hẹn lịch xem (Mã tham chiếu: ${prop.code}).`,
-        tag: "",
-      },
-    };
-
-    const pCfg = purposeConfig[purpose];
-
-    if (platform === "FACEBOOK_GROUPS") {
-      const headline = `${txLabel} ${typeLabel}${locShort ? ` tại ${locShort}` : ""}${priceText ? ` — ${priceText}` : ""} (${MARKETING_PURPOSE_LABELS[purpose]})`;
-      const body = [
-        `${pCfg.angle}:`,
-        "",
-        locShort ? `- Khu vực: ${locShort}` : "- Khu vực: [Cần bổ sung khu vực]",
-        priceText
-          ? `- Giá chào: ${priceText}${unitPriceText ? ` (~${unitPriceText})` : ""}`
-          : "- Giá chào: [Cần bổ sung giá]",
-        structureParts.length > 0
-          ? `- Thông số hiện có: ${structureParts.join(" | ")}`
-          : "- Thông số: [Cần bổ sung diện tích / kết cấu]",
-        `- ${legalLine}`,
-        "",
-        pCfg.sectionBlock,
-        prop.notes ? `\nGhi chú thực tế: ${prop.notes}` : null,
-      ]
-        .filter((v): v is string => v !== null)
-        .join("\n");
-
-      return {
-        platform,
-        marketingPurpose: purpose,
-        targetAudience: audience,
-        generatorMode: this.mode,
-        headline,
-        body,
-        caption: headline,
-        hashtags: `${baseHashtags} ${pCfg.tag}`.trim(),
-        cta: pCfg.cta,
-        missingFields,
-        unverifiedWarnings,
-      };
-    }
-
-    if (platform === "TIKTOK") {
-      const dur = options?.tiktokDurationSec ?? 30;
-      const headline = `Review ${MARKETING_PURPOSE_LABELS[purpose]}: ${typeLabel}${locShort ? ` tại ${locShort}` : ""}${priceText ? ` (${priceText})` : ""}`;
-      const body = [
-        `[KỊCH BẢN VIDEO TIKTOK — ${dur} GIÂY | MỤC ĐÍCH: ${MARKETING_PURPOSE_LABELS[purpose].toUpperCase()}]`,
-        `Đối tượng: ${MARKETING_AUDIENCE_LABELS[audience]}`,
-        "",
-        `1. Hook 3 giây đầu:`,
-        `   - Text màn hình: "${pCfg.angle}"`,
-        `   - Lời thoại: "${txLabel} ${typeLabel}${locShort ? ` tại ${locShort}` : ""}, giá ${priceText ?? "đang cập nhật"} — xem nhanh hiện trạng thực tế."`,
-        "",
-        `2. Cảnh quay thực tế (chỉ quay đúng thông tin đã xác nhận):`,
-        `   - Cảnh 1 (0–8s): Mặt ngoài và lối vào thực tế.${prop.frontageM ? ` Mặt tiền ${prop.frontageM}m.` : ""}`,
-        `   - Cảnh 2 (8–${dur === 15 ? 12 : 20}s): ${pCfg.sectionBlock}`,
-        `   - Cảnh 3 (${dur === 15 ? "12–15s" : `20–${dur}s`}): Tóm tắt giá (${priceText ?? "Chưa cập nhật"}) và ${legalLine}`,
-      ].join("\n");
-
-      const caption = `${headline}. ${structureParts.slice(0, 2).join(" • ")}. ${pCfg.cta}`;
-      return {
-        platform,
-        marketingPurpose: purpose,
-        targetAudience: audience,
-        generatorMode: this.mode,
-        headline,
-        body,
-        caption,
-        hashtags: `${baseHashtags} ${pCfg.tag} #ReviewNhaDat`.trim(),
-        cta: pCfg.cta,
-        missingFields,
-        unverifiedWarnings,
-      };
-    }
-
-    if (platform === "ZALO") {
-      const headline = `${pCfg.angle}${locShort ? ` — ${locShort}` : ""}`;
-      const body = [
-        custCtx
-          ? `Chào anh/chị ${custCtx.fullName}, em gửi thông tin căn ${prop.code}:`
-          : `Gửi anh/chị thông tin ${typeLabel.toLowerCase()} (Mã ${prop.code}):`,
-        locShort ? `• Vị trí: ${locShort}` : "• Vị trí: [Cần bổ sung]",
-        priceText ? `• Giá chào: ${priceText}` : "• Giá chào: [Cần bổ sung]",
-        areaText ? `• Diện tích: ${areaText}` : "• Diện tích: [Cần bổ sung]",
-        `• ${legalLine}`,
-        "",
-        pCfg.sectionBlock,
-      ].join("\n");
-
-      return {
-        platform,
-        marketingPurpose: purpose,
-        targetAudience: audience,
-        generatorMode: this.mode,
-        headline,
-        body,
-        caption: headline,
-        hashtags: "",
-        cta: pCfg.cta,
-        missingFields,
-        unverifiedWarnings,
-      };
-    }
-
-    if (platform === "CHOTOT") {
-      const headline = `${txLabel} ${typeLabel}${areaText ? ` ${areaText}` : ""}${locShort ? ` tại ${locShort}` : ""}${priceText ? ` giá ${priceText}` : ""}`;
-      const body = [
-        `Mục đích phù hợp: ${MARKETING_PURPOSE_LABELS[purpose]} (${MARKETING_AUDIENCE_LABELS[audience]})`,
-        `Loại hình: ${typeLabel} (${txLabel})`,
-        `Khu vực: ${locShort ?? "[Cần bổ sung khu vực]"}`,
-        `Giá chào: ${priceText ?? "[Cần bổ sung giá]"}`,
-        `Diện tích: ${areaText ?? "[Cần bổ sung diện tích]"}`,
-        legalLine,
-        "",
-        pCfg.sectionBlock,
-        prop.notes ? `\nMô tả thêm: ${prop.notes}` : null,
-      ]
-        .filter((v): v is string => v !== null)
-        .join("\n");
-
-      return {
-        platform,
-        marketingPurpose: purpose,
-        targetAudience: audience,
-        generatorMode: this.mode,
-        headline,
-        body,
-        caption: "",
-        hashtags: "",
-        cta: pCfg.cta,
-        missingFields,
-        unverifiedWarnings,
-      };
-    }
-
-    // BATDONGSAN
-    const headline = `${txLabel} ${typeLabel}${locShort ? ` ${locShort}` : ""}${areaText ? `, ${areaText}` : ""}${priceText ? `, giá ${priceText}` : ""} — ${MARKETING_PURPOSE_LABELS[purpose]}`;
-    const body = [
-      `${pCfg.angle}:`,
-      "",
-      `1. Vị trí: ${prop.fullAddress || locShort || "[Cần bổ sung địa chỉ/khu vực]"}.`,
-      `2. Giá và diện tích: Giá chào ${priceText ?? "[Cần bổ sung]"}${unitPriceText ? ` (~${unitPriceText})` : ""}; diện tích ${areaText ?? "[Cần bổ sung]"}.`,
-      `3. Kết cấu & thông số: ${structureParts.length > 0 ? structureParts.join("; ") : "[Cần bổ sung thông số thực tế]"}.`,
-      `4. ${legalLine}`,
-      `5. Phân tích phù hợp (${MARKETING_AUDIENCE_LABELS[audience]}):\n${pCfg.sectionBlock}`,
-      prop.notes ? `6. Ghi chú bổ sung: ${prop.notes}` : null,
-    ]
-      .filter((v): v is string => v !== null)
-      .join("\n");
-
-    return {
-      platform,
-      marketingPurpose: purpose,
-      targetAudience: audience,
-      generatorMode: this.mode,
-      headline,
-      body,
-      caption: "",
-      hashtags: "",
-      cta: pCfg.cta,
-      missingFields,
-      unverifiedWarnings,
-    };
+    return generatePersonalizedMarketingContent(prop, platform, options);
   }
 }
 
@@ -729,6 +465,7 @@ export class MarketingService {
       marketingPurpose?: MarketingPurpose;
       targetAudience?: MarketingAudience;
       customerId?: string;
+      customInstructions?: string;
     },
   ): Promise<{
     property: CanonicalPropertySnapshot;
@@ -762,6 +499,7 @@ export class MarketingService {
       marketingPurpose: options?.marketingPurpose,
       targetAudience: options?.targetAudience,
       customerContext,
+      customInstructions: options?.customInstructions,
     });
     const quality = evaluateMarketingContentQuality(snapshot, {
       platform,

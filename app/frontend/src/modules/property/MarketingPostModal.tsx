@@ -50,6 +50,7 @@ export function MarketingPostModal({
     useState<MarketingPurpose>("OWNER_OCCUPIER");
   const [targetAudience, setTargetAudience] =
     useState<MarketingAudience>("OWNER_OCCUPIER_BUYER");
+  const [customInstructions, setCustomInstructions] = useState("");
   const [tiktokDuration, setTiktokDuration] = useState<15 | 30 | 60>(30);
 
   const [headline, setHeadline] = useState("");
@@ -83,6 +84,8 @@ export function MarketingPostModal({
             tiktokDurationSec: platform === "TIKTOK" ? tiktokDuration : undefined,
             marketingPurpose,
             targetAudience,
+            customInstructions:
+              targetAudience === "CUSTOM" ? customInstructions : undefined,
           }),
         ]);
         if (cancelled) return;
@@ -125,7 +128,14 @@ export function MarketingPostModal({
     return () => {
       cancelled = true;
     };
-  }, [property, platform, tiktokDuration, marketingPurpose, targetAudience]);
+  }, [
+    property,
+    platform,
+    tiktokDuration,
+    marketingPurpose,
+    targetAudience,
+    customInstructions,
+  ]);
 
   if (!property) return null;
 
@@ -286,6 +296,20 @@ export function MarketingPostModal({
               </select>
             </div>
           </div>
+          {targetAudience === "CUSTOM" && (
+            <div>
+              <label className="mb-0.5 block text-[11px] font-semibold text-slate-600">
+                Yêu cầu riêng cho đối tượng tùy chỉnh
+              </label>
+              <input
+                type="text"
+                value={customInstructions}
+                onChange={(e) => setCustomInstructions(e.target.value)}
+                placeholder="Ví dụ: nhấn mạnh phù hợp mở văn phòng công ty nhỏ hoặc ở kết hợp kinh doanh..."
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-1.5">
             {PLATFORMS.map((p) => (
               <button

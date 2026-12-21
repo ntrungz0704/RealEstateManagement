@@ -22,6 +22,7 @@ const generateBodySchema = z.object({
   marketingPurpose: purposeEnum.optional(),
   targetAudience: audienceEnum.optional(),
   customerId: z.string().min(1).optional(),
+  customInstructions: z.string().max(500).optional(),
 });
 
 const createDraftSchema = z.object({
@@ -91,6 +92,7 @@ export function registerMarketingRoutes(
           marketingPurpose: parsed.data.marketingPurpose,
           targetAudience: parsed.data.targetAudience,
           customerId: parsed.data.customerId,
+          customInstructions: parsed.data.customInstructions,
         },
       );
       return { data: result };

@@ -108,6 +108,7 @@ export async function generateMarketingContent(
     marketingPurpose?: MarketingPurpose;
     targetAudience?: MarketingAudience;
     customerId?: string;
+    customInstructions?: string;
   },
 ): Promise<{ generated: GeneratedMarketingContent }> {
   const res = await fetch(
@@ -122,6 +123,7 @@ export async function generateMarketingContent(
         marketingPurpose: options?.marketingPurpose,
         targetAudience: options?.targetAudience,
         customerId: options?.customerId,
+        customInstructions: options?.customInstructions,
       }),
     },
   );
