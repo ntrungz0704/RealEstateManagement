@@ -48,11 +48,7 @@ import {
 } from "../matching/matching.api";
 import { FitScoreModal } from "../matching/FitScoreModal";
 import { fetchMarketingDraftsSummary } from "../marketing/marketing.api";
-import {
-  addToShortlist,
-  fetchShortlist,
-  removeFromShortlist,
-} from "../shortlist/shortlistApi";
+import { fetchShortlist } from "../shortlist/shortlistApi";
 
 interface PropertyListPageProps {
   onSessionExpired: () => void;
@@ -430,30 +426,6 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
     () => new Set((shortlistQuery.data ?? []).map((s) => s.propertyId)),
     [shortlistQuery.data],
   );
-
-  const [togglingShortlistId, setTogglingShortlistId] = useState<string | null>(
-    null,
-  );
-
-  const handleToggleShortlist = async (propertyId: string) => {
-    if (togglingShortlistId) return;
-    setTogglingShortlistId(propertyId);
-    try {
-      if (shortlistedIds.has(propertyId)) {
-        await removeFromShortlist(propertyId);
-      } else {
-        await addToShortlist(propertyId);
-      }
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["shortlist"] }),
-        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
-      ]);
-    } catch {
-      // Ignore transient toggle errors
-    } finally {
-      setTogglingShortlistId(null);
-    }
-  };
 
   const fitMap = useMemo(() => {
     const map = new Map<string, CustomerFitResult>();
@@ -1298,37 +1270,48 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                           </td>
                         )}
                         {visibleColumns.title && (
-                          <td className="min-w-[240px] max-w-[320px] px-2.5 py-2">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                navigate(`/properties/${prop.id}`, {
-                                  state: {
-                                    returnTo: `${location.pathname}${location.search}`,
-                                  },
-                                })
-                              }
-                              className="block max-w-full truncate text-left font-medium text-slate-900 hover:text-blue-600 hover:underline"
-                              title={prop.title}
-                            >
-                              {prop.title}
-                            </button>
+                          <td className="min-w-[260px] max-w-[350px] px-2.5 py-2.5">
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  navigate(`/properties/${prop.id}`, {
+                                    state: {
+                                      returnTo: `${location.pathname}${location.search}`,
+                                    },
+                                  })
+                                }
+                                className="block max-w-full truncate text-left text-[15px] font-semibold text-slate-900 hover:text-blue-600 hover:underline"
+                                title={prop.title}
+                              >
+                                {prop.title}
+                              </button>
+                              {shortlistedIds.has(prop.id) && (
+                                <span
+                                  className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700"
+                                  title="BĐS đang có trong Shortlist"
+                                >
+                                  <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-500" />
+                                  Shortlist
+                                </span>
+                              )}
+                            </div>
                             {fullAddressLine &&
                               fullAddressLine.toLowerCase() !==
                                 prop.title.trim().toLowerCase() && (
                                 <p
-                                  className="mt-0.5 line-clamp-1 text-[11px] text-slate-500"
+                                  className="mt-0.5 line-clamp-1 text-xs text-slate-500"
                                   title={fullAddressLine}
                                 >
                                   {fullAddressLine}
                                 </p>
                               )}
                             {specChips.length > 0 && (
-                              <div className="mt-1 flex flex-wrap gap-1">
+                              <div className="mt-1.5 flex flex-wrap gap-1.5">
                                 {specChips.map((chip) => (
                                   <span
                                     key={chip}
-                                    className="inline-flex rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600"
+                                    className="inline-flex rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600"
                                   >
                                     {chip}
                                   </span>
@@ -1505,27 +1488,6 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                         )}
                         <td className="sticky right-0 whitespace-nowrap bg-white px-2.5 py-2 text-right shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)]">
                           <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              disabled={togglingShortlistId === prop.id}
-                              onClick={() => void handleToggleShortlist(prop.id)}
-                              title={
-                                shortlistedIds.has(prop.id)
-                                  ? "Đang trong Shortlist (bấm để gỡ)"
-                                  : "Thêm vào Shortlist"
-                              }
-                              className={`rounded p-1.5 transition-colors ${
-                                shortlistedIds.has(prop.id)
-                                  ? "text-amber-500 hover:bg-amber-50"
-                                  : "text-slate-400 hover:bg-slate-100 hover:text-amber-500"
-                              }`}
-                            >
-                              <Star
-                                className={`h-4 w-4 ${
-                                  shortlistedIds.has(prop.id) ? "fill-amber-400" : ""
-                                }`}
-                              />
-                            </button>
                             <button
                               type="button"
                               onClick={() =>

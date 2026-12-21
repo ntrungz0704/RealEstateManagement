@@ -175,7 +175,7 @@ export function NaturalLanguageSearchBar({
               triggerParse(val);
             }, 600);
           }}
-          placeholder="Tìm theo mã BDS-*, địa chỉ hoặc câu tiếng Việt (vd: nhà phố quận 7 dưới 8 tỷ)..."
+          placeholder="Tìm theo mã BDS-*, địa chỉ hoặc câu tiếng Việt (vd: nhà phố phường Tân Sơn Nhất dưới 10 tỷ trên 50m²)..."
           className="flex-1 min-w-[240px] rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
         />
         <button
