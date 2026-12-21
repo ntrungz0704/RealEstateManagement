@@ -876,3 +876,27 @@ export async function applyFinanceMigrations(client: Client): Promise<void> {
     ON financial_transactions(property_id)
   `);
 }
+
+export async function applyMarketingMigrations(client: Client): Promise<void> {
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS marketing_drafts (
+      id TEXT PRIMARY KEY,
+      property_id TEXT NOT NULL REFERENCES properties(id) ON DELETE RESTRICT,
+      platform TEXT NOT NULL CHECK (platform IN ('FACEBOOK_GROUPS', 'TIKTOK', 'ZALO', 'CHOTOT', 'BATDONGSAN')),
+      headline TEXT NOT NULL,
+      body TEXT NOT NULL,
+      caption TEXT,
+      hashtags TEXT,
+      cta TEXT,
+      original_generated_json TEXT,
+      status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'READY', 'ARCHIVED')),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_marketing_drafts_property_platform
+    ON marketing_drafts(property_id, platform, updated_at DESC)
+  `);
+}

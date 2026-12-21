@@ -457,3 +457,22 @@ export const financialTransactions = sqliteTable("financial_transactions", {
 });
 
 export type FinancialTransactionRow = typeof financialTransactions.$inferSelect;
+
+export const marketingDrafts = sqliteTable("marketing_drafts", {
+  id: text("id").primaryKey(),
+  propertyId: text("property_id")
+    .notNull()
+    .references(() => properties.id, { onDelete: "restrict" }),
+  platform: text("platform").notNull(),
+  headline: text("headline").notNull(),
+  body: text("body").notNull(),
+  caption: text("caption"),
+  hashtags: text("hashtags"),
+  cta: text("cta"),
+  originalGeneratedJson: text("original_generated_json"),
+  status: text("status").notNull().default("DRAFT"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export type MarketingDraftRow = typeof marketingDrafts.$inferSelect;

@@ -42,6 +42,13 @@ import { MarketingPostModal } from "./MarketingPostModal";
 import { buildPaginationRange } from "./pagination";
 import { NaturalLanguageSearchBar } from "./NaturalLanguageSearchBar";
 import { PropertyFormDrawer } from "./PropertyFormDrawer";
+import { listCustomers } from "../customer/customerApi";
+import {
+  fetchCustomerFitForProperties,
+  type CustomerFitResult,
+} from "../matching/matching.api";
+import { FitScoreModal } from "../matching/FitScoreModal";
+import { fetchMarketingDraftsSummary } from "../marketing/marketing.api";
 
 interface PropertyListPageProps {
   onSessionExpired: () => void;
@@ -84,7 +91,9 @@ export type ColumnKey =
   | "transactionType"
   | "propertyType"
   | "availability"
-  | "source";
+  | "source"
+  | "fitScore"
+  | "marketingContent";
 
 export const COLUMN_DEFS: Array<{
   key: ColumnKey;
@@ -104,6 +113,8 @@ export const COLUMN_DEFS: Array<{
   { key: "source", label: "Nguồn & Xác minh", defaultOn: false },
   { key: "transactionType", label: "Giao dịch", defaultOn: false },
   { key: "propertyType", label: "Loại hình", defaultOn: false },
+  { key: "fitScore", label: "Độ phù hợp", defaultOn: false },
+  { key: "marketingContent", label: "Nội dung đăng tin", defaultOn: false },
 ];
 
 export const REQUIRED_COLUMN_KEYS: ReadonlySet<ColumnKey> = new Set(
@@ -348,6 +359,10 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
   );
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportIncludePii, setExportIncludePii] = useState(false);
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string>("");
+  const [sortByFitScore, setSortByFitScore] = useState(false);
+  const [activeFitResult, setActiveFitResult] =
+    useState<CustomerFitResult | null>(null);
   const [visibleColumns, setVisibleColumns] =
     useState<Record<ColumnKey, boolean>>(loadSavedColumns);
 
@@ -382,6 +397,47 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
     queryKey: ["sources-for-filter"],
     queryFn: listSources,
   });
+
+  const customersQuery = useQuery({
+    queryKey: ["customers-for-matching"],
+    queryFn: () => listCustomers({ page: 1, pageSize: 100 }),
+  });
+
+  const rawPageItems = listQuery.data?.items ?? [];
+  const pagePropertyIds = useMemo(
+    () => rawPageItems.map((p) => p.id),
+    [rawPageItems],
+  );
+
+  const fitQuery = useQuery({
+    queryKey: ["customer-fit", selectedCustomerId, pagePropertyIds],
+    queryFn: () =>
+      fetchCustomerFitForProperties(selectedCustomerId, pagePropertyIds),
+    enabled: Boolean(selectedCustomerId) && pagePropertyIds.length > 0,
+  });
+
+  const draftsSummaryQuery = useQuery({
+    queryKey: ["marketing-drafts-summary", pagePropertyIds],
+    queryFn: () => fetchMarketingDraftsSummary(pagePropertyIds),
+    enabled: pagePropertyIds.length > 0,
+  });
+
+  const fitMap = useMemo(() => {
+    const map = new Map<string, CustomerFitResult>();
+    for (const r of fitQuery.data?.results ?? []) {
+      map.set(r.propertyId, r);
+    }
+    return map;
+  }, [fitQuery.data]);
+
+  const selectedCustomerName = useMemo(() => {
+    const found = (customersQuery.data?.items ?? []).find(
+      (c) => c.id === selectedCustomerId,
+    );
+    return found?.fullName ?? "";
+  }, [customersQuery.data, selectedCustomerId]);
+
+  const showFitScoreCol = Boolean(selectedCustomerId) || visibleColumns.fitScore;
 
   useEffect(() => {
     const err = listQuery.error;
@@ -513,7 +569,18 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
     }
   };
 
-  const items = listQuery.data?.items ?? [];
+  const items = useMemo(() => {
+    const base = listQuery.data?.items ?? [];
+    if (!selectedCustomerId || !sortByFitScore) return base;
+    return [...base].sort((a, b) => {
+      const fa = fitMap.get(a.id);
+      const fb = fitMap.get(b.id);
+      if ((fa?.hasHardConflict ?? false) !== (fb?.hasHardConflict ?? false)) {
+        return fa?.hasHardConflict ? 1 : -1;
+      }
+      return (fb?.score ?? -1) - (fa?.score ?? -1);
+    });
+  }, [listQuery.data?.items, selectedCustomerId, sortByFitScore, fitMap]);
   const pagination = listQuery.data?.pagination;
   const total = pagination?.total ?? 0;
   const totalPages = pagination?.totalPages ?? 1;
@@ -587,6 +654,35 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Chọn khách hàng để đánh giá độ phù hợp"
+              value={selectedCustomerId}
+              onChange={(e) => {
+                setSelectedCustomerId(e.target.value);
+                if (!e.target.value) setSortByFitScore(false);
+              }}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 focus:border-blue-500 focus:outline-none"
+            >
+              <option value="">Độ phù hợp: Chưa chọn khách hàng</option>
+              {(customersQuery.data?.items ?? []).map((c) => (
+                <option key={c.id} value={c.id}>
+                  KH: {c.fullName}
+                </option>
+              ))}
+            </select>
+            {selectedCustomerId && (
+              <button
+                type="button"
+                onClick={() => setSortByFitScore((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors ${
+                  sortByFitScore
+                    ? "border-blue-500 bg-blue-50 text-blue-700"
+                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                Sắp xếp theo Độ phù hợp
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setShowColumnMenu((v) => !v)}
@@ -1140,6 +1236,16 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                         Nguồn & Xác minh
                       </th>
                     )}
+                    {showFitScoreCol && (
+                      <th className="whitespace-nowrap px-2.5 py-2.5">
+                        Độ phù hợp
+                      </th>
+                    )}
+                    {visibleColumns.marketingContent && (
+                      <th className="whitespace-nowrap px-2.5 py-2.5">
+                        Nội dung đăng tin
+                      </th>
+                    )}
                     <th className="sticky right-0 whitespace-nowrap bg-slate-50 px-2.5 py-2.5 text-right shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)]">
                       Thao tác
                     </th>
@@ -1323,6 +1429,69 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                                 {VERIFICATION_STATUS_LABELS[prop.verificationStatus]}
                               </span>
                             </div>
+                          </td>
+                        )}
+                        {showFitScoreCol && (
+                          <td className="whitespace-nowrap px-2.5 py-2">
+                            {!selectedCustomerId ? (
+                              <span className="text-[11px] text-slate-400">
+                                Chưa chọn khách hàng
+                              </span>
+                            ) : fitQuery.isLoading ? (
+                              <span className="text-[11px] text-slate-400">
+                                Đang tính...
+                              </span>
+                            ) : (() => {
+                              const fit = fitMap.get(prop.id);
+                              if (!fit) {
+                                return (
+                                  <span className="text-[11px] text-slate-400">
+                                    Chưa đủ dữ liệu
+                                  </span>
+                                );
+                              }
+                              const badgeClass = fit.hasHardConflict
+                                ? "border-red-200 bg-red-50 text-red-700"
+                                : fit.score === null
+                                  ? "border-slate-200 bg-slate-50 text-slate-600"
+                                  : fit.score >= 80
+                                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                    : fit.score >= 60
+                                      ? "border-blue-200 bg-blue-50 text-blue-700"
+                                      : "border-amber-200 bg-amber-50 text-amber-800";
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveFitResult(fit)}
+                                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold hover:opacity-80 ${badgeClass}`}
+                                  title="Xem chi tiết giải thích độ phù hợp"
+                                >
+                                  {fit.score !== null ? `${fit.score}%` : "—"} •{" "}
+                                  {fit.classificationLabel}
+                                </button>
+                              );
+                            })()}
+                          </td>
+                        )}
+                        {visibleColumns.marketingContent && (
+                          <td className="whitespace-nowrap px-2.5 py-2">
+                            {(() => {
+                              const info = draftsSummaryQuery.data?.[prop.id];
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => setMarketingProp(prop)}
+                                  className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
+                                >
+                                  Soạn nội dung
+                                  {info && info.count > 0 && (
+                                    <span className="rounded-full bg-amber-200 px-1.5 text-[10px] text-amber-900">
+                                      {info.count}
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })()}
                           </td>
                         )}
                         <td className="sticky right-0 whitespace-nowrap bg-white px-2.5 py-2 text-right shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)]">
@@ -1539,6 +1708,17 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
         <MarketingPostModal
           property={marketingProp}
           onClose={() => setMarketingProp(null)}
+          onDraftSaved={() => {
+            void queryClient.invalidateQueries({
+              queryKey: ["marketing-drafts-summary"],
+            });
+          }}
+        />
+
+        <FitScoreModal
+          result={activeFitResult}
+          customerName={selectedCustomerName}
+          onClose={() => setActiveFitResult(null)}
         />
       </div>
     </PageContainer>

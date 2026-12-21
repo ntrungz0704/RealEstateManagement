@@ -1,150 +1,218 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, Megaphone, X } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  Copy,
+  Megaphone,
+  RotateCcw,
+  Save,
+  Sparkles,
+  X,
+} from "lucide-react";
 import type { PropertyProfile } from "./property.api";
-
-type Channel = "facebook" | "zalo" | "chotot" | "bds";
-type BuyerStyle = "o_thuc" | "dau_tu_ngan" | "dau_tu_dai" | "chdv";
+import {
+  MARKETING_PLATFORM_LABELS,
+  createMarketingDraft,
+  generateMarketingContent,
+  listMarketingDrafts,
+  updateMarketingDraft,
+  type GeneratedMarketingContent,
+  type MarketingDraftRecord,
+  type MarketingPlatform,
+  type MarketingQualityReport,
+} from "../marketing/marketing.api";
 
 interface MarketingPostModalProps {
   property: PropertyProfile | null;
   onClose: () => void;
+  onDraftSaved?: () => void;
 }
 
-const CHANNEL_LABELS: Record<Channel, string> = {
-  facebook: "Facebook",
-  zalo: "Zalo",
-  chotot: "Chợ Tốt",
-  bds: "Batdongsan.com.vn",
-};
-
-const STYLE_LABELS: Record<BuyerStyle, string> = {
-  o_thuc: "Mua ở thực",
-  dau_tu_ngan: "Đầu tư ngắn hạn",
-  dau_tu_dai: "Đầu tư trung / dài hạn",
-  chdv: "Xây CHDV / Cho thuê",
-};
-
-function getField(prop: PropertyProfile, key: string): string | null {
-  const f = prop.customFields?.find((cf) => cf.fieldKey === key);
-  const v = f?.fieldValue?.trim();
-  return v && v.length > 0 ? v : null;
-}
-
-function formatPriceShort(priceVnd: number | null): string {
-  if (priceVnd === null) return "Thương lượng";
-  if (priceVnd >= 1_000_000_000) {
-    return `${Number((priceVnd / 1_000_000_000).toFixed(2))} tỷ`;
-  }
-  if (priceVnd >= 1_000_000) {
-    return `${Number((priceVnd / 1_000_000).toFixed(1))} triệu`;
-  }
-  return `${priceVnd.toLocaleString("vi-VN")} đ`;
-}
-
-function generatePostCopy(
-  prop: PropertyProfile,
-  channel: Channel,
-  style: BuyerStyle,
-): string {
-  const ward = prop.location?.ward?.trim() || "";
-  const province = prop.location?.province?.trim() || "TP Hồ Chí Minh";
-  const area = prop.areaSqm !== null ? `${prop.areaSqm}m²` : "Đang cập nhật";
-  const frontage = getField(prop, "frontage_m");
-  const floors = getField(prop, "floors");
-  const priceText = formatPriceShort(prop.priceVnd);
-  const unitText =
-    prop.unitPricePerSqm !== null
-      ? ` (~${Number((prop.unitPricePerSqm / 1_000_000).toFixed(1))} tr/m²)`
-      : "";
-
-  const specs = [
-    area,
-    frontage ? `mặt tiền ${frontage}m` : null,
-    floors ? `${floors} tầng` : null,
-  ]
-    .filter(Boolean)
-    .join(" • ");
-
-  const fitLine: Record<BuyerStyle, string> = {
-    o_thuc:
-      "👉 Phù hợp gia đình mua ở thực, khu dân cư hiện hữu, tiện ích xung quanh đầy đủ.",
-    dau_tu_ngan:
-      "👉 Hàng hiếm giá tốt khu vực, biên độ tăng giá cao — cực kỳ phù hợp đầu tư lướt sóng / cải tạo.",
-    dau_tu_dai:
-      "👉 Tài sản giữ tiền bền vững, vị trí trung tâm, thanh khoản cao cho nhà đầu tư trung & dài hạn.",
-    chdv: "👉 Diện tích & kết cấu lý tưởng để khai thác căn hộ dịch vụ (CHDV) / dòng tiền cho thuê ổn định.",
-  };
-
-  const headline =
-    channel === "bds"
-      ? `BÁN NHÀ ${ward ? ward.toUpperCase() : ""} - ${province.toUpperCase()} | ${priceText} | ${area}`
-      : `NHÀ ĐẸP ${ward ? ward.toUpperCase() : prop.title.toUpperCase()} - ${province.toUpperCase()} | ${priceText}`;
-
-  return [
-    headline,
-    "",
-    `📍 Vị trí: ${[ward, province].filter(Boolean).join(", ")}`,
-    `📐 Thông số: ${specs}`,
-    `💰 Giá: ${priceText}${unitText} (Thương lượng trực tiếp chính chủ)`,
-    `📄 Pháp lý: Sổ hồng riêng, công chứng nhanh`,
-    "",
-    fitLine[style],
-    `📞 Liên hệ xem nhà ngay (Mã: ${prop.code})`,
-  ].join("\n");
-}
+const PLATFORMS: MarketingPlatform[] = [
+  "FACEBOOK_GROUPS",
+  "TIKTOK",
+  "ZALO",
+  "CHOTOT",
+  "BATDONGSAN",
+];
 
 export function MarketingPostModal({
   property,
   onClose,
+  onDraftSaved,
 }: MarketingPostModalProps) {
-  const [channel, setChannel] = useState<Channel>("facebook");
-  const [style, setStyle] = useState<BuyerStyle>("o_thuc");
-  const [draft, setDraft] = useState("");
-  const [copied, setCopied] = useState(false);
+  const [platform, setPlatform] = useState<MarketingPlatform>("FACEBOOK_GROUPS");
+  const [tiktokDuration, setTiktokDuration] = useState<15 | 30 | 60>(30);
+
+  const [headline, setHeadline] = useState("");
+  const [body, setBody] = useState("");
+  const [caption, setCaption] = useState("");
+  const [hashtags, setHashtags] = useState("");
+  const [cta, setCta] = useState("");
+
+  const [generatedRef, setGeneratedRef] =
+    useState<GeneratedMarketingContent | null>(null);
+  const [quality, setQuality] = useState<MarketingQualityReport | null>(null);
+  const [savedDrafts, setSavedDrafts] = useState<MarketingDraftRecord[]>([]);
+  const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
+
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   useEffect(() => {
-    if (property) {
-      setDraft(generatePostCopy(property, channel, style));
-      setCopied(false);
+    if (!property) return;
+    let cancelled = false;
+
+    async function loadPlatformState() {
+      setLoading(true);
+      setFeedback(null);
+      try {
+        const [drafts, genRes] = await Promise.all([
+          listMarketingDrafts(property!.id, platform),
+          generateMarketingContent(
+            property!.id,
+            platform,
+            platform === "TIKTOK" ? tiktokDuration : undefined,
+          ),
+        ]);
+        if (cancelled) return;
+        setSavedDrafts(drafts);
+        setGeneratedRef(genRes.generated);
+        setQuality(genRes.generated.quality);
+
+        const latest = drafts[0];
+        if (latest) {
+          setActiveDraftId(latest.id);
+          setHeadline(latest.headline);
+          setBody(latest.body);
+          setCaption(latest.caption ?? "");
+          setHashtags(latest.hashtags ?? "");
+          setCta(latest.cta ?? "");
+        } else {
+          setActiveDraftId(null);
+          setHeadline(genRes.generated.headline);
+          setBody(genRes.generated.body);
+          setCaption(genRes.generated.caption);
+          setHashtags(genRes.generated.hashtags);
+          setCta(genRes.generated.cta);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setFeedback(
+            err instanceof Error ? err.message : "Không thể tải nội dung.",
+          );
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     }
-  }, [property, channel, style]);
+
+    void loadPlatformState();
+    return () => {
+      cancelled = true;
+    };
+  }, [property, platform, tiktokDuration]);
 
   if (!property) return null;
 
-  const handleCopy = async () => {
+  const fullContent = [headline, body, caption, hashtags, cta]
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .join("\n\n");
+
+  const copyText = async (key: string, text: string) => {
     try {
-      await navigator.clipboard.writeText(draft);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 2000);
     } catch {
-      // Fallback
+      setFeedback("Trình duyệt không cho phép sao chép tự động.");
     }
+  };
+
+  const handleSave = async () => {
+    if (!headline.trim() || !body.trim()) {
+      setFeedback("Tiêu đề và nội dung chính không được để trống.");
+      return;
+    }
+    setSaving(true);
+    setFeedback(null);
+    try {
+      if (activeDraftId) {
+        const res = await updateMarketingDraft(activeDraftId, {
+          headline,
+          body,
+          caption: caption || null,
+          hashtags: hashtags || null,
+          cta: cta || null,
+        });
+        setQuality(res.quality);
+        setFeedback("Đã cập nhật bản nháp thành công.");
+      } else {
+        const res = await createMarketingDraft(property.id, {
+          platform,
+          headline,
+          body,
+          caption: caption || null,
+          hashtags: hashtags || null,
+          cta: cta || null,
+          originalGeneratedJson: generatedRef
+            ? JSON.stringify(generatedRef)
+            : null,
+        });
+        setActiveDraftId(res.draft.id);
+        setQuality(res.quality);
+        setFeedback("Đã lưu bản nháp mới thành công.");
+      }
+      const refreshed = await listMarketingDrafts(property.id, platform);
+      setSavedDrafts(refreshed);
+      onDraftSaved?.();
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : "Lưu bản nháp thất bại.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleResetToGenerated = () => {
+    if (!generatedRef) return;
+    if (
+      !window.confirm(
+        "Khôi phục lại nội dung mẫu ban đầu? Các chỉnh sửa chưa lưu sẽ bị ghi đè.",
+      )
+    ) {
+      return;
+    }
+    setHeadline(generatedRef.headline);
+    setBody(generatedRef.body);
+    setCaption(generatedRef.caption);
+    setHashtags(generatedRef.hashtags);
+    setCta(generatedRef.cta);
+    setFeedback("Đã khôi phục về bản mẫu tạo từ dữ liệu BĐS.");
   };
 
   return (
     <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label={`Soạn tin đăng bài: ${property.title}`}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-      onClick={onClose}
+      aria-label="Marketing Content Studio — Soạn nội dung đăng tin"
     >
-      <div
-        className="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white p-5 shadow-xl space-y-4"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <div className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+      <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
               <Megaphone className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-900">
-                Soạn tin đăng bài: {property.title}
+              <h2 className="text-sm font-bold text-slate-900 sm:text-base">
+                Marketing Content Studio — {property.code}
               </h2>
-              <p className="text-xs text-slate-500">
-                Mã {property.code} · Tự động điền từ dữ liệu Kho BĐS, bạn có thể
-                chỉnh sửa trước khi copy.
+              <p className="max-w-md truncate text-xs text-slate-500">
+                {property.title} • Tạo mẫu cục bộ (Template) — Không tự động đăng bài
               </p>
             </div>
           </div>
@@ -154,76 +222,258 @@ export function MarketingPostModal({
             aria-label="Đóng"
             className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
           >
-            <X className="h-4 w-4" />
+            <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
-          {(Object.keys(CHANNEL_LABELS) as Channel[]).map((ch) => (
+        {/* Platform tabs */}
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 bg-slate-50 px-5 py-2.5">
+          {PLATFORMS.map((p) => (
             <button
-              key={ch}
+              key={p}
               type="button"
-              onClick={() => setChannel(ch)}
+              onClick={() => setPlatform(p)}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                channel === ch
-                  ? "bg-blue-600 text-white shadow-sm"
-                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                platform === p
+                  ? "bg-slate-900 text-white"
+                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
               }`}
             >
-              {CHANNEL_LABELS[ch]}
+              {MARKETING_PLATFORM_LABELS[p]}
             </button>
           ))}
+          {platform === "TIKTOK" && (
+            <div className="ml-auto flex items-center gap-1.5 text-xs">
+              <span className="text-slate-500">Thời lượng:</span>
+              {([15, 30, 60] as const).map((sec) => (
+                <button
+                  key={sec}
+                  type="button"
+                  onClick={() => setTiktokDuration(sec)}
+                  className={`rounded px-2 py-1 text-xs font-medium ${
+                    tiktokDuration === sec
+                      ? "bg-blue-600 text-white"
+                      : "border border-slate-200 bg-white text-slate-600"
+                  }`}
+                >
+                  {sec}s
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-600">
-            Phong cách đối tượng khách hàng
-          </label>
-          <select
-            value={style}
-            onChange={(e) => setStyle(e.target.value as BuyerStyle)}
-            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
-          >
-            {(Object.keys(STYLE_LABELS) as BuyerStyle[]).map((st) => (
-              <option key={st} value={st}>
-                {STYLE_LABELS[st]}
-              </option>
-            ))}
-          </select>
-        </div>
+        {/* Body */}
+        <div className="grid flex-1 grid-cols-1 gap-4 overflow-y-auto p-5 lg:grid-cols-3">
+          {/* Left panel: Missing data + Quality checklist */}
+          <div className="space-y-4">
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-xs">
+              <div className="font-semibold text-slate-800">
+                Thông tin BĐS gốc ({property.code})
+              </div>
+              <div className="mt-1.5 space-y-1 text-slate-600">
+                <div>
+                  Bản nháp đã lưu ({MARKETING_PLATFORM_LABELS[platform]}):{" "}
+                  <strong>{savedDrafts.length}</strong>
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  Chỉnh sửa bản nháp không làm thay đổi dữ liệu gốc của BĐS.
+                </div>
+              </div>
+            </div>
 
-        <textarea
-          rows={9}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          className="w-full rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-sm leading-relaxed text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none"
-        />
+            {generatedRef && generatedRef.missingFields.length > 0 && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-xs">
+                <div className="flex items-center gap-1.5 font-semibold text-amber-800">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  Dữ liệu còn thiếu ({generatedRef.missingFields.length})
+                </div>
+                <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-amber-800">
+                  {generatedRef.missingFields.map((f) => (
+                    <li key={f}>{f}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
-        <div className="flex items-center justify-between gap-2 pt-1">
-          <button
-            type="button"
-            onClick={() => void handleCopy()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700"
-          >
-            {copied ? (
-              <>
-                <Check className="h-4 w-4" />
-                Đã copy bài đăng!
-              </>
+            {quality && (
+              <div className="rounded-lg border border-slate-200 bg-white p-3.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-slate-800">
+                    Checklist chất lượng nội dung
+                  </span>
+                  <span className="rounded-full bg-blue-50 px-2 py-0.5 font-bold text-blue-700">
+                    {quality.checklistScore}% ({quality.passedChecks}/
+                    {quality.totalChecks})
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] text-slate-400">
+                  {quality.checklistLabel}
+                </p>
+                {quality.warnings.length > 0 ? (
+                  <ul className="mt-2 space-y-1 text-amber-700">
+                    {quality.warnings.map((w) => (
+                      <li key={w.code} className="flex items-start gap-1.5">
+                        <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+                        <span>{w.message}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-2 text-emerald-700">
+                    Đạt toàn bộ tiêu chí kiểm tra cơ bản.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Main panel: Editor */}
+          <div className="space-y-3 lg:col-span-2">
+            {loading ? (
+              <div className="py-12 text-center text-xs text-slate-500">
+                Đang tải dữ liệu và tạo mẫu nội dung...
+              </div>
             ) : (
               <>
-                <Copy className="h-4 w-4" />
-                Copy bài đăng
+                {feedback && (
+                  <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-medium text-blue-800">
+                    {feedback}
+                  </div>
+                )}
+
+                <div>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label className="text-xs font-semibold text-slate-700">
+                      Tiêu đề (Headline)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => void copyText("headline", headline)}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 hover:underline"
+                    >
+                      {copiedKey === "headline" ? (
+                        <Check className="h-3 w-3" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                      {copiedKey === "headline" ? "Đã chép" : "Chép tiêu đề"}
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={headline}
+                    onChange={(e) => setHeadline(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    {platform === "TIKTOK"
+                      ? "Kịch bản video (Hook / Cảnh quay / Lời thoại)"
+                      : "Nội dung chi tiết (Body)"}
+                  </label>
+                  <textarea
+                    rows={8}
+                    value={body}
+                    onChange={(e) => setBody(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 p-3 font-sans text-xs leading-relaxed focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <div className="mb-1 flex items-center justify-between">
+                      <label className="text-xs font-semibold text-slate-700">
+                        Caption ngắn
+                      </label>
+                      {caption && (
+                        <button
+                          type="button"
+                          onClick={() => void copyText("caption", caption)}
+                          className="text-[11px] font-medium text-blue-600 hover:underline"
+                        >
+                          {copiedKey === "caption" ? "Đã chép" : "Chép caption"}
+                        </button>
+                      )}
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={caption}
+                      onChange={(e) => setCaption(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      Hashtags
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={hashtags}
+                      onChange={(e) => setHashtags(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Lời kêu gọi hành động (CTA)
+                  </label>
+                  <input
+                    type="text"
+                    value={cta}
+                    onChange={(e) => setCta(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
               </>
             )}
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-          >
-            Đóng
-          </button>
+          </div>
+        </div>
+
+        {/* Footer actions */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleResetToGenerated}
+              disabled={!generatedRef || loading}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Khôi phục bản mẫu
+            </button>
+            <span className="hidden items-center gap-1 text-[11px] text-slate-400 sm:inline-flex">
+              <Sparkles className="h-3 w-3" />
+              Tạo từ mẫu xác định (không gửi dữ liệu ra ngoài)
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void copyText("full", fullContent)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+            >
+              {copiedKey === "full" ? (
+                <Check className="h-3.5 w-3.5 text-emerald-600" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" />
+              )}
+              {copiedKey === "full" ? "Đã chép toàn bộ" : "Chép toàn bộ"}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSave()}
+              disabled={saving || loading}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            >
+              <Save className="h-3.5 w-3.5" />
+              {saving ? "Đang lưu..." : activeDraftId ? "Cập nhật nháp" : "Lưu bản nháp"}
+            </button>
+          </div>
         </div>
       </div>
     </div>

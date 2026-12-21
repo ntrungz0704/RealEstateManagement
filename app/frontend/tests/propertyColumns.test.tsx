@@ -62,6 +62,67 @@ vi.mock("../src/modules/source/source.api", () => ({
   listSources: vi.fn().mockResolvedValue([{ id: "src-1", name: "Thiên Khôi" }]),
 }));
 
+vi.mock("../src/modules/customer/customerApi", () => ({
+  listCustomers: vi.fn().mockResolvedValue({
+    items: [
+      {
+        id: "cust-1",
+        fullName: "Anh Hùng",
+        budgetMaxVnd: 9_000_000_000,
+        preferredLocation: "Tân Bình",
+      },
+    ],
+    total: 1,
+    page: 1,
+    pageSize: 100,
+  }),
+}));
+
+vi.mock("../src/modules/matching/matching.api", () => ({
+  fetchCustomerFitForProperties: vi.fn().mockResolvedValue({
+    customer: { id: "cust-1", fullName: "Anh Hùng" },
+    weights: { price: 30, location: 30, area: 20, propertyType: 15, legal: 5 },
+    results: [
+      {
+        customerId: "cust-1",
+        propertyId: "prop-1",
+        propertyCode: "BDS-0001",
+        propertyTitle: "Nhà phố Cộng Hòa 5x20",
+        score: 95,
+        classification: "RAT_PHU_HOP",
+        classificationLabel: "Rất phù hợp",
+        hasHardConflict: false,
+        hardConflicts: [],
+        criteria: [
+          {
+            key: "price",
+            label: "Ngân sách / Giá chào",
+            isHardConstraint: true,
+            status: "MATCH",
+            weight: 30,
+            earned: 30,
+            customerRequirement: "≤ 9 tỷ",
+            propertyValue: "8.5 tỷ",
+            reason: "Giá chào nằm trong ngân sách.",
+          },
+        ],
+        summary: "Đạt 4/5 tiêu chí.",
+      },
+    ],
+  }),
+}));
+
+vi.mock("../src/modules/marketing/marketing.api", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("../src/modules/marketing/marketing.api")
+    >();
+  return {
+    ...actual,
+    fetchMarketingDraftsSummary: vi.fn().mockResolvedValue({}),
+  };
+});
+
 function renderPage() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -142,7 +203,7 @@ describe("PropertyListPage Column UX Overhaul", () => {
       expect(screen.getByText("BDS-0001")).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Cột \(8\/12\)/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Cột \(8\/14\)/i }));
 
     const codeCheckbox = screen.getByLabelText(/Mã BĐS/i) as HTMLInputElement;
     const titleCheckbox = screen.getByLabelText(/Tiêu đề \/ Địa chỉ/i) as HTMLInputElement;
@@ -158,7 +219,7 @@ describe("PropertyListPage Column UX Overhaul", () => {
       expect(screen.getByText("BDS-0001")).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Cột \(8\/12\)/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Cột \(8\/14\)/i }));
     fireEvent.click(screen.getByLabelText(/Tỉnh \/ TP/i));
     fireEvent.click(screen.getByLabelText(/Nguồn & Xác minh/i));
 
@@ -192,7 +253,7 @@ describe("PropertyListPage Column UX Overhaul", () => {
       expect(screen.getByText("BDS-0001")).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Cột \(8\/12\)/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Cột \(8\/14\)/i }));
     fireEvent.click(screen.getByLabelText(/Tỉnh \/ TP/i));
     expect(screen.getAllByRole("columnheader").length).toBe(10);
 
@@ -227,5 +288,27 @@ describe("PropertyListPage Column UX Overhaul", () => {
     expect(loaded.code).toBe(true);
     expect(loaded.title).toBe(true);
     expect(loaded.province).toBe(true);
+  });
+
+  it("WP-12: selects a customer, displays Độ phù hợp score, and opens explanation modal", async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByText("BDS-0001")).toBeTruthy();
+    });
+
+    const select = screen.getByLabelText(
+      /Chọn khách hàng để đánh giá độ phù hợp/i,
+    );
+    fireEvent.change(select, { target: { value: "cust-1" } });
+
+    await waitFor(() => {
+      expect(screen.getByText(/95% • Rất phù hợp/i)).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByText(/95% • Rất phù hợp/i));
+    expect(
+      screen.getByRole("dialog", { name: /Chi tiết độ phù hợp với khách hàng/i }),
+    ).toBeTruthy();
+    expect(screen.getByText(/Giá chào nằm trong ngân sách/i)).toBeTruthy();
   });
 });
