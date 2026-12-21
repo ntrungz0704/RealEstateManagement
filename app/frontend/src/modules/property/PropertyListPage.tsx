@@ -49,6 +49,7 @@ import {
 import { FitScoreModal } from "../matching/FitScoreModal";
 import { fetchMarketingDraftsSummary } from "../marketing/marketing.api";
 import { fetchShortlist } from "../shortlist/shortlistApi";
+import { ShortlistFolderPopover } from "../shortlist/ShortlistFolderPopover";
 
 interface PropertyListPageProps {
   onSessionExpired: () => void;
@@ -1488,6 +1489,19 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                         )}
                         <td className="sticky right-0 whitespace-nowrap bg-white px-2.5 py-2 text-right shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)]">
                           <div className="inline-flex items-center gap-1">
+                            <ShortlistFolderPopover
+                              propertyId={prop.id}
+                              propertyCode={prop.code}
+                              isShortlisted={shortlistedIds.has(prop.id)}
+                              onChanged={() => {
+                                void queryClient.invalidateQueries({
+                                  queryKey: ["shortlist"],
+                                });
+                                void queryClient.invalidateQueries({
+                                  queryKey: ["dashboard"],
+                                });
+                              }}
+                            />
                             <button
                               type="button"
                               onClick={() =>
