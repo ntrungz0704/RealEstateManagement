@@ -396,7 +396,7 @@ export function ShortlistPage() {
       <PageHeader
         title="Shortlist"
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          filteredItems.length > 0 ? (
             <button
               type="button"
               onClick={() => setShowQuickAdd((v) => !v)}
@@ -418,13 +418,7 @@ export function ShortlistPage() {
                 </>
               )}
             </button>
-            <Link
-              to="/properties"
-              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Tìm thêm BĐS
-            </Link>
-          </div>
+          ) : undefined
         }
       />
 
@@ -687,21 +681,24 @@ export function ShortlistPage() {
             Thử lại
           </button>
         </div>
-      ) : items.length === 0 ? (
+      ) : filteredItems.length === 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center">
           <p className="text-sm font-medium text-slate-800">
-            Chưa có bất động sản nào trong Shortlist.
+            {activeFolder === "ALL"
+              ? "Chưa có bất động sản nào trong Shortlist."
+              : `Chưa có bất động sản nào trong thư mục "${activeFolder}".`}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Mở chi tiết bất động sản trong Kho BĐS để thêm vào danh sách theo
-            dõi.
+            Tìm nhanh và thêm bất động sản từ Kho BĐS ngay tại đây.
           </p>
-          <Link
-            to="/properties"
-            className="mt-4 inline-block rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+          <button
+            type="button"
+            onClick={() => setShowQuickAdd(true)}
+            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
           >
-            Đi tới Kho BĐS
-          </Link>
+            <Plus className="h-4 w-4" />
+            Thêm BĐS tại đây
+          </button>
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
