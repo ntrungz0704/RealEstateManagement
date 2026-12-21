@@ -99,9 +99,20 @@ function formatPriceVn(priceVnd: number | null): string | null {
 }
 
 function formatLocationShort(prop: CanonicalPropertySnapshot): string | null {
-  const parts = [prop.ward, prop.district, prop.province].filter(
-    (v): v is string => Boolean(v && v.trim()),
-  );
+  const seen = new Set<string>();
+  const parts: string[] = [];
+  for (const raw of [prop.ward, prop.district, prop.province]) {
+    if (!raw) continue;
+    for (const seg of raw.split(",")) {
+      const cleaned = seg.trim();
+      if (!cleaned) continue;
+      const key = cleaned.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        parts.push(cleaned);
+      }
+    }
+  }
   return parts.length > 0 ? parts.join(", ") : null;
 }
 

@@ -9,7 +9,6 @@ import {
   Columns3,
   Download,
   Eye,
-  Megaphone,
   Pencil,
   Plus,
   RefreshCw,
@@ -1520,14 +1519,6 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                               className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                             >
                               <Pencil className="h-4 w-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setMarketingProp(prop)}
-                              title="Soạn bài đăng Facebook / Zalo / Chợ Tốt / BĐS"
-                              className="rounded p-1.5 text-amber-600 hover:bg-amber-50 hover:text-amber-800"
-                            >
-                              <Megaphone className="h-4 w-4" />
                             </button>
                             <button
                               type="button"
