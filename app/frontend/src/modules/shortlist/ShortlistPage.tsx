@@ -257,12 +257,15 @@ export function ShortlistPage() {
     }
   };
 
-  const handleDeleteFolder = (folderName: string) => {
-    if (
-      !window.confirm(
-        `Xóa thư mục "${folderName}"? Các BĐS bên trong sẽ không bị xóa mà chuyển về mục "Tất cả".`,
-      )
-    ) {
+  const handleDeleteFolder = async (folderName: string) => {
+    const idsInFolder = items
+      .filter((it) => itemFolders[it.propertyId] === folderName)
+      .map((it) => it.propertyId);
+    const confirmMsg =
+      idsInFolder.length > 0
+        ? `Xóa thư mục "${folderName}" và gỡ luôn ${idsInFolder.length} BĐS bên trong khỏi Shortlist? (BĐS gốc trong Kho BĐS vẫn được giữ nguyên.)`
+        : `Xóa thư mục "${folderName}"?`;
+    if (!window.confirm(confirmMsg)) {
       return;
     }
     const nextFolders = folders.filter((f) => f !== folderName);
@@ -278,6 +281,12 @@ export function ShortlistPage() {
       localStorage.setItem(ITEM_FOLDERS_KEY, JSON.stringify(nextMap));
     } catch {
       // ignore
+    }
+    if (idsInFolder.length > 0) {
+      await Promise.allSettled(
+        idsInFolder.map((propId) => removeFromShortlist(propId)),
+      );
+      void queryClient.invalidateQueries({ queryKey: ["shortlist"] });
     }
   };
 
@@ -441,7 +450,7 @@ export function ShortlistPage() {
               </button>
               <button
                 type="button"
-                onClick={() => handleDeleteFolder(folder)}
+                onClick={() => void handleDeleteFolder(folder)}
                 title={`Xóa thư mục ${folder}`}
                 aria-label={`Xóa thư mục ${folder}`}
                 className={`rounded-r-lg p-1.5 pr-2 ${
