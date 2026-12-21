@@ -15,11 +15,15 @@ interface NaturalLanguageSearchBarProps {
     ftsQuery?: string,
   ) => void;
   onSessionExpired: () => void;
+  sortSlot?: React.ReactNode;
+  embedded?: boolean;
 }
 
 export function NaturalLanguageSearchBar({
   onConfirmSearch,
   onSessionExpired,
+  sortSlot,
+  embedded = false,
 }: NaturalLanguageSearchBarProps) {
   const [queryInput, setQueryInput] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -133,10 +137,16 @@ export function NaturalLanguageSearchBar({
   };
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+    <div
+      className={
+        embedded
+          ? "space-y-3"
+          : "rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-3"
+      }
+    >
       <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-600">
         <Sparkles className="h-3.5 w-3.5 text-slate-700" />
-        Tìm kiếm ngôn ngữ tự nhiên (Tiếng Việt)
+        Tìm kiếm thông minh (Mã BĐS, địa chỉ hoặc câu tiếng Việt)
       </div>
 
       <form onSubmit={handleParseSubmit} className="flex flex-wrap gap-2">
@@ -165,7 +175,7 @@ export function NaturalLanguageSearchBar({
               triggerParse(val);
             }, 600);
           }}
-          placeholder="Ví dụ: nhà phố quận 7 dưới 8 tỷ đã xác minh"
+          placeholder="Tìm theo mã BDS-*, địa chỉ hoặc câu tiếng Việt (vd: nhà phố quận 7 dưới 8 tỷ)..."
           className="flex-1 min-w-[240px] rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
         />
         <button
@@ -175,6 +185,7 @@ export function NaturalLanguageSearchBar({
         >
           {parseMutation.isPending ? "Đang tìm..." : "Tìm kiếm"}
         </button>
+        {sortSlot}
       </form>
 
       {validationError && (

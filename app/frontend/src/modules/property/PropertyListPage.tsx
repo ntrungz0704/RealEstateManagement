@@ -13,7 +13,6 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
-  Search,
   ShieldCheck,
   Trash2,
   Upload,
@@ -328,11 +327,6 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
     };
   }, [searchParams]);
 
-  const [keywordInput, setKeywordInput] = useState(filters.keyword ?? "");
-  useEffect(() => {
-    setKeywordInput(filters.keyword ?? "");
-  }, [filters.keyword]);
-
   const [wardInput, setWardInput] = useState(filters.district ?? "");
   useEffect(() => {
     setWardInput(filters.district ?? "");
@@ -470,7 +464,6 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
   };
 
   const clearAllFilters = () => {
-    setKeywordInput("");
     setWardInput("");
     setSearchParams(new URLSearchParams());
   };
@@ -775,73 +768,50 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
           </div>
         )}
 
-        <NaturalLanguageSearchBar
-          onSessionExpired={onSessionExpired}
-          onConfirmSearch={(nlFilters, ftsQuery) => {
-            const next = new URLSearchParams();
-            if (nlFilters.transactionType)
-              next.set("transactionType", nlFilters.transactionType);
-            if (nlFilters.propertyTypeCode)
-              next.set("propertyTypeCode", nlFilters.propertyTypeCode);
-            if (nlFilters.district) next.set("district", nlFilters.district);
-            if (nlFilters.minPrice !== undefined)
-              next.set("minPrice", String(nlFilters.minPrice));
-            if (nlFilters.maxPrice !== undefined)
-              next.set("maxPrice", String(nlFilters.maxPrice));
-            if (nlFilters.minArea !== undefined)
-              next.set("minArea", String(nlFilters.minArea));
-            if (nlFilters.maxArea !== undefined)
-              next.set("maxArea", String(nlFilters.maxArea));
-            if (nlFilters.availabilityStatus)
-              next.set("availabilityStatus", nlFilters.availabilityStatus);
-            if (nlFilters.verificationStatus)
-              next.set("verificationStatus", nlFilters.verificationStatus);
-            if (ftsQuery) next.set("ftsQuery", ftsQuery);
-            setSearchParams(next);
-          }}
-        />
-
         <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-4">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              updateFilterParam({ keyword: keywordInput });
+          <NaturalLanguageSearchBar
+            embedded
+            onSessionExpired={onSessionExpired}
+            sortSlot={
+              <select
+                aria-label="Sắp xếp"
+                value={`${filters.sortBy ?? "updatedAt"}:${filters.sortOrder ?? "desc"}`}
+                onChange={(e) => {
+                  const [sortBy, sortOrder] = e.target.value.split(":");
+                  updateFilterParam({ sortBy, sortOrder }, false);
+                }}
+                className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+              >
+                {SORT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            }
+            onConfirmSearch={(nlFilters, ftsQuery) => {
+              const next = new URLSearchParams();
+              if (nlFilters.transactionType)
+                next.set("transactionType", nlFilters.transactionType);
+              if (nlFilters.propertyTypeCode)
+                next.set("propertyTypeCode", nlFilters.propertyTypeCode);
+              if (nlFilters.district) next.set("district", nlFilters.district);
+              if (nlFilters.minPrice !== undefined)
+                next.set("minPrice", String(nlFilters.minPrice));
+              if (nlFilters.maxPrice !== undefined)
+                next.set("maxPrice", String(nlFilters.maxPrice));
+              if (nlFilters.minArea !== undefined)
+                next.set("minArea", String(nlFilters.minArea));
+              if (nlFilters.maxArea !== undefined)
+                next.set("maxArea", String(nlFilters.maxArea));
+              if (nlFilters.availabilityStatus)
+                next.set("availabilityStatus", nlFilters.availabilityStatus);
+              if (nlFilters.verificationStatus)
+                next.set("verificationStatus", nlFilters.verificationStatus);
+              if (ftsQuery) next.set("ftsQuery", ftsQuery);
+              setSearchParams(next);
             }}
-            className="flex flex-wrap gap-2"
-          >
-            <div className="relative flex-1 min-w-[240px]">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <input
-                type="text"
-                aria-label="Tìm kiếm bất động sản"
-                value={keywordInput}
-                onChange={(e) => setKeywordInput(e.target.value)}
-                placeholder="Tìm theo tiêu đề, mã BDS-*, địa chỉ..."
-                className="w-full rounded-md border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100"
-              />
-            </div>
-            <button
-              type="submit"
-              className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-            >
-              Tìm kiếm
-            </button>
-            <select
-              aria-label="Sắp xếp"
-              value={`${filters.sortBy ?? "updatedAt"}:${filters.sortOrder ?? "desc"}`}
-              onChange={(e) => {
-                const [sortBy, sortOrder] = e.target.value.split(":");
-                updateFilterParam({ sortBy, sortOrder }, false);
-              }}
-              className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
-            >
-              {SORT_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </form>
+          />
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <select
