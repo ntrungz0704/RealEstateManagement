@@ -8,9 +8,8 @@ import {
   ChevronRight,
   Columns3,
   Download,
-  ExternalLink,
   Eye,
-  MapPin,
+  Megaphone,
   Pencil,
   Plus,
   RefreshCw,
@@ -73,7 +72,7 @@ function parsePositiveFloat(val: string | null): number | undefined {
   return Number.isFinite(num) && num > 0 ? num : undefined;
 }
 
-type ColumnKey =
+export type ColumnKey =
   | "code"
   | "title"
   | "price"
@@ -82,50 +81,98 @@ type ColumnKey =
   | "ward"
   | "province"
   | "contact"
-  | "planning"
-  | "marketing"
   | "transactionType"
   | "propertyType"
   | "availability"
-  | "source"
-  | "maps";
+  | "source";
 
-const COLUMN_DEFS: Array<{ key: ColumnKey; label: string; defaultOn: boolean }> = [
-  { key: "code", label: "Mã BĐS", defaultOn: true },
-  { key: "title", label: "Tiêu đề / Địa chỉ", defaultOn: true },
+export const COLUMN_DEFS: Array<{
+  key: ColumnKey;
+  label: string;
+  defaultOn: boolean;
+  required?: boolean;
+}> = [
+  { key: "code", label: "Mã BĐS", defaultOn: true, required: true },
+  { key: "title", label: "Tiêu đề / Địa chỉ", defaultOn: true, required: true },
   { key: "price", label: "Giá chào", defaultOn: true },
   { key: "unitPrice", label: "Giá / m²", defaultOn: true },
   { key: "area", label: "Diện tích", defaultOn: true },
   { key: "ward", label: "Phường / Xã", defaultOn: true },
-  { key: "province", label: "Tỉnh / TP", defaultOn: false },
   { key: "contact", label: "Đầu chủ / Zalo", defaultOn: true },
-  { key: "planning", label: "Quy hoạch", defaultOn: true },
-  { key: "marketing", label: "Đăng tin", defaultOn: true },
   { key: "availability", label: "Khả dụng", defaultOn: true },
-  { key: "source", label: "Nguồn & Xác minh", defaultOn: true },
-  { key: "maps", label: "Maps & Nguồn gốc", defaultOn: true },
+  { key: "province", label: "Tỉnh / TP", defaultOn: false },
+  { key: "source", label: "Nguồn & Xác minh", defaultOn: false },
   { key: "transactionType", label: "Giao dịch", defaultOn: false },
   { key: "propertyType", label: "Loại hình", defaultOn: false },
 ];
 
-const DEFAULT_VISIBLE_COLUMNS: Record<ColumnKey, boolean> = COLUMN_DEFS.reduce(
-  (acc, col) => {
-    acc[col.key] = col.defaultOn;
-    return acc;
-  },
-  {} as Record<ColumnKey, boolean>,
+export const REQUIRED_COLUMN_KEYS: ReadonlySet<ColumnKey> = new Set(
+  COLUMN_DEFS.filter((c) => c.required).map((c) => c.key),
 );
 
-const COLUMNS_STORAGE_KEY = "rem_property_table_columns_v1";
+export const DEFAULT_VISIBLE_COLUMNS: Record<ColumnKey, boolean> =
+  COLUMN_DEFS.reduce(
+    (acc, col) => {
+      acc[col.key] = col.defaultOn;
+      return acc;
+    },
+    {} as Record<ColumnKey, boolean>,
+  );
 
-function loadSavedColumns(): Record<ColumnKey, boolean> {
+export const COLUMNS_STORAGE_KEY = "rem_property_table_columns_v2";
+export const COLUMNS_STORAGE_VERSION = 2;
+
+interface StoredColumnsPayload {
+  version: number;
+  columns: Partial<Record<ColumnKey, boolean>>;
+}
+
+function enforceRequiredColumns(
+  cols: Record<ColumnKey, boolean>,
+): Record<ColumnKey, boolean> {
+  const next = { ...cols };
+  for (const key of REQUIRED_COLUMN_KEYS) {
+    next[key] = true;
+  }
+  return next;
+}
+
+export function loadSavedColumns(): Record<ColumnKey, boolean> {
   try {
     const raw = window.localStorage.getItem(COLUMNS_STORAGE_KEY);
-    if (!raw) return DEFAULT_VISIBLE_COLUMNS;
-    const parsed = JSON.parse(raw) as Partial<Record<ColumnKey, boolean>>;
-    return { ...DEFAULT_VISIBLE_COLUMNS, ...parsed };
+    if (!raw) return { ...DEFAULT_VISIBLE_COLUMNS };
+    const parsed = JSON.parse(raw) as unknown;
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      (parsed as StoredColumnsPayload).version !== COLUMNS_STORAGE_VERSION ||
+      !(parsed as StoredColumnsPayload).columns ||
+      typeof (parsed as StoredColumnsPayload).columns !== "object"
+    ) {
+      return { ...DEFAULT_VISIBLE_COLUMNS };
+    }
+    const storedCols = (parsed as StoredColumnsPayload).columns;
+    const merged: Record<ColumnKey, boolean> = { ...DEFAULT_VISIBLE_COLUMNS };
+    for (const def of COLUMN_DEFS) {
+      if (typeof storedCols[def.key] === "boolean") {
+        merged[def.key] = storedCols[def.key] as boolean;
+      }
+    }
+    return enforceRequiredColumns(merged);
   } catch {
-    return DEFAULT_VISIBLE_COLUMNS;
+    return { ...DEFAULT_VISIBLE_COLUMNS };
+  }
+}
+
+function persistColumns(columns: Record<ColumnKey, boolean>): void {
+  try {
+    const payload: StoredColumnsPayload = {
+      version: COLUMNS_STORAGE_VERSION,
+      columns: enforceRequiredColumns(columns),
+    };
+    window.localStorage.setItem(COLUMNS_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage errors
   }
 }
 
@@ -236,26 +283,6 @@ function parseOwnerContact(raw: string | null): {
   return { name: name || null, phone };
 }
 
-function buildPlanningUrl(prop: PropertyProfile): string {
-  const query = normalizeAddressParts([
-    prop.location?.fullAddress || prop.title,
-    prop.location?.ward,
-    prop.location?.province,
-  ]);
-  return `https://gisxaydung.tphcm.gov.vn/tracuuttqh?q=${encodeURIComponent(query)}`;
-}
-
-function buildGoogleMapsUrl(prop: PropertyProfile): string {
-  const parts = [
-    prop.location?.fullAddress || prop.title,
-    prop.location?.ward,
-    prop.location?.district,
-    prop.location?.province,
-  ].filter((p): p is string => Boolean(p && p.trim().length > 0));
-  const query = parts.join(", ");
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
-}
-
 export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -325,24 +352,18 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
     useState<Record<ColumnKey, boolean>>(loadSavedColumns);
 
   const toggleColumn = (key: ColumnKey) => {
+    if (REQUIRED_COLUMN_KEYS.has(key)) return;
     setVisibleColumns((prev) => {
-      const next = { ...prev, [key]: !prev[key] };
-      try {
-        window.localStorage.setItem(COLUMNS_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // Ignore storage errors
-      }
+      const next = enforceRequiredColumns({ ...prev, [key]: !prev[key] });
+      persistColumns(next);
       return next;
     });
   };
 
   const resetColumns = () => {
-    setVisibleColumns(DEFAULT_VISIBLE_COLUMNS);
-    try {
-      window.localStorage.removeItem(COLUMNS_STORAGE_KEY);
-    } catch {
-      // Ignore storage errors
-    }
+    const defaults = { ...DEFAULT_VISIBLE_COLUMNS };
+    setVisibleColumns(defaults);
+    persistColumns(defaults);
   };
 
   const visibleColCount = Object.values(visibleColumns).filter(Boolean).length;
@@ -632,19 +653,27 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
               {COLUMN_DEFS.map((col) => (
                 <label
                   key={col.key}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
-                    visibleColumns[col.key]
-                      ? "border-blue-200 bg-blue-50 text-blue-800"
-                      : "border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100"
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                    col.required
+                      ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-600"
+                      : visibleColumns[col.key]
+                        ? "cursor-pointer border-blue-200 bg-blue-50 text-blue-800"
+                        : "cursor-pointer border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100"
                   }`}
                 >
                   <input
                     type="checkbox"
                     checked={visibleColumns[col.key]}
+                    disabled={Boolean(col.required)}
                     onChange={() => toggleColumn(col.key)}
-                    className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
                   />
                   {col.label}
+                  {col.required && (
+                    <span className="text-[10px] font-normal text-slate-400">
+                      (Bắt buộc)
+                    </span>
+                  )}
                 </label>
               ))}
             </div>
@@ -1097,16 +1126,6 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                         Đầu chủ / Zalo
                       </th>
                     )}
-                    {visibleColumns.planning && (
-                      <th className="whitespace-nowrap px-2.5 py-2.5">
-                        Quy hoạch
-                      </th>
-                    )}
-                    {visibleColumns.marketing && (
-                      <th className="whitespace-nowrap px-2.5 py-2.5">
-                        Đăng tin
-                      </th>
-                    )}
                     {visibleColumns.transactionType && (
                       <th className="whitespace-nowrap px-2.5 py-2.5">Giao dịch</th>
                     )}
@@ -1119,11 +1138,6 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                     {visibleColumns.source && (
                       <th className="whitespace-nowrap px-2.5 py-2.5">
                         Nguồn & Xác minh
-                      </th>
-                    )}
-                    {visibleColumns.maps && (
-                      <th className="whitespace-nowrap px-2.5 py-2.5">
-                        Maps & Nguồn gốc
                       </th>
                     )}
                     <th className="sticky right-0 whitespace-nowrap bg-slate-50 px-2.5 py-2.5 text-right shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)]">
@@ -1270,31 +1284,6 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                             )}
                           </td>
                         )}
-                        {visibleColumns.planning && (
-                          <td className="whitespace-nowrap px-2.5 py-2">
-                            <a
-                              href={buildPlanningUrl(prop)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-                              title="Tra cứu quy hoạch TP.HCM"
-                            >
-                              Tra QH
-                            </a>
-                          </td>
-                        )}
-                        {visibleColumns.marketing && (
-                          <td className="whitespace-nowrap px-2.5 py-2">
-                            <button
-                              type="button"
-                              onClick={() => setMarketingProp(prop)}
-                              className="inline-flex items-center rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
-                              title="Soạn bài đăng Facebook / Zalo / Chợ Tốt / BĐS"
-                            >
-                              Đăng tin
-                            </button>
-                          </td>
-                        )}
                         {visibleColumns.transactionType && (
                           <td className="whitespace-nowrap px-2.5 py-2 text-slate-600">
                             {TRANSACTION_TYPE_LABELS[prop.transactionType]}
@@ -1336,37 +1325,6 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                             </div>
                           </td>
                         )}
-                        {visibleColumns.maps && (
-                          <td className="whitespace-nowrap px-2.5 py-2">
-                            <div className="inline-flex items-center gap-1.5">
-                              <a
-                                href={buildGoogleMapsUrl(prop)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700 hover:bg-blue-100"
-                                title="Mở vị trí trên Google Maps"
-                              >
-                                <MapPin className="h-3 w-3" />
-                                Maps
-                              </a>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  navigate(`/properties/${prop.id}`, {
-                                    state: {
-                                      returnTo: `${location.pathname}${location.search}`,
-                                    },
-                                  })
-                                }
-                                className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
-                                title="Xem nguồn gốc & hồ sơ chi tiết"
-                              >
-                                <ExternalLink className="h-3 w-3" />
-                                Nguồn gốc
-                              </button>
-                            </div>
-                          </td>
-                        )}
                         <td className="sticky right-0 whitespace-nowrap bg-white px-2.5 py-2 text-right shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)]">
                           <div className="inline-flex items-center gap-1">
                             <button
@@ -1393,6 +1351,14 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                               className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                             >
                               <Pencil className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setMarketingProp(prop)}
+                              title="Soạn bài đăng Facebook / Zalo / Chợ Tốt / BĐS"
+                              className="rounded p-1.5 text-amber-600 hover:bg-amber-50 hover:text-amber-800"
+                            >
+                              <Megaphone className="h-4 w-4" />
                             </button>
                             <button
                               type="button"
