@@ -464,6 +464,15 @@ export const marketingDrafts = sqliteTable("marketing_drafts", {
     .notNull()
     .references(() => properties.id, { onDelete: "restrict" }),
   platform: text("platform").notNull(),
+  marketingPurpose: text("marketing_purpose")
+    .notNull()
+    .default("OWNER_OCCUPIER"),
+  targetAudience: text("target_audience")
+    .notNull()
+    .default("OWNER_OCCUPIER_BUYER"),
+  customerId: text("customer_id").references(() => customers.id, {
+    onDelete: "set null",
+  }),
   headline: text("headline").notNull(),
   body: text("body").notNull(),
   caption: text("caption"),

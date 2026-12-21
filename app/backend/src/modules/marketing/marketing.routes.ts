@@ -4,21 +4,32 @@ import { createRequireAuth } from "../auth/auth.routes.js";
 import type { AuthService } from "../auth/auth.service.js";
 import { AppError } from "../../core/errors/errorHandler.js";
 import {
+  MARKETING_AUDIENCES,
   MARKETING_DRAFT_STATUSES,
   MARKETING_PLATFORMS,
+  MARKETING_PURPOSES,
   type MarketingService,
 } from "./marketing.service.js";
 
 const platformEnum = z.enum(MARKETING_PLATFORMS);
+const purposeEnum = z.enum(MARKETING_PURPOSES);
+const audienceEnum = z.enum(MARKETING_AUDIENCES);
 const statusEnum = z.enum(MARKETING_DRAFT_STATUSES);
 
 const generateBodySchema = z.object({
   platform: platformEnum,
   tiktokDurationSec: z.union([z.literal(15), z.literal(30), z.literal(60)]).optional(),
+  marketingPurpose: purposeEnum.optional(),
+  targetAudience: audienceEnum.optional(),
+  customerId: z.string().min(1).optional(),
+  customInstructions: z.string().max(500).optional(),
 });
 
 const createDraftSchema = z.object({
   platform: platformEnum,
+  marketingPurpose: purposeEnum.optional(),
+  targetAudience: audienceEnum.optional(),
+  customerId: z.string().min(1).nullable().optional(),
   headline: z.string().min(1, "Tiêu đề không được để trống").max(300),
   body: z.string().min(1, "Nội dung không được để trống").max(15000),
   caption: z.string().max(5000).nullable().optional(),
@@ -76,7 +87,13 @@ export function registerMarketingRoutes(
       const result = await marketingService.generateForProperty(
         propertyId,
         parsed.data.platform,
-        { tiktokDurationSec: parsed.data.tiktokDurationSec },
+        {
+          tiktokDurationSec: parsed.data.tiktokDurationSec,
+          marketingPurpose: parsed.data.marketingPurpose,
+          targetAudience: parsed.data.targetAudience,
+          customerId: parsed.data.customerId,
+          customInstructions: parsed.data.customInstructions,
+        },
       );
       return { data: result };
     },
