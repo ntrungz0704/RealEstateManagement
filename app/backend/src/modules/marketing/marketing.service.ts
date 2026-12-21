@@ -184,10 +184,25 @@ function formatLocationShort(prop: CanonicalPropertySnapshot): string | null {
 
 const UNSUPPORTED_CLAIM_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
   { pattern: /giá rẻ nhất khu vực/i, label: "giá rẻ nhất khu vực" },
-  { pattern: /cam kết sinh lời/i, label: "cam kết sinh lời" },
-  { pattern: /pháp lý hoàn hảo/i, label: "pháp lý hoàn hảo" },
-  { pattern: /đảm bảo tăng giá/i, label: "đảm bảo tăng giá" },
-  { pattern: /chắc chắn lời/i, label: "chắc chắn lời" },
+  { pattern: /(?<!không\s)(cam kết sinh lời|cam kết lợi nhuận)/i, label: "cam kết lợi nhuận" },
+  { pattern: /pháp lý hoàn hảo|pháp lý chuẩn chỉnh/i, label: "pháp lý hoàn hảo/chuẩn chỉnh" },
+  { pattern: /(?<!không\s)(đảm bảo tăng giá|tăng giá chắc chắn)/i, label: "đảm bảo tăng giá" },
+  { pattern: /(?<!không\s)(chắc chắn lời|lời chắc)/i, label: "chắc chắn lời" },
+  { pattern: /cho thuê dễ dàng\s+\d+/i, label: "ước tính doanh thu thuê chưa kiểm chứng" },
+];
+
+const UNSUPPORTED_FUNCTIONAL_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
+  { pattern: /dễ bố trí sinh hoạt/i, label: "suy diễn bố trí sinh hoạt khi thiếu dữ liệu phòng" },
+  { pattern: /phân chia tầng hợp lý cho ông bà/i, label: "suy diễn phân chia tầng theo thế hệ khi thiếu mặt bằng" },
+  { pattern: /phòng ngủ master/i, label: "nêu phòng ngủ master khi thiếu dữ liệu phòng" },
+  { pattern: /ngăn được\s+\d+\s+phòng/i, label: "ước tính số phòng cải tạo khi chưa khảo sát" },
+];
+
+const MECHANICAL_PHRASE_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
+  { pattern: /thông tin minh bạch cho/i, label: "Thông tin minh bạch cho..." },
+  { pattern: /thông số hiện trạng cho/i, label: "Thông số hiện trạng cho..." },
+  { pattern: /gợi ý thực tế cho/i, label: "Gợi ý thực tế cho..." },
+  { pattern: /phù hợp định hướng/i, label: "phù hợp định hướng..." },
 ];
 
 export function evaluateMarketingContentQuality(
@@ -209,7 +224,8 @@ export function evaluateMarketingContentQuality(
   const lowerFull = fullText.toLowerCase();
 
   let passed = 0;
-  const total = 8;
+  const total = 10;
+  let hardGateFailures = 0;
 
   // 1. Headline clarity
   if (draft.headline.trim().length >= 15) {
@@ -261,61 +277,153 @@ export function evaluateMarketingContentQuality(
     });
   }
 
-  // 5. Legal verification
+  // 5. Legal verification & Hard Gate: Unverified legal presented as verified
   const isLegalVerified =
     prop.legalVerificationStatus === "VERIFIED" ||
     prop.verificationStatus === "VERIFIED";
-  if (isLegalVerified) {
+  const claimsVerifiedLegal =
+    /pháp lý\s*\(đã xác minh\)|đã xác minh pháp lý|sổ đỏ chính chủ 100%|pháp lý hoàn hảo|pháp lý chuẩn chỉnh/i.test(
+      fullText,
+    );
+  if (!isLegalVerified && claimsVerifiedLegal) {
+    hardGateFailures++;
+    warnings.push({
+      code: "HARD_GATE_UNVERIFIED_LEGAL_CLAIM",
+      severity: "WARNING",
+      message:
+        "HARD GATE: Pháp lý chưa được xác minh độc lập nhưng nội dung đang khẳng định đã xác minh/chuẩn chỉnh.",
+    });
+  } else if (isLegalVerified) {
     passed++;
   } else {
     warnings.push({
       code: "UNVERIFIED_LEGAL",
-      severity: "WARNING",
-      message: "Thông tin pháp lý chưa xác minh.",
+      severity: "INFO",
+      message: "Thông tin pháp lý đang ở mức ghi nhận từ nguồn (chưa xác minh độc lập).",
     });
+    passed++;
   }
 
-  if (
-    draft.marketingPurpose === "SERVICE_APARTMENT_DEVELOPMENT" &&
-    !isLegalVerified
-  ) {
-    warnings.push({
-      code: "CHDV_UNVERIFIED_PLANNING",
-      severity: "WARNING",
-      message:
-        "Bài CHDV chưa có thông tin quy hoạch và pháp lý xây dựng được xác minh.",
-    });
+  // CHDV separation hard gate
+  if (draft.marketingPurpose === "SERVICE_APARTMENT_DEVELOPMENT") {
+    if (!isLegalVerified) {
+      warnings.push({
+        code: "CHDV_UNVERIFIED_PLANNING",
+        severity: "WARNING",
+        message:
+          "Bài CHDV chưa có thông tin quy hoạch và pháp lý xây dựng được xác minh.",
+      });
+    }
+    const hasCurrentState = /hiện trạng/i.test(fullText);
+    const hasVerificationNeeded = /kiểm tra|xác minh|khảo sát/i.test(fullText);
+    if (!hasCurrentState || !hasVerificationNeeded) {
+      hardGateFailures++;
+      warnings.push({
+        code: "HARD_GATE_CHDV_MISSING_SEPARATION",
+        severity: "WARNING",
+        message:
+          "HARD GATE: Nội dung CHDV phải tách rõ hiện trạng thực tế và điểm cần kiểm tra quy hoạch/PCCC.",
+      });
+    }
   }
 
-  // 6. CTA presence
+  // 6. CTA presence & Platform CTA Suitability Hard Gate (E-02, E-05)
   const hasCta =
     (draft.cta && draft.cta.trim().length >= 5) ||
-    /liên hệ|nhắn tin|inbox|gọi|xem nhà|trao đổi/i.test(lowerFull);
-  if (hasCta) {
-    passed++;
-  } else {
+    /liên hệ|nhắn tin|inbox|gọi|xem nhà|trao đổi|nhắn lại/i.test(lowerFull);
+  const nonCommentPlatform =
+    draft.platform === "ZALO" ||
+    draft.platform === "CHOTOT" ||
+    draft.platform === "BATDONGSAN";
+  const hasCommentOnNonCommentPlatform =
+    nonCommentPlatform && /(bình luận|comment)/i.test(fullText);
+  const zaloBodyWordCount = draft.body.trim().split(/\s+/).filter(Boolean).length;
+  const zaloViolatesBrevity =
+    draft.platform === "ZALO" &&
+    (zaloBodyWordCount > 120 || Boolean(draft.hashtags && draft.hashtags.trim().length > 0));
+
+  if (!hasCta) {
     warnings.push({
       code: "MISSING_CTA",
       severity: "WARNING",
       message: "Thiếu lời kêu gọi hành động (CTA).",
     });
+  } else if (hasCommentOnNonCommentPlatform || zaloViolatesBrevity) {
+    hardGateFailures++;
+    warnings.push({
+      code: "HARD_GATE_PLATFORM_CTA_MISMATCH",
+      severity: "WARNING",
+      message: hasCommentOnNonCommentPlatform
+        ? `HARD GATE: Nền tảng ${draft.platform} không hỗ trợ "bình luận/comment" trong CTA.`
+        : `HARD GATE: Tin nhắn Zalo quá dài (${zaloBodyWordCount} từ) hoặc có hashtag không phù hợp chat 1-1.`,
+    });
+  } else {
+    passed++;
   }
 
-  // 7. Unsupported / exaggerated claims check
+  // 7. Unsupported / exaggerated ROI claims Hard Gate
   const matchedClaims = UNSUPPORTED_CLAIM_PATTERNS.filter((p) =>
     p.pattern.test(fullText),
   ).map((p) => p.label);
   if (matchedClaims.length === 0) {
     passed++;
   } else {
+    hardGateFailures++;
     warnings.push({
       code: "UNSUPPORTED_CLAIMS",
       severity: "WARNING",
-      message: `Có cụm từ cam kết/thổi phồng chưa được kiểm chứng: ${matchedClaims.join(", ")}.`,
+      message: `HARD GATE: Có cụm từ cam kết/thổi phồng chưa được kiểm chứng: ${matchedClaims.join(", ")}.`,
     });
   }
 
-  // 8. Keyword stuffing check (any 4+ char word repeated > 8 times)
+  // 8. Unsupported functional/layout assumption Hard Gate (E-03)
+  const hasMissingRooms = !prop.bedrooms && !prop.bathrooms;
+  const matchedFunctional = hasMissingRooms
+    ? UNSUPPORTED_FUNCTIONAL_PATTERNS.filter((p) => p.pattern.test(fullText)).map(
+        (p) => p.label,
+      )
+    : [];
+  if (matchedFunctional.length === 0) {
+    passed++;
+  } else {
+    hardGateFailures++;
+    warnings.push({
+      code: "HARD_GATE_UNSUPPORTED_FUNCTIONAL_CLAIM",
+      severity: "WARNING",
+      message: `HARD GATE: Suy diễn công năng khi thiếu dữ liệu phòng/mặt bằng: ${matchedFunctional.join("; ")}.`,
+    });
+  }
+
+  // 9. TikTok Voice-Over duration budget Hard Gate
+  if (draft.platform === "TIKTOK") {
+    const durMatch = draft.body.match(/TIKTOK\s+(\d+)\s*s/i) || draft.headline.match(/(\d+)\s*s/i);
+    const declaredDur = durMatch ? Number(durMatch[1]) : 30;
+    const voMatches = Array.from(draft.body.matchAll(/Voice-over:\s*"([^"]+)"/gi));
+    const voWords = voMatches
+      .map((m) => m[1])
+      .join(" ")
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean).length;
+    const maxWords = declaredDur <= 15 ? 48 : declaredDur <= 30 ? 95 : 175;
+    if (voWords > maxWords) {
+      hardGateFailures++;
+      warnings.push({
+        code: "HARD_GATE_TIKTOK_DURATION_OVERFLOW",
+        severity: "WARNING",
+        message: `HARD GATE: Lời thoại TikTok ${declaredDur}s có ${voWords} từ, vượt ngưỡng tối đa ${maxWords} từ.`,
+      });
+    } else {
+      passed++;
+    }
+  } else {
+    passed++;
+  }
+
+  // 10. Soft Gate: Mechanical phrasing (E-01) + Keyword stuffing
+  const matchedMechanical = MECHANICAL_PHRASE_PATTERNS.filter((p) =>
+    p.pattern.test(fullText),
+  ).map((p) => p.label);
   const words = lowerFull
     .replace(/[^\p{L}\p{N}\s]/gu, " ")
     .split(/\s+/)
@@ -325,22 +433,36 @@ export function evaluateMarketingContentQuality(
     counts.set(w, (counts.get(w) ?? 0) + 1);
   }
   const stuffed = Array.from(counts.entries()).find(([, c]) => c > 8);
-  if (!stuffed) {
+
+  if (matchedMechanical.length === 0 && !stuffed) {
     passed++;
   } else {
-    warnings.push({
-      code: "KEYWORD_STUFFING",
-      severity: "WARNING",
-      message: `Nội dung lặp từ khóa quá nhiều ("${stuffed[0]}" xuất hiện ${stuffed[1]} lần).`,
-    });
+    if (matchedMechanical.length > 0) {
+      warnings.push({
+        code: "MECHANICAL_PHRASING",
+        severity: "WARNING",
+        message: `Ngôn ngữ mang dáng báo cáo máy móc: ${matchedMechanical.join(", ")}.`,
+      });
+    }
+    if (stuffed) {
+      warnings.push({
+        code: "KEYWORD_STUFFING",
+        severity: "WARNING",
+        message: `Nội dung lặp từ khóa quá nhiều ("${stuffed[0]}" xuất hiện ${stuffed[1]} lần).`,
+      });
+    }
   }
+
+  const rawScore = Math.round((passed / total) * 100);
+  // Hard-gate failures MUST NOT be compensated by a high weighted score
+  const finalScore = hardGateFailures > 0 ? Math.min(rawScore, 50) : rawScore;
 
   return {
     checklistLabel:
-      "Đánh giá mức độ đầy đủ nội dung (Checklist chất lượng — không phải cam kết thứ hạng SEO hay hiệu quả quảng cáo)",
+      "Đánh giá chất lượng biên tập & dữ kiện (Editorial QA — Hard Gate lỗi dữ kiện không thể bù bằng điểm cộng)",
     passedChecks: passed,
     totalChecks: total,
-    checklistScore: Math.round((passed / total) * 100),
+    checklistScore: finalScore,
     warnings,
   };
 }

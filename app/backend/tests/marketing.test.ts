@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { buildApp, type BuiltApp } from "../src/app.js";
+import { classifyPropertyFacts } from "../src/modules/marketing/marketing.personalizer.js";
 import {
   MARKETING_PLATFORMS,
   evaluateMarketingContentQuality,
+  type CanonicalPropertySnapshot,
 } from "../src/modules/marketing/marketing.service.js";
 
 describe("WP-13 Backend — Marketing Content Studio", () => {
@@ -386,9 +388,11 @@ describe("WP-13 Backend — Marketing Content Studio", () => {
       },
     });
     const zaloGen = zaloRes.json().data.generated;
-    expect(zaloGen.body).toContain("Thông tin pháp lý theo hồ sơ: Sổ đỏ");
+    expect(zaloGen.body).toContain("Hồ sơ nguồn ghi nhận Sổ đỏ");
     expect(zaloGen.body).not.toContain("Đã xác minh hồ sơ");
     expect(zaloGen.body).not.toContain(zaloGen.cta); // no duplicate CTA
+    expect(zaloGen.cta.toLowerCase()).not.toContain("bình luận"); // E-02: no comment CTA on Zalo
+    expect(zaloGen.body.trim().split(/\s+/).length).toBeLessThanOrEqual(110); // E-05: Zalo brevity
 
     // 2. TikTok 15s/30s/60s voice-over word count stays within duration budget
     for (const [sec, maxWords] of [
@@ -446,5 +450,158 @@ describe("WP-13 Backend — Marketing Content Studio", () => {
       uniqueBodies.add(r.json().data.generated.body as string);
     }
     expect(uniqueBodies.size).toBe(15);
+  });
+
+  it("Phase 2 — Fact classification enforces VERIFIED, SOURCE_RECORDED, NEEDS_VERIFICATION, and MISSING", () => {
+    const bds5585: CanonicalPropertySnapshot = {
+      id: "prop-5585",
+      code: "BDS-5585",
+      title: "Nhà phố Tân Sơn Nhất",
+      transactionType: "SALE",
+      propertyTypeCode: "TOWNHOUSE",
+      propertyTypeLabel: "Nhà phố",
+      priceVnd: 10_500_000_000,
+      areaSqm: 65,
+      unitPricePerSqm: 161_538_462,
+      availabilityStatus: "AVAILABLE",
+      verificationStatus: "UNVERIFIED",
+      legalVerificationStatus: null,
+      province: "TP Hồ Chí Minh",
+      district: null,
+      ward: "Tân Sơn Nhất",
+      street: null,
+      fullAddress: null,
+      frontageM: "2",
+      floors: "5",
+      bedrooms: null,
+      bathrooms: null,
+      legalInfo: "Sổ đỏ",
+      notes: "",
+    };
+
+    const bundle = classifyPropertyFacts(bds5585);
+    expect(bundle.facts.legal.classification).toBe("SOURCE_RECORDED");
+    expect(bundle.facts.bedrooms.classification).toBe("MISSING");
+    expect(bundle.facts.interiorLayout.classification).toBe("NEEDS_VERIFICATION");
+    expect(bundle.isLegalIndependentlyVerified).toBe(false);
+
+    const verifiedBundle = classifyPropertyFacts({
+      ...bds5585,
+      verificationStatus: "VERIFIED",
+      legalVerificationStatus: "VERIFIED",
+      bedrooms: "4",
+    });
+    expect(verifiedBundle.facts.legal.classification).toBe("VERIFIED");
+    expect(verifiedBundle.facts.price.classification).toBe("VERIFIED");
+    expect(verifiedBundle.facts.bedrooms.classification).toBe("VERIFIED");
+    expect(verifiedBundle.isLegalIndependentlyVerified).toBe(true);
+  });
+
+  it("Phase 2 — Editorial QA enforces Hard Gates (score <= 50) and Soft Gates (E-01..E-06)", () => {
+    const bds5585: CanonicalPropertySnapshot = {
+      id: "prop-5585",
+      code: "BDS-5585",
+      title: "Nhà phố Tân Sơn Nhất",
+      transactionType: "SALE",
+      propertyTypeCode: "TOWNHOUSE",
+      propertyTypeLabel: "Nhà phố",
+      priceVnd: 10_500_000_000,
+      areaSqm: 65,
+      unitPricePerSqm: 161_538_462,
+      availabilityStatus: "AVAILABLE",
+      verificationStatus: "UNVERIFIED",
+      legalVerificationStatus: null,
+      province: "TP Hồ Chí Minh",
+      district: null,
+      ward: "Tân Sơn Nhất",
+      street: null,
+      fullAddress: null,
+      frontageM: "2",
+      floors: "5",
+      bedrooms: null,
+      bathrooms: null,
+      legalInfo: "Sổ đỏ",
+      notes: "",
+    };
+
+    const badLegal = evaluateMarketingContentQuality(bds5585, {
+      platform: "BATDONGSAN",
+      headline: "Bán nhà phố Tân Sơn Nhất 65m2 5 tầng",
+      body: "Pháp lý (đã xác minh): Sổ đỏ chính chủ 100%.",
+      cta: "Liên hệ trực tiếp để xem nhà.",
+    });
+    expect(badLegal.checklistScore).toBeLessThanOrEqual(50);
+    expect(badLegal.warnings.some((w) => w.code === "HARD_GATE_UNVERIFIED_LEGAL_CLAIM")).toBe(true);
+
+    const badFunc = evaluateMarketingContentQuality(bds5585, {
+      platform: "FACEBOOK_GROUPS",
+      headline: "Bán nhà phố Tân Sơn Nhất 65m2 5 tầng",
+      body: "Diện tích 65 m2 dễ bố trí sinh hoạt chung và phân chia tầng hợp lý cho ông bà.",
+      cta: "Bình luận hoặc nhắn tin nhé.",
+    });
+    expect(badFunc.checklistScore).toBeLessThanOrEqual(50);
+    expect(badFunc.warnings.some((w) => w.code === "HARD_GATE_UNSUPPORTED_FUNCTIONAL_CLAIM")).toBe(true);
+
+    const badZalo = evaluateMarketingContentQuality(bds5585, {
+      platform: "ZALO",
+      headline: "Tin nhắn Zalo Tân Sơn Nhất",
+      body: "Chào anh/chị, gửi căn nhà phố 65m2.",
+      cta: "Bình luận bên dưới để em gửi thông tin nhé.",
+    });
+    expect(badZalo.checklistScore).toBeLessThanOrEqual(50);
+    expect(badZalo.warnings.some((w) => w.code === "HARD_GATE_PLATFORM_CTA_MISMATCH")).toBe(true);
+
+    const mech = evaluateMarketingContentQuality(bds5585, {
+      platform: "FACEBOOK_GROUPS",
+      headline: "Bán nhà phố Tân Sơn Nhất 65m2 5 tầng",
+      body: "Thông tin minh bạch cho người mua ở thực ưu tiên công năng rõ ràng.",
+      cta: "Nhắn tin trực tiếp để xem nhà.",
+    });
+    expect(mech.warnings.some((w) => w.code === "MECHANICAL_PHRASING")).toBe(true);
+  });
+
+  it("Phase 2 — Regenerating content does NOT silently overwrite user-edited saved draft", async () => {
+    const createRes = await built.app.inject({
+      method: "POST",
+      url: `/api/v1/marketing/properties/${propertyId}/drafts`,
+      headers: { cookie },
+      payload: {
+        platform: "ZALO",
+        marketingPurpose: "OWNER_OCCUPIER",
+        targetAudience: "YOUNG_FAMILY",
+        headline: "Bản nháp Zalo đã chỉnh tay",
+        body: "Nội dung môi giới tự viết tay không được ghi đè.",
+        cta: "Nhắn lại em nhé.",
+      },
+    });
+    expect(createRes.statusCode).toBe(201);
+    const draftId = (createRes.json().data.draft?.id ?? createRes.json().data.id) as string;
+
+    const genRes = await built.app.inject({
+      method: "POST",
+      url: `/api/v1/marketing/properties/${propertyId}/generate`,
+      headers: { cookie },
+      payload: {
+        platform: "ZALO",
+        marketingPurpose: "OWNER_OCCUPIER",
+        targetAudience: "YOUNG_FAMILY",
+      },
+    });
+    expect(genRes.statusCode).toBe(200);
+
+    const listRes = await built.app.inject({
+      method: "GET",
+      url: `/api/v1/marketing/properties/${propertyId}/drafts`,
+      headers: { cookie },
+    });
+    const listData = listRes.json().data;
+    const listArr = (Array.isArray(listData)
+      ? listData
+      : listData?.drafts ?? listData?.items ?? []) as Array<{
+      id: string;
+      body: string;
+    }>;
+    const saved = listArr.find((d) => d.id === draftId);
+    expect(saved?.body).toBe("Nội dung môi giới tự viết tay không được ghi đè.");
   });
 });
