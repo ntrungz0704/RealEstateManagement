@@ -5,12 +5,54 @@ export type MarketingPlatform =
   | "CHOTOT"
   | "BATDONGSAN";
 
+export type MarketingPurpose =
+  | "SHORT_TERM_INVESTMENT"
+  | "OWNER_OCCUPIER"
+  | "LONG_TERM_INVESTMENT"
+  | "SERVICE_APARTMENT_DEVELOPMENT"
+  | "EXISTING_CUSTOMER_RETENTION"
+  | "OTHER";
+
+export type MarketingAudience =
+  | "OWNER_OCCUPIER_BUYER"
+  | "YOUNG_FAMILY"
+  | "MULTI_GEN_FAMILY"
+  | "SHORT_TERM_INVESTOR"
+  | "LONG_TERM_INVESTOR"
+  | "RENTAL_INVESTOR"
+  | "CHDV_DEVELOPER"
+  | "EXISTING_CUSTOMER"
+  | "SIMILAR_SEEKER"
+  | "CUSTOM";
+
 export const MARKETING_PLATFORM_LABELS: Record<MarketingPlatform, string> = {
   FACEBOOK_GROUPS: "Facebook Groups",
   TIKTOK: "TikTok (Video Script)",
   ZALO: "Zalo",
   CHOTOT: "Chợ Tốt",
   BATDONGSAN: "Batdongsan.com.vn",
+};
+
+export const MARKETING_PURPOSE_LABELS: Record<MarketingPurpose, string> = {
+  OWNER_OCCUPIER: "Mua ở thực — An cư",
+  SHORT_TERM_INVESTMENT: "Đầu tư ngắn hạn",
+  LONG_TERM_INVESTMENT: "Đầu tư trung & dài hạn",
+  SERVICE_APARTMENT_DEVELOPMENT: "Đầu tư xây căn hộ dịch vụ (CHDV)",
+  EXISTING_CUSTOMER_RETENTION: "Chăm sóc khách hàng cũ",
+  OTHER: "Khác / Chưa xác định",
+};
+
+export const MARKETING_AUDIENCE_LABELS: Record<MarketingAudience, string> = {
+  OWNER_OCCUPIER_BUYER: "Người mua ở thực",
+  YOUNG_FAMILY: "Gia đình trẻ",
+  MULTI_GEN_FAMILY: "Gia đình nhiều thế hệ",
+  SHORT_TERM_INVESTOR: "Nhà đầu tư ngắn hạn",
+  LONG_TERM_INVESTOR: "Nhà đầu tư dài hạn",
+  RENTAL_INVESTOR: "Nhà đầu tư khai thác cho thuê",
+  CHDV_DEVELOPER: "Nhà đầu tư xây CHDV",
+  EXISTING_CUSTOMER: "Khách hàng cũ",
+  SIMILAR_SEEKER: "Khách hàng đang tìm sản phẩm tương tự",
+  CUSTOM: "Tùy chỉnh",
 };
 
 export interface MarketingQualityWarning {
@@ -44,6 +86,9 @@ export interface MarketingDraftRecord {
   id: string;
   propertyId: string;
   platform: MarketingPlatform;
+  marketingPurpose: MarketingPurpose;
+  targetAudience: MarketingAudience;
+  customerId: string | null;
   headline: string;
   body: string;
   caption: string | null;
@@ -58,7 +103,12 @@ export interface MarketingDraftRecord {
 export async function generateMarketingContent(
   propertyId: string,
   platform: MarketingPlatform,
-  tiktokDurationSec?: 15 | 30 | 60,
+  options?: {
+    tiktokDurationSec?: 15 | 30 | 60;
+    marketingPurpose?: MarketingPurpose;
+    targetAudience?: MarketingAudience;
+    customerId?: string;
+  },
 ): Promise<{ generated: GeneratedMarketingContent }> {
   const res = await fetch(
     `/api/v1/marketing/properties/${encodeURIComponent(propertyId)}/generate`,
@@ -66,7 +116,13 @@ export async function generateMarketingContent(
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ platform, tiktokDurationSec }),
+      body: JSON.stringify({
+        platform,
+        tiktokDurationSec: options?.tiktokDurationSec,
+        marketingPurpose: options?.marketingPurpose,
+        targetAudience: options?.targetAudience,
+        customerId: options?.customerId,
+      }),
     },
   );
   if (!res.ok) {
@@ -113,6 +169,9 @@ export async function createMarketingDraft(
   propertyId: string,
   payload: {
     platform: MarketingPlatform;
+    marketingPurpose?: MarketingPurpose;
+    targetAudience?: MarketingAudience;
+    customerId?: string | null;
     headline: string;
     body: string;
     caption?: string | null;

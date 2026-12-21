@@ -531,11 +531,11 @@ export function evaluateCustomerFit(
   let classification: FitClassification;
   if (hasHardConflict) {
     classification = "KHONG_PHU_HOP";
-  } else if (rawScore >= 80) {
+  } else if (rawScore >= 90) {
     classification = "RAT_PHU_HOP";
-  } else if (rawScore >= 60) {
+  } else if (rawScore >= 75) {
     classification = "PHU_HOP";
-  } else if (rawScore >= 40) {
+  } else if (rawScore >= 50) {
     classification = "CAN_XEM_XET";
   } else {
     classification = "KHONG_PHU_HOP";

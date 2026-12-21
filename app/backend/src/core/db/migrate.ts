@@ -883,6 +883,9 @@ export async function applyMarketingMigrations(client: Client): Promise<void> {
       id TEXT PRIMARY KEY,
       property_id TEXT NOT NULL REFERENCES properties(id) ON DELETE RESTRICT,
       platform TEXT NOT NULL CHECK (platform IN ('FACEBOOK_GROUPS', 'TIKTOK', 'ZALO', 'CHOTOT', 'BATDONGSAN')),
+      marketing_purpose TEXT NOT NULL DEFAULT 'OWNER_OCCUPIER',
+      target_audience TEXT NOT NULL DEFAULT 'OWNER_OCCUPIER_BUYER',
+      customer_id TEXT REFERENCES customers(id) ON DELETE SET NULL,
       headline TEXT NOT NULL,
       body TEXT NOT NULL,
       caption TEXT,
@@ -894,6 +897,25 @@ export async function applyMarketingMigrations(client: Client): Promise<void> {
       updated_at TEXT NOT NULL
     )
   `);
+
+  // Backward-compatible additive columns for existing databases
+  const info = await client.execute(`PRAGMA table_info(marketing_drafts)`);
+  const existingCols = new Set(info.rows.map((r) => String(r.name ?? "")));
+  if (!existingCols.has("marketing_purpose")) {
+    await client.execute(
+      `ALTER TABLE marketing_drafts ADD COLUMN marketing_purpose TEXT NOT NULL DEFAULT 'OWNER_OCCUPIER'`,
+    );
+  }
+  if (!existingCols.has("target_audience")) {
+    await client.execute(
+      `ALTER TABLE marketing_drafts ADD COLUMN target_audience TEXT NOT NULL DEFAULT 'OWNER_OCCUPIER_BUYER'`,
+    );
+  }
+  if (!existingCols.has("customer_id")) {
+    await client.execute(
+      `ALTER TABLE marketing_drafts ADD COLUMN customer_id TEXT REFERENCES customers(id) ON DELETE SET NULL`,
+    );
+  }
 
   await client.execute(`
     CREATE INDEX IF NOT EXISTS idx_marketing_drafts_property_platform

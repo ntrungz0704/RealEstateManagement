@@ -11,14 +11,18 @@ import {
 } from "lucide-react";
 import type { PropertyProfile } from "./property.api";
 import {
+  MARKETING_AUDIENCE_LABELS,
   MARKETING_PLATFORM_LABELS,
+  MARKETING_PURPOSE_LABELS,
   createMarketingDraft,
   generateMarketingContent,
   listMarketingDrafts,
   updateMarketingDraft,
   type GeneratedMarketingContent,
+  type MarketingAudience,
   type MarketingDraftRecord,
   type MarketingPlatform,
+  type MarketingPurpose,
   type MarketingQualityReport,
 } from "../marketing/marketing.api";
 
@@ -42,6 +46,10 @@ export function MarketingPostModal({
   onDraftSaved,
 }: MarketingPostModalProps) {
   const [platform, setPlatform] = useState<MarketingPlatform>("FACEBOOK_GROUPS");
+  const [marketingPurpose, setMarketingPurpose] =
+    useState<MarketingPurpose>("OWNER_OCCUPIER");
+  const [targetAudience, setTargetAudience] =
+    useState<MarketingAudience>("OWNER_OCCUPIER_BUYER");
   const [tiktokDuration, setTiktokDuration] = useState<15 | 30 | 60>(30);
 
   const [headline, setHeadline] = useState("");
@@ -71,25 +79,29 @@ export function MarketingPostModal({
       try {
         const [drafts, genRes] = await Promise.all([
           listMarketingDrafts(property!.id, platform),
-          generateMarketingContent(
-            property!.id,
-            platform,
-            platform === "TIKTOK" ? tiktokDuration : undefined,
-          ),
+          generateMarketingContent(property!.id, platform, {
+            tiktokDurationSec: platform === "TIKTOK" ? tiktokDuration : undefined,
+            marketingPurpose,
+            targetAudience,
+          }),
         ]);
         if (cancelled) return;
         setSavedDrafts(drafts);
         setGeneratedRef(genRes.generated);
         setQuality(genRes.generated.quality);
 
-        const latest = drafts[0];
-        if (latest) {
-          setActiveDraftId(latest.id);
-          setHeadline(latest.headline);
-          setBody(latest.body);
-          setCaption(latest.caption ?? "");
-          setHashtags(latest.hashtags ?? "");
-          setCta(latest.cta ?? "");
+        const matchingDraft = drafts.find(
+          (d) =>
+            d.marketingPurpose === marketingPurpose &&
+            d.targetAudience === targetAudience,
+        );
+        if (matchingDraft) {
+          setActiveDraftId(matchingDraft.id);
+          setHeadline(matchingDraft.headline);
+          setBody(matchingDraft.body);
+          setCaption(matchingDraft.caption ?? "");
+          setHashtags(matchingDraft.hashtags ?? "");
+          setCta(matchingDraft.cta ?? "");
         } else {
           setActiveDraftId(null);
           setHeadline(genRes.generated.headline);
@@ -113,7 +125,7 @@ export function MarketingPostModal({
     return () => {
       cancelled = true;
     };
-  }, [property, platform, tiktokDuration]);
+  }, [property, platform, tiktokDuration, marketingPurpose, targetAudience]);
 
   if (!property) return null;
 
@@ -153,6 +165,8 @@ export function MarketingPostModal({
       } else {
         const res = await createMarketingDraft(property.id, {
           platform,
+          marketingPurpose,
+          targetAudience,
           headline,
           body,
           caption: caption || null,
@@ -226,41 +240,87 @@ export function MarketingPostModal({
           </button>
         </div>
 
-        {/* Platform tabs */}
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 bg-slate-50 px-5 py-2.5">
-          {PLATFORMS.map((p) => (
-            <button
-              key={p}
-              type="button"
-              onClick={() => setPlatform(p)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                platform === p
-                  ? "bg-slate-900 text-white"
-                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
-              }`}
-            >
-              {MARKETING_PLATFORM_LABELS[p]}
-            </button>
-          ))}
-          {platform === "TIKTOK" && (
-            <div className="ml-auto flex items-center gap-1.5 text-xs">
-              <span className="text-slate-500">Thời lượng:</span>
-              {([15, 30, 60] as const).map((sec) => (
-                <button
-                  key={sec}
-                  type="button"
-                  onClick={() => setTiktokDuration(sec)}
-                  className={`rounded px-2 py-1 text-xs font-medium ${
-                    tiktokDuration === sec
-                      ? "bg-blue-600 text-white"
-                      : "border border-slate-200 bg-white text-slate-600"
-                  }`}
-                >
-                  {sec}s
-                </button>
-              ))}
+        {/* Platform & Targeting bar */}
+        <div className="space-y-2 border-b border-slate-200 bg-slate-50 px-5 py-2.5">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div>
+              <label className="mb-0.5 block text-[11px] font-semibold text-slate-600">
+                Mục đích tiếp thị
+              </label>
+              <select
+                aria-label="Mục đích tiếp thị"
+                value={marketingPurpose}
+                onChange={(e) =>
+                  setMarketingPurpose(e.target.value as MarketingPurpose)
+                }
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-blue-500 focus:outline-none"
+              >
+                {(
+                  Object.keys(MARKETING_PURPOSE_LABELS) as MarketingPurpose[]
+                ).map((k) => (
+                  <option key={k} value={k}>
+                    {MARKETING_PURPOSE_LABELS[k]}
+                  </option>
+                ))}
+              </select>
             </div>
-          )}
+            <div>
+              <label className="mb-0.5 block text-[11px] font-semibold text-slate-600">
+                Đối tượng khách hàng mục tiêu
+              </label>
+              <select
+                aria-label="Đối tượng khách hàng mục tiêu"
+                value={targetAudience}
+                onChange={(e) =>
+                  setTargetAudience(e.target.value as MarketingAudience)
+                }
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-blue-500 focus:outline-none"
+              >
+                {(
+                  Object.keys(MARKETING_AUDIENCE_LABELS) as MarketingAudience[]
+                ).map((k) => (
+                  <option key={k} value={k}>
+                    {MARKETING_AUDIENCE_LABELS[k]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {PLATFORMS.map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setPlatform(p)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  platform === p
+                    ? "bg-slate-900 text-white"
+                    : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                {MARKETING_PLATFORM_LABELS[p]}
+              </button>
+            ))}
+            {platform === "TIKTOK" && (
+              <div className="ml-auto flex items-center gap-1.5 text-xs">
+                <span className="text-slate-500">Thời lượng:</span>
+                {([15, 30, 60] as const).map((sec) => (
+                  <button
+                    key={sec}
+                    type="button"
+                    onClick={() => setTiktokDuration(sec)}
+                    className={`rounded px-2 py-1 text-xs font-medium ${
+                      tiktokDuration === sec
+                        ? "bg-blue-600 text-white"
+                        : "border border-slate-200 bg-white text-slate-600"
+                    }`}
+                  >
+                    {sec}s
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Body */}

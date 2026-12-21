@@ -207,4 +207,54 @@ describe("WP-13 Backend — Marketing Content Studio", () => {
     expect(codes).toContain("MISSING_CTA");
     expect(codes).toContain("KEYWORD_STUFFING");
   });
+
+  it("generates genuinely different content across purposes (OWNER_OCCUPIER, SHORT_TERM_INVESTMENT, SERVICE_APARTMENT_DEVELOPMENT, EXISTING_CUSTOMER_RETENTION) and enforces CHDV planning warnings", async () => {
+    const fbOwner = await built.app.inject({
+      method: "POST",
+      url: `/api/v1/marketing/properties/${propertyId}/generate`,
+      headers: { cookie },
+      payload: {
+        platform: "FACEBOOK_GROUPS",
+        marketingPurpose: "OWNER_OCCUPIER",
+        targetAudience: "YOUNG_FAMILY",
+      },
+    });
+    const fbShort = await built.app.inject({
+      method: "POST",
+      url: `/api/v1/marketing/properties/${propertyId}/generate`,
+      headers: { cookie },
+      payload: {
+        platform: "FACEBOOK_GROUPS",
+        marketingPurpose: "SHORT_TERM_INVESTMENT",
+        targetAudience: "SHORT_TERM_INVESTOR",
+      },
+    });
+    const chototChdv = await built.app.inject({
+      method: "POST",
+      url: `/api/v1/marketing/properties/${propertyId}/generate`,
+      headers: { cookie },
+      payload: {
+        platform: "CHOTOT",
+        marketingPurpose: "SERVICE_APARTMENT_DEVELOPMENT",
+        targetAudience: "CHDV_DEVELOPER",
+      },
+    });
+
+    expect(fbOwner.statusCode).toBe(200);
+    expect(fbShort.statusCode).toBe(200);
+    expect(chototChdv.statusCode).toBe(200);
+
+    const ownerBody = fbOwner.json().data.generated.body as string;
+    const shortBody = fbShort.json().data.generated.body as string;
+    const chdvGen = chototChdv.json().data.generated;
+
+    expect(ownerBody).not.toBe(shortBody);
+    expect(chdvGen.body).toContain("[Thông tin hiện trạng]");
+    expect(chdvGen.body).toContain("[Thông tin cần xác minh]");
+    expect(
+      chdvGen.quality.warnings.some(
+        (w: { code: string }) => w.code === "CHDV_UNVERIFIED_PLANNING",
+      ),
+    ).toBe(true);
+  });
 });
