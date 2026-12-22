@@ -485,3 +485,56 @@ export const marketingDrafts = sqliteTable("marketing_drafts", {
 });
 
 export type MarketingDraftRow = typeof marketingDrafts.$inferSelect;
+
+export const propertyImages = sqliteTable("property_images", {
+  id: text("id").primaryKey(),
+  propertyId: text("property_id")
+    .notNull()
+    .references(() => properties.id, { onDelete: "restrict" }),
+  sourceId: text("source_id").references(() => propertySources.id, {
+    onDelete: "set null",
+  }),
+  sourceRecordId: text("source_record_id").references(() => sourceRecords.id, {
+    onDelete: "set null",
+  }),
+  localMediaId: text("local_media_id").references(() => propertyMedia.id, {
+    onDelete: "set null",
+  }),
+  originType: text("origin_type").notNull().default("EXTERNAL_DISCOVERED"),
+  originalUrl: text("original_url"),
+  normalizedUrl: text("normalized_url"),
+  localAssetPath: text("local_asset_path"),
+  cacheThumbPath: text("cache_thumb_path"),
+  displayOrder: integer("display_order").notNull().default(0),
+  isPrimary: integer("is_primary", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  imageRole: text("image_role").notNull().default("GENERAL"),
+  mimeType: text("mime_type"),
+  width: integer("width"),
+  height: integer("height"),
+  fileSizeBytes: integer("file_size_bytes"),
+  contentHashSha256: text("content_hash_sha256"),
+  status: text("status").notNull().default("ACTIVE"),
+  sourceListingUrl: text("source_listing_url"),
+  discoveredAt: text("discovered_at").notNull(),
+  extractionMethod: text("extraction_method").notNull().default("SINGLE_URL_SCAN"),
+  authorizationStatus: text("authorization_status")
+    .notNull()
+    .default("PERMISSION_REQUIRED"),
+  displayPermission: text("display_permission")
+    .notNull()
+    .default("PERMISSION_REQUIRED"),
+  cachePermission: text("cache_permission")
+    .notNull()
+    .default("PERMISSION_REQUIRED"),
+  retentionPermission: text("retention_permission")
+    .notNull()
+    .default("NOT_ALLOWED"),
+  attributionText: text("attribution_text"),
+  lastCheckedAt: text("last_checked_at"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export type PropertyImageRow = typeof propertyImages.$inferSelect;

@@ -14,6 +14,7 @@ import {
 import { withDbTransaction } from "../../core/db/transaction.js";
 import type { DuplicateService } from "../duplicate/duplicate.service.js";
 import type { NormalizedPropertyPayload } from "../import/import.types.js";
+import { PropertyImageService } from "../property/propertyImage.service.js";
 import {
   AdapterRegistry,
   type RawExtractedListing,
@@ -81,6 +82,7 @@ export interface ConfirmCreateInput {
   fullAddress?: string | null;
   notes?: string | null;
   rawExtracted?: Record<string, unknown> | null;
+  approvedImageUrls?: string[];
   idempotencyKey?: string | null;
 }
 
@@ -90,6 +92,7 @@ export interface ConfirmLinkInput {
   propertyId: string;
   rawExtracted?: Record<string, unknown> | null;
   normalizedPayload?: Record<string, unknown> | null;
+  approvedImageUrls?: string[];
   idempotencyKey?: string | null;
 }
 
@@ -449,6 +452,17 @@ export class CollectionService {
       return { propertyId, propertyCode, sourceRecordId };
     });
 
+    if (input.approvedImageUrls && input.approvedImageUrls.length > 0) {
+      const imageService = new PropertyImageService(this.db);
+      await imageService.registerDiscoveredImages({
+        propertyId: result.propertyId,
+        sourceId: input.sourceId ?? null,
+        sourceRecordId: result.sourceRecordId,
+        sourceListingUrl: input.sourceUrl,
+        imageUrls: input.approvedImageUrls,
+      });
+    }
+
     this.setCachedIdempotency(input.idempotencyKey, payloadHash, result);
     return { ...result, idempotentReplay: false };
   }
@@ -539,6 +553,21 @@ export class CollectionService {
 
       return { propertyId: target.id, sourceRecordId, replayed: false };
     });
+
+    if (
+      !result.replayed &&
+      input.approvedImageUrls &&
+      input.approvedImageUrls.length > 0
+    ) {
+      const imageService = new PropertyImageService(this.db);
+      await imageService.registerDiscoveredImages({
+        propertyId: result.propertyId,
+        sourceId: input.sourceId ?? null,
+        sourceRecordId: result.sourceRecordId,
+        sourceListingUrl: input.sourceUrl,
+        imageUrls: input.approvedImageUrls,
+      });
+    }
 
     const out = {
       propertyId: result.propertyId,

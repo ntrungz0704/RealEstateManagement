@@ -922,3 +922,62 @@ export async function applyMarketingMigrations(client: Client): Promise<void> {
     ON marketing_drafts(property_id, platform, updated_at DESC)
   `);
 }
+
+/**
+ * WP-IMAGE-01A: Additive, idempotent migration for property_images.
+ * Preserves property_media & media_deletion_tasks completely untouched.
+ */
+export async function applyPropertyImageMigrations(client: Client): Promise<void> {
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS property_images (
+      id TEXT PRIMARY KEY,
+      property_id TEXT NOT NULL REFERENCES properties(id) ON DELETE RESTRICT,
+      source_id TEXT REFERENCES property_sources(id) ON DELETE SET NULL,
+      source_record_id TEXT REFERENCES source_records(id) ON DELETE SET NULL,
+      local_media_id TEXT REFERENCES property_media(id) ON DELETE SET NULL,
+      origin_type TEXT NOT NULL DEFAULT 'EXTERNAL_DISCOVERED'
+        CHECK (origin_type IN ('USER_UPLOADED', 'OWNER_PROVIDED', 'EXTERNAL_DISCOVERED', 'PARTNER_FEED')),
+      original_url TEXT,
+      normalized_url TEXT,
+      local_asset_path TEXT,
+      cache_thumb_path TEXT,
+      display_order INTEGER NOT NULL DEFAULT 0,
+      is_primary INTEGER NOT NULL DEFAULT 0,
+      image_role TEXT NOT NULL DEFAULT 'GENERAL'
+        CHECK (image_role IN ('EXTERIOR', 'INTERIOR', 'FLOORPLAN', 'LEGAL_DOC', 'GENERAL')),
+      mime_type TEXT,
+      width INTEGER,
+      height INTEGER,
+      file_size_bytes INTEGER,
+      content_hash_sha256 TEXT,
+      status TEXT NOT NULL DEFAULT 'ACTIVE'
+        CHECK (status IN ('ACTIVE', 'BROKEN', 'EXPIRED', 'BLOCKED', 'REMOVED')),
+      source_listing_url TEXT,
+      discovered_at TEXT NOT NULL,
+      extraction_method TEXT NOT NULL DEFAULT 'SINGLE_URL_SCAN',
+      authorization_status TEXT NOT NULL DEFAULT 'PERMISSION_REQUIRED'
+        CHECK (authorization_status IN ('VERIFIED_ALLOWED', 'ALLOWED_WITH_CONDITIONS', 'PERMISSION_REQUIRED', 'NOT_ALLOWED', 'UNKNOWN')),
+      display_permission TEXT NOT NULL DEFAULT 'PERMISSION_REQUIRED'
+        CHECK (display_permission IN ('VERIFIED_ALLOWED', 'ALLOWED_WITH_CONDITIONS', 'PERMISSION_REQUIRED', 'NOT_ALLOWED', 'UNKNOWN')),
+      cache_permission TEXT NOT NULL DEFAULT 'PERMISSION_REQUIRED'
+        CHECK (cache_permission IN ('VERIFIED_ALLOWED', 'ALLOWED_WITH_CONDITIONS', 'PERMISSION_REQUIRED', 'NOT_ALLOWED', 'UNKNOWN')),
+      retention_permission TEXT NOT NULL DEFAULT 'NOT_ALLOWED'
+        CHECK (retention_permission IN ('VERIFIED_ALLOWED', 'ALLOWED_WITH_CONDITIONS', 'PERMISSION_REQUIRED', 'NOT_ALLOWED', 'UNKNOWN')),
+      attribution_text TEXT,
+      last_checked_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_property_images_property_order
+    ON property_images(property_id, display_order ASC, created_at ASC)
+  `);
+
+  await client.execute(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_property_images_property_url_unique
+    ON property_images(property_id, normalized_url)
+    WHERE normalized_url IS NOT NULL AND status != 'REMOVED'
+  `);
+}

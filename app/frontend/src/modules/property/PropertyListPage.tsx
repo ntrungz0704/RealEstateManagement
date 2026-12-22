@@ -37,6 +37,10 @@ import {
   type TransactionType,
   type VerificationStatus,
 } from "./property.api";
+import {
+  getPrimaryThumbnailsBatch,
+  type PrimaryThumbnailSummary,
+} from "./propertyImage.api";
 import { MarketingPostModal } from "./MarketingPostModal";
 import { buildPaginationRange } from "./pagination";
 import { NaturalLanguageSearchBar } from "./NaturalLanguageSearchBar";
@@ -361,6 +365,10 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
     useState<CustomerFitResult | null>(null);
   const [visibleColumns, setVisibleColumns] =
     useState<Record<ColumnKey, boolean>>(loadSavedColumns);
+  const [thumbnailsMap, setThumbnailsMap] = useState<
+    Record<string, PrimaryThumbnailSummary>
+  >({});
+  const [brokenThumbs, setBrokenThumbs] = useState<Set<string>>(new Set());
 
   const toggleColumn = (key: ColumnKey) => {
     if (REQUIRED_COLUMN_KEYS.has(key)) return;
@@ -590,6 +598,24 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
   const total = pagination?.total ?? 0;
   const totalPages = pagination?.totalPages ?? 1;
   const page = pagination?.page ?? filters.page ?? 1;
+
+  // Batch-load eligible primary thumbnails for current page (single request, zero N+1)
+  const pagePropertyIdsKey = items.map((p) => p.id).join(",");
+  useEffect(() => {
+    const ids = items.map((p) => p.id);
+    if (ids.length === 0) return;
+    let cancelled = false;
+    getPrimaryThumbnailsBatch(ids)
+      .then((map) => {
+        if (!cancelled) setThumbnailsMap(map);
+      })
+      .catch(() => {
+        // Non-blocking: neutral placeholder remains visible
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pagePropertyIdsKey]);
 
   const [exportingExcel, setExportingExcel] = useState(false);
 
@@ -1272,31 +1298,53 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                         )}
                         {visibleColumns.title && (
                           <td className="min-w-[260px] max-w-[350px] px-2.5 py-2.5">
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  navigate(`/properties/${prop.id}`, {
-                                    state: {
-                                      returnTo: `${location.pathname}${location.search}`,
-                                    },
-                                  })
-                                }
-                                className="block max-w-full truncate text-left text-[15px] font-semibold text-slate-900 hover:text-blue-600 hover:underline"
-                                title={prop.title}
-                              >
-                                {prop.title}
-                              </button>
-                              {shortlistedIds.has(prop.id) && (
-                                <span
-                                  className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700"
-                                  title="BĐS đang có trong Shortlist"
-                                >
-                                  <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-500" />
-                                  Shortlist
-                                </span>
-                              )}
-                            </div>
+                            <div className="flex items-start gap-2.5">
+                              <div className="h-10 w-10 shrink-0 overflow-hidden rounded border border-slate-200 bg-slate-100">
+                                {thumbnailsMap[prop.id]?.thumbnailUrl &&
+                                !brokenThumbs.has(prop.id) ? (
+                                  <img
+                                    src={thumbnailsMap[prop.id]?.thumbnailUrl}
+                                    alt={prop.title}
+                                    loading="lazy"
+                                    onError={() =>
+                                      setBrokenThumbs((prev) =>
+                                        new Set(prev).add(prop.id),
+                                      )
+                                    }
+                                    className="h-full w-full object-cover"
+                                  />
+                                ) : (
+                                  <div className="flex h-full w-full items-center justify-center text-[10px] font-medium text-slate-400">
+                                    BĐS
+                                  </div>
+                                )}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      navigate(`/properties/${prop.id}`, {
+                                        state: {
+                                          returnTo: `${location.pathname}${location.search}`,
+                                        },
+                                      })
+                                    }
+                                    className="block max-w-full truncate text-left text-[15px] font-semibold text-slate-900 hover:text-blue-600 hover:underline"
+                                    title={prop.title}
+                                  >
+                                    {prop.title}
+                                  </button>
+                                  {shortlistedIds.has(prop.id) && (
+                                    <span
+                                      className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700"
+                                      title="BĐS đang có trong Shortlist"
+                                    >
+                                      <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-500" />
+                                      Shortlist
+                                    </span>
+                                  )}
+                                </div>
                             {fullAddressLine &&
                               fullAddressLine.toLowerCase() !==
                                 prop.title.trim().toLowerCase() && (
@@ -1319,6 +1367,8 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                                 ))}
                               </div>
                             )}
+                              </div>
+                            </div>
                           </td>
                         )}
                         {visibleColumns.price && (

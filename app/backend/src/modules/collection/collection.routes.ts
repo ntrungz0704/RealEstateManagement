@@ -28,6 +28,7 @@ const confirmCreateSchema = z.object({
   fullAddress: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
   rawExtracted: z.record(z.unknown()).nullable().optional(),
+  approvedImageUrls: z.array(z.string().max(2048)).max(20).optional(),
   idempotencyKey: z.string().max(128).nullable().optional(),
 });
 
@@ -37,6 +38,7 @@ const confirmLinkSchema = z.object({
   propertyId: z.string().min(1),
   rawExtracted: z.record(z.unknown()).nullable().optional(),
   normalizedPayload: z.record(z.unknown()).nullable().optional(),
+  approvedImageUrls: z.array(z.string().max(2048)).max(20).optional(),
   idempotencyKey: z.string().max(128).nullable().optional(),
 });
 
