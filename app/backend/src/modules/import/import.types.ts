@@ -23,6 +23,7 @@ export type ImportTargetField =
   | "verificationStatus"
   | "notes"
   | "externalUrl"
+  | "imageUrls"
   | `custom:${string}`;
 
 export interface ParsedFileResult {
@@ -65,6 +66,7 @@ export interface NormalizedPropertyPayload {
     "UNVERIFIED" | "IN_PROGRESS" | "VERIFIED" | "NEEDS_REVERIFICATION";
   notes: string | null;
   externalUrl: string | null;
+  imageUrls?: string[];
   customFields: Array<{
     fieldKey: string;
     fieldLabel: string;

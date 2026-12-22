@@ -138,6 +138,7 @@ export class PropertyImageService {
     sourceListingUrl: string;
     imageUrls: string[];
     attributionText?: string | null;
+    extractionMethod?: string;
   }): Promise<{ inserted: number; skipped: number; items: PropertyImageRow[] }> {
     const now = new Date().toISOString();
     let inserted = 0;
@@ -195,7 +196,7 @@ export class PropertyImageService {
         status: "ACTIVE",
         sourceListingUrl: params.sourceListingUrl,
         discoveredAt: now,
-        extractionMethod: "SINGLE_URL_SCAN",
+        extractionMethod: params.extractionMethod ?? "SINGLE_URL_SCAN",
         authorizationStatus: "PERMISSION_REQUIRED",
         displayPermission: "PERMISSION_REQUIRED",
         cachePermission: "PERMISSION_REQUIRED",

@@ -9,6 +9,7 @@ import {
 } from "../property/propertyTypeConfig.js";
 
 import { PRESET_METADATA_CUSTOM_FIELD_LABELS } from "./import.presets.js";
+import { parseImportImageUrls } from "./import.imageDiscovery.js";
 
 const VALID_AVAILABILITY_STATUSES = [
   "NEWLY_COLLECTED",
@@ -469,6 +470,7 @@ export function mapAndNormalizeRow(
       verificationStatus: verifRes.value,
       notes: getMapped("notes").val.trim() || null,
       externalUrl: getMapped("externalUrl").val.trim() || null,
+      imageUrls: parseImportImageUrls(getMapped("imageUrls").val).validUrls,
       customFields,
     },
     errors: [],

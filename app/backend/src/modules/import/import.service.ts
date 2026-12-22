@@ -13,6 +13,7 @@ import {
 import { withDbTransaction } from "../../core/db/transaction.js";
 import { DEFAULT_PROPERTY_TYPES } from "../property/propertyTypeConfig.js";
 import type { PropertyService } from "../property/property.service.js";
+import { PropertyImageService } from "../property/propertyImage.service.js";
 import { duplicateCandidates } from "../duplicate/duplicate.schema.js";
 import { mapAndNormalizeRow } from "./import.normalizer.js";
 import {
@@ -47,6 +48,7 @@ const ALLOWED_TARGET_FIELDS = new Set<string>([
   "verificationStatus",
   "notes",
   "externalUrl",
+  "imageUrls",
 ]);
 
 export function validateColumnMappings(
@@ -379,6 +381,45 @@ export class ImportService {
                 createdAt: now,
                 updatedAt: now,
               });
+
+              if (normalized.imageUrls && normalized.imageUrls.length > 0) {
+                const imgSvc = new PropertyImageService(this.db);
+                await imgSvc
+                  .registerDiscoveredImages({
+                    propertyId: created.id,
+                    sourceId,
+                    sourceRecordId,
+                    sourceListingUrl: normalized.externalUrl ?? "",
+                    imageUrls: normalized.imageUrls,
+                    extractionMethod: "EXCEL_CSV_IMPORT",
+                  })
+                  .catch((err: unknown) => {
+                    // Non-blocking: image discovery failure must never roll back Property import.
+                    // Emit structured, sanitized diagnostic without URLs, credentials, or PII.
+                    const errorName =
+                      err instanceof Error ? err.name : "UnknownError";
+                    const errorCode =
+                      typeof err === "object" &&
+                      err !== null &&
+                      "code" in err &&
+                      typeof (err as { code?: unknown }).code === "string"
+                        ? (err as { code: string }).code
+                        : "IMAGE_DISCOVERY_PERSIST_FAILED";
+                    console.warn(
+                      JSON.stringify({
+                        event: "IMPORT_IMAGE_DISCOVERY_FAILED",
+                        crawlJobId: jobId,
+                        propertyId: created.id,
+                        sourceId,
+                        sourceRecordId,
+                        rowNumber: row.rowNumber,
+                        imageCount: normalized.imageUrls?.length ?? 0,
+                        errorName,
+                        errorCode,
+                      }),
+                    );
+                  });
+              }
 
               await this.db.insert(crawlResults).values({
                 id: crypto.randomUUID(),
