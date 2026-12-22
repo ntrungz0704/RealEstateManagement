@@ -569,3 +569,20 @@ export const commissionAllocations = sqliteTable("commission_allocations", {
 });
 
 export type CommissionAllocationRow = typeof commissionAllocations.$inferSelect;
+
+export const automationEvents = sqliteTable("automation_events", {
+  id: text("id").primaryKey(),
+  eventType: text("event_type").notNull(),
+  aggregateType: text("aggregate_type").notNull(),
+  aggregateId: text("aggregate_id").notNull(),
+  idempotencyKey: text("idempotency_key").notNull().unique(),
+  payloadJson: text("payload_json").notNull(),
+  status: text("status").notNull().default("PENDING"),
+  attemptCount: integer("attempt_count").notNull().default(0),
+  maxAttempts: integer("max_attempts").notNull().default(3),
+  lastError: text("last_error"),
+  createdAt: text("created_at").notNull(),
+  processedAt: text("processed_at"),
+});
+
+export type AutomationEventRow = typeof automationEvents.$inferSelect;
