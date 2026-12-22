@@ -11,6 +11,7 @@ import {
   applyFinanceMigrations,
   applyFollowUpMigrations,
   applyMarketingMigrations,
+  applyPropertyImageMigrations,
   applyPropertyMigrations,
   applySourceMigrations,
 } from "./core/db/migrate.js";
@@ -27,6 +28,8 @@ import { registerSearchRoutes } from "./modules/search/search.routes.js";
 import { registerHistoryRoutes } from "./modules/property/history.routes.js";
 import { HistoryService } from "./modules/property/history.service.js";
 import { registerMediaRoutes } from "./modules/property/media.routes.js";
+import { PropertyImageService } from "./modules/property/propertyImage.service.js";
+import { registerPropertyImageRoutes } from "./modules/property/propertyImage.routes.js";
 import { MediaService } from "./modules/property/media.service.js";
 import { registerNaturalLanguageSearchRoutes } from "./modules/property/naturalLanguageSearch.routes.js";
 import { NaturalLanguageSearchService } from "./modules/property/naturalLanguageSearch.service.js";
@@ -167,6 +170,7 @@ export async function buildApp(
   await applyDealAndViewingMigrations(dbConn.client);
   await applyFinanceMigrations(dbConn.client);
   await applyMarketingMigrations(dbConn.client);
+  await applyPropertyImageMigrations(dbConn.client);
 
   const authService = new AuthService(
     dbConn.db,
@@ -208,6 +212,8 @@ export async function buildApp(
   registerHistoryRoutes(app, authService, historyService);
   registerVerificationRoutes(app, authService, verificationService);
   registerMediaRoutes(app, authService, mediaService);
+  const propertyImageService = new PropertyImageService(dbConn.db);
+  registerPropertyImageRoutes(app, authService, propertyImageService);
   const duplicateService = new DuplicateService(dbConn.db);
   const importService = new ImportService(
     dbConn.db,

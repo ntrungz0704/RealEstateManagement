@@ -36,6 +36,7 @@ import {
 } from "./property.api";
 import { PropertyFormDrawer } from "./PropertyFormDrawer";
 import { PropertyHistoryTab } from "./PropertyHistoryTab";
+import { PropertyGallerySection } from "./PropertyGallerySection";
 import { PropertyVerificationTab } from "./PropertyVerificationTab";
 
 interface PropertyDetailPageProps {
@@ -526,30 +527,11 @@ export function PropertyDetailPage({
                     </div>
                   )}
 
-                  {images.length > 0 && (
-                    <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                      {images.map((img) => (
-                        <div
-                          key={img.id}
-                          className="group relative overflow-hidden rounded-md border border-slate-200"
-                        >
-                          <img
-                            src={img.url}
-                            alt={img.fileName}
-                            className="h-32 w-full object-cover"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => void handleDeleteMedia(img.id)}
-                            className="absolute right-1.5 top-1.5 rounded bg-white/90 p-1 text-red-600 shadow hover:bg-white"
-                            title="Xóa ảnh"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                  <PropertyGallerySection
+                    propertyId={property.id}
+                    refreshKey={media.length}
+                    onDeleteLocalMedia={handleDeleteMedia}
+                  />
 
                   {documents.length > 0 && (
                     <ul className="mt-4 divide-y divide-slate-100 rounded-md border border-slate-200">

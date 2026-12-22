@@ -15,6 +15,10 @@ import { withDbTransaction } from "../../core/db/transaction.js";
 import type { DuplicateService } from "../duplicate/duplicate.service.js";
 import type { NormalizedPropertyPayload } from "../import/import.types.js";
 import {
+  normalizeExternalImageUrl,
+  PropertyImageService,
+} from "../property/propertyImage.service.js";
+import {
   AdapterRegistry,
   type RawExtractedListing,
 } from "./adapter.interface.js";
@@ -81,6 +85,7 @@ export interface ConfirmCreateInput {
   fullAddress?: string | null;
   notes?: string | null;
   rawExtracted?: Record<string, unknown> | null;
+  approvedImageUrls?: string[];
   idempotencyKey?: string | null;
 }
 
@@ -90,6 +95,7 @@ export interface ConfirmLinkInput {
   propertyId: string;
   rawExtracted?: Record<string, unknown> | null;
   normalizedPayload?: Record<string, unknown> | null;
+  approvedImageUrls?: string[];
   idempotencyKey?: string | null;
 }
 
@@ -449,6 +455,34 @@ export class CollectionService {
       return { propertyId, propertyCode, sourceRecordId };
     });
 
+    if (input.approvedImageUrls && input.approvedImageUrls.length > 0) {
+      const allowedFromScan = Array.isArray(input.rawExtracted?.imageUrls)
+        ? new Set(
+            (input.rawExtracted.imageUrls as unknown[])
+              .filter((u): u is string => typeof u === "string")
+              .map((u) => normalizeExternalImageUrl(u))
+              .filter((u): u is string => Boolean(u)),
+          )
+        : null;
+      const boundUrls = allowedFromScan
+        ? input.approvedImageUrls.filter((u) => {
+            const norm = normalizeExternalImageUrl(u);
+            return Boolean(norm && allowedFromScan.has(norm));
+          })
+        : input.approvedImageUrls;
+
+      if (boundUrls.length > 0) {
+        const imageService = new PropertyImageService(this.db);
+        await imageService.registerDiscoveredImages({
+          propertyId: result.propertyId,
+          sourceId: input.sourceId ?? null,
+          sourceRecordId: result.sourceRecordId,
+          sourceListingUrl: input.sourceUrl,
+          imageUrls: boundUrls,
+        });
+      }
+    }
+
     this.setCachedIdempotency(input.idempotencyKey, payloadHash, result);
     return { ...result, idempotentReplay: false };
   }
@@ -539,6 +573,38 @@ export class CollectionService {
 
       return { propertyId: target.id, sourceRecordId, replayed: false };
     });
+
+    if (
+      !result.replayed &&
+      input.approvedImageUrls &&
+      input.approvedImageUrls.length > 0
+    ) {
+      const allowedFromScan = Array.isArray(input.rawExtracted?.imageUrls)
+        ? new Set(
+            (input.rawExtracted.imageUrls as unknown[])
+              .filter((u): u is string => typeof u === "string")
+              .map((u) => normalizeExternalImageUrl(u))
+              .filter((u): u is string => Boolean(u)),
+          )
+        : null;
+      const boundUrls = allowedFromScan
+        ? input.approvedImageUrls.filter((u) => {
+            const norm = normalizeExternalImageUrl(u);
+            return Boolean(norm && allowedFromScan.has(norm));
+          })
+        : input.approvedImageUrls;
+
+      if (boundUrls.length > 0) {
+        const imageService = new PropertyImageService(this.db);
+        await imageService.registerDiscoveredImages({
+          propertyId: result.propertyId,
+          sourceId: input.sourceId ?? null,
+          sourceRecordId: result.sourceRecordId,
+          sourceListingUrl: input.sourceUrl,
+          imageUrls: boundUrls,
+        });
+      }
+    }
 
     const out = {
       propertyId: result.propertyId,
