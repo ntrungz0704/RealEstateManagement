@@ -60,6 +60,16 @@
     <button id="btnExtract" class="btn-primary">Trích xuất 1 tin chi tiết (L1)</button>
     <button id="btnExtractBatch" class="btn-outline">Quét danh sách trang này (L2 — tối đa 20 tin)</button>
 
+    <div class="box" style="margin-top:8px;">
+      <div class="meta" style="font-weight:600; margin-bottom:4px;">Quét nhiều trang tự động (L3 — có kiểm soát)</div>
+      <div class="row2" style="align-items:center;">
+        <input id="l3MaxPages" type="number" min="1" max="10" value="3" placeholder="Số trang (1-10)" />
+        <button id="btnStartL3" class="btn-primary" style="margin:0; padding:7px;">Bắt đầu quét L3</button>
+      </div>
+      <button id="btnStopL3" class="btn-outline hidden" style="color:#b91c1c; border-color:#fecaca;">Dừng quét ngay</button>
+      <div id="l3Progress" class="meta hidden" style="margin-top:6px; margin-bottom:0; color:#1d4ed8; font-weight:600;"></div>
+    </div>
+
     <div id="batchBox" class="box hidden">
       <div id="batchSummary" class="meta" style="font-weight:600;"></div>
       <div id="batchList" style="max-height:180px; overflow-y:auto; font-size:12px; border-top:1px solid #e2e8f0; padding-top:6px;"></div>

@@ -241,12 +241,12 @@ export function registerCollectionRoutes(
           },
         });
       }
-      if (body.items.length > 50) {
+      if (body.items.length > 300) {
         return reply.status(400).send({
           ok: false,
           error: {
             code: "BATCH_LIMIT_EXCEEDED",
-            message: "Mỗi lần xuất L2 tối đa 50 tin đăng.",
+            message: "Mỗi lần xuất tối đa 300 tin đăng.",
           },
         });
       }

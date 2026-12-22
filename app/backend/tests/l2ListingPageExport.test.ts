@@ -163,8 +163,8 @@ describe("WP-WEB-02 (L2) — Batch Listing Page Excel Export & ImportService Rou
       const rawCookie = setupRes.headers["set-cookie"];
       const cookie = (Array.isArray(rawCookie) ? rawCookie[0] : (rawCookie ?? "")).split(";")[0]!;
 
-      // > 50 items -> 400 BATCH_LIMIT_EXCEEDED
-      const tooMany = Array.from({ length: 51 }, (_, i) => ({
+      // > 300 items -> 400 BATCH_LIMIT_EXCEEDED
+      const tooMany = Array.from({ length: 301 }, (_, i) => ({
         title: `Tin ${i}`,
         sourceUrl: `https://batdongsan.com.vn/pr${i}`,
       }));

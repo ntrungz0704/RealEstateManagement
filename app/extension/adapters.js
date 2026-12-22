@@ -313,10 +313,15 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
           "";
         if (!title) continue;
 
+        const cardText = card.textContent ?? "";
         const priceText =
-          card.querySelector(".re__card-config-price")?.textContent?.trim() ?? null;
+          card.querySelector(".re__card-config-price")?.textContent?.trim() ??
+          cardText.match(/\d+(?:[.,]\d+)?\s*(?:tỷ|triệu(?:\/tháng)?)/i)?.[0] ??
+          null;
         const areaText =
-          card.querySelector(".re__card-config-area")?.textContent?.trim() ?? null;
+          card.querySelector(".re__card-config-area")?.textContent?.trim() ??
+          cardText.match(/\d+(?:[.,]\d+)?\s*(?:m²|m2)/i)?.[0] ??
+          null;
         const address =
           card.querySelector(".re__card-location span:last-child, .re__card-location")?.textContent?.trim()?.replace(/^·\s*/, "") ?? null;
         const { ward, district, province } = splitAddress(address);
@@ -429,4 +434,47 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
     supported: false,
     error: `Website "${host}" chưa hỗ trợ quét danh sách L2 (hiện hỗ trợ: batdongsan.com.vn, nhatot.com).`,
   };
+};
+
+/**
+ * WP-WEB-03 (L3): Find next pagination URL on current listing page (bounded, safe).
+ */
+window.__REM_FIND_NEXT_PAGE_URL__ = function findNextPageUrl() {
+  const cur = new URL(window.location.href);
+  const host = cur.hostname.toLowerCase().trim().replace(/\.+$/, "");
+
+  // Check explicit next-page anchor
+  const nextAnchor =
+    document.querySelector('a[rel="next"]') ??
+    document.querySelector(".re__pagination-icon[href]") ??
+    Array.from(document.querySelectorAll("a[href]")).find((a) => {
+      const t = (a.textContent ?? "").trim().toLowerCase();
+      return t === "trang sau" || t === "tiếp" || t === ">" || t === "»";
+    });
+  if (nextAnchor) {
+    try {
+      const next = new URL(nextAnchor.getAttribute("href"), cur);
+      if (next.protocol === "https:" && next.href !== cur.href) {
+        return next.href;
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  // Batdongsan.com.vn pattern: /nha-dat-ban -> /nha-dat-ban/p2 -> /nha-dat-ban/p3
+  if (host === "batdongsan.com.vn" || host.endsWith(".batdongsan.com.vn")) {
+    const m = cur.pathname.match(/^(.*?)(?:\/p(\d+))?\/?$/);
+    if (m) {
+      const base = m[1] || cur.pathname;
+      const nextPage = (m[2] ? Number(m[2]) : 1) + 1;
+      cur.pathname = `${base}/p${nextPage}`;
+      return cur.href;
+    }
+  }
+
+  // NhaTot / generic ?page=N pattern
+  const curPage = Number(cur.searchParams.get("page") || "1");
+  cur.searchParams.set("page", String(curPage + 1));
+  return cur.href;
 };
