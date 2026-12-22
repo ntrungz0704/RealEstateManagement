@@ -548,3 +548,24 @@ export const propertyImages = sqliteTable("property_images", {
 });
 
 export type PropertyImageRow = typeof propertyImages.$inferSelect;
+
+export const commissionAllocations = sqliteTable("commission_allocations", {
+  id: text("id").primaryKey(),
+  dealCommissionId: text("deal_commission_id")
+    .notNull()
+    .references(() => dealCommissions.id, { onDelete: "restrict" }),
+  dealId: text("deal_id")
+    .notNull()
+    .references(() => deals.id, { onDelete: "restrict" }),
+  participantName: text("participant_name").notNull(),
+  participantRole: text("participant_role").notNull().default("BROKER"),
+  shareBps: integer("share_bps"),
+  allocatedVnd: integer("allocated_vnd").notNull(),
+  settledVnd: integer("settled_vnd").notNull().default(0),
+  settlementStatus: text("settlement_status").notNull().default("PENDING"),
+  notes: text("notes"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export type CommissionAllocationRow = typeof commissionAllocations.$inferSelect;
