@@ -1,5 +1,12 @@
 import ExcelJS from "exceljs";
 
+export interface ScanExportEvidenceItem {
+  field: string;
+  value: string | null;
+  method: string;
+  sourceLocation?: string;
+}
+
 export interface ScanExportPayload {
   sourceUrl: string;
   canonicalUrl?: string | null;
@@ -7,27 +14,43 @@ export interface ScanExportPayload {
   sourceListingId?: string | null;
   adapterName?: string | null;
   title: string;
-  transactionType: "SALE" | "RENT";
-  propertyTypeCode: string;
-  priceVnd?: number | null;
-  areaSqm?: number | null;
+  transactionType?: string | null;
+  propertyTypeCode?: string | null;
+  priceVnd?: number | string | null;
+  areaSqm?: number | string | null;
   province?: string | null;
   district?: string | null;
   ward?: string | null;
   fullAddress?: string | null;
   notes?: string | null;
   imageUrls?: string[];
-  evidence?: Array<{
-    field: string;
-    value: string | null;
-    method: string;
-    sourceLocation?: string;
-  }>;
+  rawExtracted?: Record<string, unknown> | null;
+  evidence?: ScanExportEvidenceItem[];
+}
+
+const VALID_TRANSACTION_TYPES = new Set(["SALE", "RENT"]);
+const VALID_PROPERTY_TYPE_CODES = new Set([
+  "TOWNHOUSE",
+  "APARTMENT",
+  "LAND",
+  "VILLA",
+  "OFFICE",
+  "SHOPHOUSE",
+  "WAREHOUSE",
+  "OTHER",
+]);
+
+function parsePositiveNumber(val: unknown): number | null {
+  if (val === null || val === undefined || val === "") return null;
+  const num = typeof val === "number" ? val : Number(val);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  return num;
 }
 
 /**
  * Generates a 4-sheet .xlsx workbook directly compatible with /collection/import
  * (Import Wizard auto-maps Sheet 1 "Properties" including "Link ảnh" via WP-IMAGE-01F).
+ * Preserves original extracted values separately and never fabricates missing business fields.
  */
 export async function buildScanExportWorkbook(
   payload: ScanExportPayload,
@@ -37,10 +60,60 @@ export async function buildScanExportWorkbook(
   wb.created = new Date();
   const scanTs = new Date().toISOString();
   const images = payload.imageUrls ?? [];
+  const warnings: string[] = [];
+
+  const rawTx =
+    typeof payload.transactionType === "string"
+      ? payload.transactionType.trim().toUpperCase()
+      : "";
+  let normalizedTxLabel = "";
+  if (!rawTx) {
+    warnings.push("Thiếu loại giao dịch (transactionType)");
+  } else if (!VALID_TRANSACTION_TYPES.has(rawTx)) {
+    warnings.push(`Loại giao dịch không hợp lệ: "${payload.transactionType}"`);
+  } else {
+    normalizedTxLabel = rawTx === "RENT" ? "Cho thuê" : "Bán";
+  }
+
+  const rawPropType =
+    typeof payload.propertyTypeCode === "string"
+      ? payload.propertyTypeCode.trim().toUpperCase()
+      : "";
+  let normalizedPropType = "";
+  if (!rawPropType) {
+    warnings.push("Thiếu loại hình BĐS (propertyTypeCode)");
+  } else if (!VALID_PROPERTY_TYPE_CODES.has(rawPropType)) {
+    warnings.push(`Loại hình BĐS không hợp lệ: "${payload.propertyTypeCode}"`);
+  } else {
+    normalizedPropType = rawPropType;
+  }
+
+  const normalizedPriceVnd = parsePositiveNumber(payload.priceVnd);
+  if (
+    payload.priceVnd !== null &&
+    payload.priceVnd !== undefined &&
+    payload.priceVnd !== "" &&
+    normalizedPriceVnd === null
+  ) {
+    warnings.push(`Giá bán (VND) không hợp lệ: "${String(payload.priceVnd)}"`);
+  }
+
+  const normalizedAreaSqm = parsePositiveNumber(payload.areaSqm);
+  if (
+    payload.areaSqm !== null &&
+    payload.areaSqm !== undefined &&
+    payload.areaSqm !== "" &&
+    normalizedAreaSqm === null
+  ) {
+    warnings.push(`Diện tích (m²) không hợp lệ: "${String(payload.areaSqm)}"`);
+  }
+
   const pricePerSqm =
-    payload.priceVnd && payload.areaSqm && payload.areaSqm > 0
-      ? Math.round(payload.priceVnd / payload.areaSqm)
+    normalizedPriceVnd !== null && normalizedAreaSqm !== null
+      ? Math.round(normalizedPriceVnd / normalizedAreaSqm)
       : null;
+
+  const rawExt = payload.rawExtracted ?? null;
 
   // Sheet 1 — Properties (Import Wizard-compatible headers)
   const wsProps = wb.addWorksheet("Properties");
@@ -64,14 +137,17 @@ export async function buildScanExportWorkbook(
     { header: "Thời điểm quét", key: "scanTs", width: 24 },
     { header: "Số ảnh", key: "imageCount", width: 10 },
     { header: "Trạng thái quyền ảnh", key: "imagePerm", width: 24 },
+    { header: "Giá gốc trích xuất", key: "rawPriceText", width: 20 },
+    { header: "Diện tích gốc trích xuất", key: "rawAreaText", width: 20 },
+    { header: "Cảnh báo dữ liệu", key: "warnings", width: 45 },
   ];
   wsProps.addRow({
     title: payload.title,
-    transactionType: payload.transactionType === "RENT" ? "Cho thuê" : "Bán",
-    propertyTypeCode: payload.propertyTypeCode,
-    priceVnd: payload.priceVnd ?? "",
+    transactionType: normalizedTxLabel,
+    propertyTypeCode: normalizedPropType,
+    priceVnd: normalizedPriceVnd ?? "",
     pricePerSqm: pricePerSqm ?? "",
-    areaSqm: payload.areaSqm ?? "",
+    areaSqm: normalizedAreaSqm ?? "",
     fullAddress: payload.fullAddress ?? "",
     ward: payload.ward ?? "",
     district: payload.district ?? "",
@@ -85,6 +161,11 @@ export async function buildScanExportWorkbook(
     scanTs,
     imageCount: images.length,
     imagePerm: images.length > 0 ? "PERMISSION_REQUIRED" : "NONE",
+    rawPriceText:
+      rawExt && typeof rawExt.priceText === "string" ? rawExt.priceText : "",
+    rawAreaText:
+      rawExt && typeof rawExt.areaText === "string" ? rawExt.areaText : "",
+    warnings: warnings.join("; "),
   });
   wsProps.getRow(1).font = { bold: true };
 

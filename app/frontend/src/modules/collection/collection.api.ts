@@ -94,8 +94,8 @@ export async function exportScanToExcel(payload: {
   sourceListingId?: string | null;
   adapterName?: string | null;
   title: string;
-  transactionType: "SALE" | "RENT";
-  propertyTypeCode: string;
+  transactionType?: string | null;
+  propertyTypeCode?: string | null;
   priceVnd?: number | null;
   areaSqm?: number | null;
   province?: string | null;
@@ -104,6 +104,8 @@ export async function exportScanToExcel(payload: {
   fullAddress?: string | null;
   notes?: string | null;
   imageUrls?: string[];
+  rawExtracted?: Record<string, unknown> | null;
+  evidence?: unknown[];
 }): Promise<Blob> {
   const res = await fetch("/api/v1/collection/export-xlsx", {
     method: "POST",

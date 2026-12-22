@@ -107,6 +107,29 @@ export function registerCollectionRoutes(
         });
       }
 
+      const rawEvidence = Array.isArray(body?.evidence)
+        ? (body.evidence as unknown[])
+            .filter(
+              (item): item is Record<string, unknown> =>
+                Boolean(item) && typeof item === "object",
+            )
+            .map((item) => ({
+              field: typeof item.field === "string" ? item.field : "",
+              value:
+                typeof item.value === "string"
+                  ? item.value
+                  : item.value === null
+                    ? null
+                    : String(item.value ?? ""),
+              method: typeof item.method === "string" ? item.method : "",
+              sourceLocation:
+                typeof item.sourceLocation === "string"
+                  ? item.sourceLocation
+                  : undefined,
+            }))
+            .filter((item) => item.field.length > 0 && item.method.length > 0)
+        : [];
+
       const buf = await buildScanExportWorkbook({
         sourceUrl,
         canonicalUrl:
@@ -120,13 +143,23 @@ export function registerCollectionRoutes(
         adapterName:
           typeof body?.adapterName === "string" ? body.adapterName : null,
         title,
-        transactionType: body?.transactionType === "RENT" ? "RENT" : "SALE",
+        transactionType:
+          typeof body?.transactionType === "string"
+            ? body.transactionType
+            : null,
         propertyTypeCode:
           typeof body?.propertyTypeCode === "string"
             ? body.propertyTypeCode
-            : "TOWNHOUSE",
-        priceVnd: typeof body?.priceVnd === "number" ? body.priceVnd : null,
-        areaSqm: typeof body?.areaSqm === "number" ? body.areaSqm : null,
+            : null,
+        priceVnd:
+          typeof body?.priceVnd === "number" ||
+          typeof body?.priceVnd === "string"
+            ? body.priceVnd
+            : null,
+        areaSqm:
+          typeof body?.areaSqm === "number" || typeof body?.areaSqm === "string"
+            ? body.areaSqm
+            : null,
         province: typeof body?.province === "string" ? body.province : null,
         district: typeof body?.district === "string" ? body.district : null,
         ward: typeof body?.ward === "string" ? body.ward : null,
@@ -138,6 +171,11 @@ export function registerCollectionRoutes(
               (u): u is string => typeof u === "string",
             )
           : [],
+        rawExtracted:
+          body?.rawExtracted && typeof body.rawExtracted === "object"
+            ? (body.rawExtracted as Record<string, unknown>)
+            : null,
+        evidence: rawEvidence,
       });
 
       const datePart = new Date().toISOString().slice(0, 10);

@@ -616,6 +616,23 @@ export function UrlCollectionPanel() {
                         selectedImageUrls.length > 0
                           ? selectedImageUrls
                           : scanResult.normalized.imageUrls,
+                      rawExtracted: scanResult.extracted as unknown as Record<
+                        string,
+                        unknown
+                      >,
+                      evidence: Array.isArray(
+                        (
+                          scanResult.extracted as unknown as {
+                            evidence?: unknown[];
+                          }
+                        )?.evidence,
+                      )
+                        ? (
+                            scanResult.extracted as unknown as {
+                              evidence: unknown[];
+                            }
+                          ).evidence
+                        : [],
                     });
                     const dlUrl = URL.createObjectURL(blob);
                     const a = document.createElement("a");
