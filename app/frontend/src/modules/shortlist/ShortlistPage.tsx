@@ -56,81 +56,138 @@ function normalizeVi(str: string): string {
     .trim();
 }
 
-const KNOWN_VN_LOCATIONS = [
-  // TP.HCM districts & Thu Duc City (longest-first for accurate matching)
-  "tp ho chi minh",
-  "ho chi minh",
-  "binh thanh",
-  "binh chanh",
-  "phu nhuan",
-  "tan binh",
-  "binh tan",
-  "tan phu",
-  "thu duc",
-  "go vap",
-  "hoc mon",
-  "can gio",
-  "nha be",
-  "cu chi",
-  "quan 12",
-  "quan 11",
-  "quan 10",
-  "quan 9",
-  "quan 8",
-  "quan 7",
-  "quan 6",
-  "quan 5",
-  "quan 4",
-  "quan 3",
-  "quan 2",
-  "quan 1",
-  // Major provinces / cities & Hanoi / Da Nang urban districts
-  "ba ria vung tau",
-  "binh duong",
-  "dong nai",
-  "vung tau",
-  "long an",
-  "can tho",
-  "da nang",
-  "hai phong",
-  "nha trang",
-  "da lat",
-  "ha noi",
-  "cau giay",
-  "thanh xuan",
-  "hoang mai",
-  "long bien",
-  "ha dong",
-  "bac tu liem",
-  "nam tu liem",
-  "hai ba trung",
-  "hoan kiem",
-  "ba dinh",
-  "dong da",
-  "tay ho",
-  "hai chau",
-  "thanh khe",
-  "son tra",
-  "ngu hanh son",
-  "lien chieu",
-  "cam le",
-  "thao dien",
-  "phu my hung",
-  "an phu",
-  "sala",
+const KNOWN_VN_LOCATIONS: Array<[string, string]> = [
+  // TP.HCM — City & all 22 traditional districts / Thu Duc City (longest-first)
+  ["tp ho chi minh", "TP Hồ Chí Minh"],
+  ["ho chi minh", "TP Hồ Chí Minh"],
+  ["binh thanh", "Bình Thạnh"],
+  ["binh chanh", "Bình Chánh"],
+  ["phu nhuan", "Phú Nhuận"],
+  ["tan binh", "Tân Bình"],
+  ["binh tan", "Bình Tân"],
+  ["tan phu", "Tân Phú"],
+  ["thu duc", "Thủ Đức"],
+  ["go vap", "Gò Vấp"],
+  ["hoc mon", "Hóc Môn"],
+  ["can gio", "Cần Giờ"],
+  ["nha be", "Nhà Bè"],
+  ["cu chi", "Củ Chi"],
+  ["quan 12", "Quận 12"],
+  ["quan 11", "Quận 11"],
+  ["quan 10", "Quận 10"],
+  ["quan 9", "Quận 9"],
+  ["quan 8", "Quận 8"],
+  ["quan 7", "Quận 7"],
+  ["quan 6", "Quận 6"],
+  ["quan 5", "Quận 5"],
+  ["quan 4", "Quận 4"],
+  ["quan 3", "Quận 3"],
+  ["quan 2", "Quận 2"],
+  ["quan 1", "Quận 1"],
+  // TP.HCM — Major wards, urban areas & 2025/2026 merged wards
+  ["dong hung thuan", "Đông Hưng Thuận"],
+  ["tang nhon phu", "Tăng Nhơn Phú"],
+  ["binh hung hoa", "Bình Hưng Hòa"],
+  ["trung my tay", "Trung Mỹ Tây"],
+  ["tan thoi hiep", "Tân Thới Hiệp"],
+  ["thanh my tay", "Thạnh Mỹ Tây"],
+  ["thong tay hoi", "Thông Tây Hội"],
+  ["cau ong lanh", "Cầu Ông Lãnh"],
+  ["binh tri dong", "Bình Trị Đông"],
+  ["tan son nhat", "Tân Sơn Nhất"],
+  ["tan son hoa", "Tân Sơn Hòa"],
+  ["tan son nhi", "Tân Sơn Nhì"],
+  ["phu tho hoa", "Phú Thọ Hòa"],
+  ["phu my hung", "Phú Mỹ Hưng"],
+  ["an phu dong", "An Phú Đông"],
+  ["vo thi sau", "Võ Thị Sáu"],
+  ["phuoc long", "Phước Long"],
+  ["long truong", "Long Trường"],
+  ["hiep binh", "Hiệp Bình"],
+  ["linh xuan", "Linh Xuân"],
+  ["binh trung", "Bình Trưng"],
+  ["thao dien", "Thảo Điền"],
+  ["thu thiem", "Thủ Thiêm"],
+  ["phu thanh", "Phú Thạnh"],
+  ["hoa thanh", "Hòa Thạnh"],
+  ["binh thoi", "Bình Thới"],
+  ["minh phung", "Minh Phụng"],
+  ["chanh hung", "Chánh Hưng"],
+  ["hanh thong", "Hạnh Thông"],
+  ["duc nhuan", "Đức Nhuận"],
+  ["tan thuan", "Tân Thuận"],
+  ["phu thuan", "Phú Thuận"],
+  ["xom chieu", "Xóm Chiếu"],
+  ["khanh hoi", "Khánh Hội"],
+  ["dien hong", "Diên Hồng"],
+  ["vuon lai", "Vườn Lài"],
+  ["vinh hoi", "Vĩnh Hội"],
+  ["ben nghe", "Bến Nghé"],
+  ["ben thanh", "Bến Thành"],
+  ["tan dinh", "Tân Định"],
+  ["cho quan", "Chợ Quán"],
+  ["cho lon", "Chợ Lớn"],
+  ["binh tay", "Bình Tây"],
+  ["binh phu", "Bình Phú"],
+  ["binh tien", "Bình Tiên"],
+  ["binh dong", "Bình Đông"],
+  ["binh quoi", "Bình Quới"],
+  ["binh hoa", "Bình Hòa"],
+  ["gia dinh", "Gia Định"],
+  ["cau kieu", "Cầu Kiệu"],
+  ["hoa hung", "Hòa Hưng"],
+  ["hoa binh", "Hòa Bình"],
+  ["bay hien", "Bảy Hiền"],
+  ["tan hoa", "Tân Hòa"],
+  ["tan quy", "Tân Quý"],
+  ["tan tao", "Tân Tạo"],
+  ["tan hung", "Tân Hưng"],
+  ["tan my", "Tân Mỹ"],
+  ["an nhon", "An Nhơn"],
+  ["an dong", "An Đông"],
+  ["an lac", "An Lạc"],
+  ["an hoi", "An Hội"],
+  ["an phu", "An Phú"],
+  ["cat lai", "Cát Lái"],
+  ["da kao", "Đa Kao"],
+  ["phu tho", "Phú Thọ"],
+  ["phu lam", "Phú Lâm"],
+  ["phu dinh", "Phú Định"],
+  ["thoi an", "Thới An"],
+  ["sai gon", "Sài Gòn"],
+  ["sala", "Sala"],
+  // Other major Vietnamese provinces / cities
+  ["ba ria vung tau", "Bà Rịa - Vũng Tàu"],
+  ["binh duong", "Bình Dương"],
+  ["dong nai", "Đồng Nai"],
+  ["vung tau", "Vũng Tàu"],
+  ["long an", "Long An"],
+  ["can tho", "Cần Thơ"],
+  ["da nang", "Đà Nẵng"],
+  ["hai phong", "Hải Phòng"],
+  ["nha trang", "Nha Trang"],
+  ["da lat", "Đà Lạt"],
+  ["ha noi", "Hà Nội"],
 ];
 
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+export interface ExtractedFolderLocation {
+  token: string;
+  displayLabel: string;
+}
+
 /**
- * Extracts only the real-estate location token from a Shortlist folder name
- * (e.g. "tân bình anh trung" or "Tân Bình Trung" -> "tan binh"), keeping
- * customer names strictly separate from location suggestions.
+ * Extracts only the real-estate location (token + Vietnamese display label)
+ * from a Shortlist folder name (e.g. "tân bình anh trung" -> { token: "tan binh", displayLabel: "Tân Bình" }),
+ * keeping customer names strictly separate from location suggestions.
  * Never mutates the user's folder display name.
  */
-export function extractFolderLocationToken(folderName: string): string | null {
+export function extractFolderLocation(
+  folderName: string,
+): ExtractedFolderLocation | null {
   if (!folderName || folderName === "ALL") return null;
   const normalized = normalizeVi(folderName)
     .replace(/[-–—|/_,()]+/g, " ")
@@ -138,18 +195,21 @@ export function extractFolderLocationToken(folderName: string): string | null {
     .trim();
   if (normalized.length < 2) return null;
 
-  // 1. Prefer exact word-boundary match against known Vietnamese locations
-  for (const loc of KNOWN_VN_LOCATIONS) {
-    const pattern = new RegExp(`(?:^|\\s)${escapeRegex(loc)}(?:$|\\s)`);
+  // 1. Prefer exact word-boundary match against known Vietnamese locations (full HCMC + major provinces)
+  for (const [locToken, displayLabel] of KNOWN_VN_LOCATIONS) {
+    const pattern = new RegExp(`(?:^|\\s)${escapeRegex(locToken)}(?:$|\\s)`);
     if (pattern.test(normalized)) {
-      return loc;
+      return { token: locToken, displayLabel };
     }
   }
 
-  // 2. Compact district shorthand (e.g. "q7 anh trung" -> "quan 7")
+  // 2. Compact district shorthand (e.g. "q7 anh trung" -> "quan 7" / "Quận 7")
   const compactDistrict = normalized.match(/(?:^|\s)q\.?\s*(1[0-2]|[1-9])(?:\s|$)/);
   if (compactDistrict) {
-    return `quan ${compactDistrict[1]}`;
+    return {
+      token: `quan ${compactDistrict[1]}`,
+      displayLabel: `Quận ${compactDistrict[1]}`,
+    };
   }
 
   // 3. Fallback: strip customer honorific + trailing customer name (e.g. "anh trung", "chi hoa")
@@ -160,7 +220,11 @@ export function extractFolderLocationToken(folderName: string): string | null {
     .trim();
 
   if (withoutCustomer.length < 2) return null;
-  return withoutCustomer;
+  return { token: withoutCustomer, displayLabel: withoutCustomer };
+}
+
+export function extractFolderLocationToken(folderName: string): string | null {
+  return extractFolderLocation(folderName)?.token ?? null;
 }
 
 function formatPriceVnd(price: number | null): string {
@@ -221,10 +285,11 @@ export function ShortlistPage() {
     enabled: showQuickAdd,
   });
 
-  const folderLocToken = useMemo(
-    () => extractFolderLocationToken(activeFolder),
+  const folderLoc = useMemo(
+    () => extractFolderLocation(activeFolder),
     [activeFolder],
   );
+  const folderLocToken = folderLoc?.token ?? null;
 
   // Dedicated backend query to surface matching properties from the ENTIRE database (not just loaded pages)
   const folderSuggestQuery = useQuery({
@@ -683,7 +748,7 @@ export function ShortlistPage() {
                   title="Cuộn lên đầu để xem các căn đề xuất"
                 >
                   <Sparkles className="h-3 w-3" />
-                  Đề xuất {quickAddList.suggestedCount} căn khớp khu vực "{activeFolder}"
+                  Đề xuất {quickAddList.suggestedCount} căn khớp khu vực "{folderLoc?.displayLabel ?? activeFolder}"
                 </button>
               )}
             </span>
