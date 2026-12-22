@@ -138,6 +138,8 @@ const KNOWN_VN_LOCATIONS: Array<[string, string]> = [
   ["hoa hung", "Hòa Hưng"],
   ["hoa binh", "Hòa Bình"],
   ["bay hien", "Bảy Hiền"],
+  ["tay thanh", "Tây Thạnh"],
+  ["tan son", "Tân Sơn"],
   ["tan hoa", "Tân Hòa"],
   ["tan quy", "Tân Quý"],
   ["tan tao", "Tân Tạo"],

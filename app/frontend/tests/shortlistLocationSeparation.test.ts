@@ -43,6 +43,14 @@ describe("Shortlist Folder Location & Customer Name Separation", () => {
       token: "thu duc",
       displayLabel: "Thủ Đức",
     });
+    expect(extractFolderLocation("Tân Sơn anh Hùng")).toEqual({
+      token: "tan son",
+      displayLabel: "Tân Sơn",
+    });
+    expect(extractFolderLocation("Tây Thạnh chị Mai")).toEqual({
+      token: "tay thanh",
+      displayLabel: "Tây Thạnh",
+    });
   });
 
   it("returns null when folder contains only a customer name and no location", () => {
