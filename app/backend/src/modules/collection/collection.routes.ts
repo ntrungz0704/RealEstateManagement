@@ -73,6 +73,18 @@ export function registerCollectionRoutes(
         return reply.status(200).send({ ok: true, data: result });
       } catch (err: unknown) {
         if (err instanceof UrlSecurityError || err instanceof CollectionError) {
+          request.log.warn(
+            {
+              event: "collection_scan_error",
+              code: err.code,
+              statusCode: err.statusCode,
+              upstreamStatus:
+                err instanceof UrlSecurityError ? err.upstreamStatus : undefined,
+              diagnostics:
+                err instanceof UrlSecurityError ? err.diagnostics : undefined,
+            },
+            "Collection scan failed with classified error",
+          );
           return reply.status(err.statusCode).send({
             ok: false,
             error: { code: err.code, message: err.message },
@@ -215,6 +227,18 @@ export function registerCollectionRoutes(
         });
       } catch (err: unknown) {
         if (err instanceof UrlSecurityError || err instanceof CollectionError) {
+          request.log.warn(
+            {
+              event: "collection_scan_error",
+              code: err.code,
+              statusCode: err.statusCode,
+              upstreamStatus:
+                err instanceof UrlSecurityError ? err.upstreamStatus : undefined,
+              diagnostics:
+                err instanceof UrlSecurityError ? err.diagnostics : undefined,
+            },
+            "Collection scan failed with classified error",
+          );
           return reply.status(err.statusCode).send({
             ok: false,
             error: { code: err.code, message: err.message },
@@ -254,6 +278,18 @@ export function registerCollectionRoutes(
         });
       } catch (err: unknown) {
         if (err instanceof UrlSecurityError || err instanceof CollectionError) {
+          request.log.warn(
+            {
+              event: "collection_scan_error",
+              code: err.code,
+              statusCode: err.statusCode,
+              upstreamStatus:
+                err instanceof UrlSecurityError ? err.upstreamStatus : undefined,
+              diagnostics:
+                err instanceof UrlSecurityError ? err.diagnostics : undefined,
+            },
+            "Collection scan failed with classified error",
+          );
           return reply.status(err.statusCode).send({
             ok: false,
             error: { code: err.code, message: err.message },

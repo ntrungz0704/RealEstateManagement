@@ -167,7 +167,16 @@ export class CollectionService {
     const fetched = await secureFetchHtml(rawUrl, this.fetchOptions);
     const parsedFinalUrl = new URL(fetched.finalUrl);
     const adapter = this.registry.resolve(parsedFinalUrl);
-    const extracted = adapter.extract(fetched.html, parsedFinalUrl);
+    let extracted: ReturnType<typeof adapter.extract>;
+    try {
+      extracted = adapter.extract(fetched.html, parsedFinalUrl);
+    } catch {
+      throw new CollectionError(
+        "PARSE_FAILED",
+        "Không thể phân tích cấu trúc dữ liệu từ trang web nguồn.",
+        422,
+      );
+    }
     const normalized = normalizeExtractedListing(extracted);
 
     const hasExtractedData = Boolean(

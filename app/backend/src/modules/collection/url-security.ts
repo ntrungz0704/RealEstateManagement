@@ -8,10 +8,29 @@ export class UrlSecurityError extends Error {
     public readonly code: string,
     message: string,
     public readonly statusCode: number = 400,
+    public readonly upstreamStatus?: number,
+    public readonly diagnostics?: Record<string, unknown>,
   ) {
     super(message);
     this.name = "UrlSecurityError";
   }
+}
+
+export function isAntiBotChallenge(
+  headers: Headers,
+  bodySnippet: string,
+): boolean {
+  const cfMitigated = (headers.get("cf-mitigated") ?? "").toLowerCase();
+  if (cfMitigated.includes("challenge")) return true;
+  const lower = bodySnippet.toLowerCase();
+  return (
+    lower.includes("cf-browser-verification") ||
+    lower.includes("/cdn-cgi/challenge-platform") ||
+    lower.includes("window._cf_chl_opt") ||
+    lower.includes("<title>just a moment...</title>") ||
+    lower.includes("enable javascript and cookies to continue") ||
+    lower.includes("captcha-delivery")
+  );
 }
 
 export type DnsLookupFn = (
@@ -321,13 +340,15 @@ function pinnedNodeFetch(
           resolve(new Response(Buffer.concat(chunks), { status, headers }));
         });
 
-        res.on("error", () => {
+        res.on("error", (err) => {
           if (aborted) return;
           reject(
             new UrlSecurityError(
-              "FETCH_FAILED",
-              "Không thể đọc dữ liệu từ website nguồn.",
+              "CONNECTION_FAILED",
+              "Không thể đọc dữ liệu từ website nguồn do lỗi kết nối mạng.",
               502,
+              undefined,
+              { reason: err instanceof Error ? err.message : "stream_error" },
             ),
           );
         });
@@ -341,6 +362,8 @@ function pinnedNodeFetch(
           "FETCH_TIMEOUT",
           "Hết thời gian chờ khi kết nối tới website nguồn.",
           504,
+          undefined,
+          { timeoutMs },
         ),
       );
     });
@@ -350,11 +373,17 @@ function pinnedNodeFetch(
         reject(err);
         return;
       }
+      const errCode =
+        err && typeof err === "object" && "code" in err
+          ? String((err as { code?: unknown }).code)
+          : "socket_error";
       reject(
         new UrlSecurityError(
-          "FETCH_FAILED",
-          "Không thể kết nối tới website nguồn.",
+          "CONNECTION_FAILED",
+          "Không thể kết nối tới website nguồn (lỗi mạng/TLS).",
           502,
+          undefined,
+          { errorCode: errCode },
         ),
       );
     });
@@ -403,12 +432,16 @@ export async function secureFetchHtml(
             "FETCH_TIMEOUT",
             "Hết thời gian chờ khi kết nối tới website nguồn.",
             504,
+            undefined,
+            { timeoutMs },
           );
         }
         throw new UrlSecurityError(
-          "FETCH_FAILED",
-          "Không thể kết nối tới website nguồn.",
+          "CONNECTION_FAILED",
+          "Không thể kết nối tới website nguồn (lỗi mạng/TLS).",
           502,
+          undefined,
+          { errorName: err instanceof Error ? err.name : "unknown" },
         );
       } finally {
         clearTimeout(timer);
@@ -459,10 +492,51 @@ export async function secureFetchHtml(
     }
 
     if (!response.ok) {
+      let snippet = "";
+      try {
+        snippet = (await response.text()).slice(0, 8192);
+      } catch {
+        snippet = "";
+      }
+      const diag = {
+        upstreamStatus: response.status,
+        server: response.headers.get("server") ?? undefined,
+        cfMitigated: response.headers.get("cf-mitigated") ?? undefined,
+        contentType: response.headers.get("content-type") ?? undefined,
+      };
+      if (isAntiBotChallenge(response.headers, snippet)) {
+        throw new UrlSecurityError(
+          "ANTI_BOT_CHALLENGE",
+          "Website nguồn đang bật cơ chế chống truy cập tự động (Cloudflare/CAPTCHA). Hệ thống không vượt rào bảo mật; vui lòng mở tin trực tiếp trên trình duyệt hoặc nhập thủ công / dùng Import Excel.",
+          422,
+          response.status,
+          diag,
+        );
+      }
+      if (response.status === 429) {
+        throw new UrlSecurityError(
+          "RATE_LIMITED",
+          "Website nguồn đang giới hạn tốc độ truy cập (HTTP 429). Vui lòng thử lại sau ít phút.",
+          429,
+          response.status,
+          diag,
+        );
+      }
+      if (response.status === 401 || response.status === 403) {
+        throw new UrlSecurityError(
+          "HTTP_ACCESS_DENIED",
+          `Website nguồn từ chối quyền truy cập tự động (HTTP ${response.status}). Vui lòng kiểm tra trên trình duyệt hoặc nhập thủ công.`,
+          422,
+          response.status,
+          diag,
+        );
+      }
       throw new UrlSecurityError(
         "HTTP_ERROR",
-        `Website nguồn từ chối hoặc trả về lỗi HTTP ${response.status}.`,
+        `Website nguồn trả về lỗi HTTP ${response.status}.`,
         502,
+        response.status,
+        diag,
       );
     }
 
@@ -531,6 +605,19 @@ export async function secureFetchHtml(
         "EMPTY_HTML",
         "Trang web nguồn không có nội dung HTML để trích xuất.",
         422,
+      );
+    }
+
+    if (isAntiBotChallenge(response.headers, html.slice(0, 8192))) {
+      throw new UrlSecurityError(
+        "ANTI_BOT_CHALLENGE",
+        "Website nguồn trả về trang xác minh chống truy cập tự động (Cloudflare/CAPTCHA). Hệ thống không vượt rào bảo mật; vui lòng mở tin trên trình duyệt hoặc nhập thủ công.",
+        422,
+        response.status,
+        {
+          upstreamStatus: response.status,
+          server: response.headers.get("server") ?? undefined,
+        },
       );
     }
 
