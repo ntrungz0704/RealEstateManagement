@@ -872,6 +872,28 @@ export async function applyFinanceMigrations(client: Client): Promise<void> {
   `);
 
   await client.execute(`
+    CREATE TABLE IF NOT EXISTS commission_allocations (
+      id TEXT PRIMARY KEY,
+      deal_commission_id TEXT NOT NULL REFERENCES deal_commissions(id) ON DELETE RESTRICT,
+      deal_id TEXT NOT NULL REFERENCES deals(id) ON DELETE RESTRICT,
+      participant_name TEXT NOT NULL,
+      participant_role TEXT NOT NULL DEFAULT 'BROKER' CHECK (participant_role IN ('BROKER', 'CO_BROKER', 'REFERRAL', 'OTHER')),
+      share_bps INTEGER CHECK (share_bps IS NULL OR (share_bps >= 0 AND share_bps <= 10000)),
+      allocated_vnd INTEGER NOT NULL CHECK (allocated_vnd >= 0),
+      settled_vnd INTEGER NOT NULL DEFAULT 0 CHECK (settled_vnd >= 0 AND settled_vnd <= allocated_vnd),
+      settlement_status TEXT NOT NULL DEFAULT 'PENDING' CHECK (settlement_status IN ('PENDING', 'PARTIAL', 'SETTLED', 'VOID')),
+      notes TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_comm_alloc_deal
+    ON commission_allocations(deal_id)
+  `);
+
+  await client.execute(`
     CREATE INDEX IF NOT EXISTS idx_fin_tx_property
     ON financial_transactions(property_id)
   `);
