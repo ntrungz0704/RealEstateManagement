@@ -344,6 +344,7 @@ export class PropertyImageService {
         .orderBy(asc(propertyMedia.sortOrder)),
       this.db
         .select({
+          id: propertyImages.id,
           propertyId: propertyImages.propertyId,
           originalUrl: propertyImages.originalUrl,
           originType: propertyImages.originType,
@@ -377,13 +378,13 @@ export class PropertyImageService {
       }
     }
 
-    // Fallback to VERIFIED_ALLOWED external image reference if no local media exists
+    // Fallback to VERIFIED_ALLOWED external image reference ONLY when explicitly marked primary
     for (const r of allowedRefs) {
-      if (!r.originalUrl) continue;
+      if (!r.originalUrl || !r.isPrimary) continue;
       if (!result[r.propertyId]) {
         result[r.propertyId] = {
           propertyId: r.propertyId,
-          thumbnailUrl: r.originalUrl,
+          thumbnailUrl: `/api/v1/properties/${r.propertyId}/images/${r.id}/thumbnail?variant=list`,
           originType: r.originType as ImageOriginType,
           authorizationStatus: r.authorizationStatus as ImageAuthStatus,
         };

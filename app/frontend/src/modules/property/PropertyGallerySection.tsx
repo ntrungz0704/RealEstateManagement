@@ -90,7 +90,10 @@ export function PropertyGallerySection({
     <div className="mt-4">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {items.map((item) => {
-          const imgSrc = item.localUrl ?? (item.canDisplayImage ? item.originalUrl : null);
+          const externalThumbUrl = item.canDisplayImage
+            ? `/api/v1/properties/${propertyId}/images/${item.id}/thumbnail?variant=detail`
+            : null;
+          const imgSrc = item.localUrl ?? externalThumbUrl;
           const isBroken = brokenIds.has(item.id) || item.status === "BROKEN";
           const displayIdx = displayableItems.findIndex((d) => d.id === item.id);
 

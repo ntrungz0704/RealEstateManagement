@@ -29,6 +29,8 @@ import { registerHistoryRoutes } from "./modules/property/history.routes.js";
 import { HistoryService } from "./modules/property/history.service.js";
 import { registerMediaRoutes } from "./modules/property/media.routes.js";
 import { PropertyImageService } from "./modules/property/propertyImage.service.js";
+import { ImageFetchService } from "./modules/property/imageFetch.service.js";
+import { ThumbnailCacheService } from "./modules/property/thumbnailCache.service.js";
 import { registerPropertyImageRoutes } from "./modules/property/propertyImage.routes.js";
 import { MediaService } from "./modules/property/media.service.js";
 import { registerNaturalLanguageSearchRoutes } from "./modules/property/naturalLanguageSearch.routes.js";
@@ -213,7 +215,17 @@ export async function buildApp(
   registerVerificationRoutes(app, authService, verificationService);
   registerMediaRoutes(app, authService, mediaService);
   const propertyImageService = new PropertyImageService(dbConn.db);
-  registerPropertyImageRoutes(app, authService, propertyImageService);
+  const imageFetchService = new ImageFetchService(dbConn.db);
+  const thumbnailCacheService = new ThumbnailCacheService(
+    dbConn.db,
+    imageFetchService,
+  );
+  registerPropertyImageRoutes(
+    app,
+    authService,
+    propertyImageService,
+    thumbnailCacheService,
+  );
   const duplicateService = new DuplicateService(dbConn.db);
   const importService = new ImportService(
     dbConn.db,
