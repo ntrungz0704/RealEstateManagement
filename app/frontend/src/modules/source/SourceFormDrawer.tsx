@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { ModalPortal } from "../../components/ModalPortal";
 import {
   SOURCE_TYPES,
   SOURCE_TYPE_LABELS,
@@ -64,7 +65,8 @@ export function SourceFormDrawer({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/35">
+    <ModalPortal>
+      <div className="fixed inset-0 z-[100] flex justify-end bg-slate-900/50 overscroll-contain">
       <div
         role="dialog"
         aria-modal="true"
@@ -223,5 +225,6 @@ export function SourceFormDrawer({
         </form>
       </div>
     </div>
+    </ModalPortal>
   );
 }

@@ -1,4 +1,5 @@
 import { AlertTriangle, CheckCircle2, HelpCircle, X, XCircle } from "lucide-react";
+import { ModalPortal } from "../../components/ModalPortal";
 import type { CustomerFitResult } from "./matching.api";
 
 interface FitScoreModalProps {
@@ -15,12 +16,13 @@ export function FitScoreModal({
   if (!result) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Chi tiết độ phù hợp với khách hàng"
-    >
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 p-4 overscroll-contain"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Chi tiết độ phù hợp với khách hàng"
+      >
       <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <div>
@@ -134,5 +136,6 @@ export function FitScoreModal({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 }

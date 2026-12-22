@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { ModalPortal } from "../../components/ModalPortal";
 import {
   ExternalLink,
   Image as ImageIcon,
@@ -177,10 +178,11 @@ export function PropertyGallerySection({
       </div>
 
       {lightboxIdx !== null && displayableItems[lightboxIdx] && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
-          onClick={() => setLightboxIdx(null)}
-        >
+        <ModalPortal>
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 overscroll-contain"
+            onClick={() => setLightboxIdx(null)}
+          >
           <div
             className="relative max-h-[90vh] max-w-4xl"
             onClick={(e) => e.stopPropagation()}
@@ -232,6 +234,7 @@ export function PropertyGallerySection({
             )}
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

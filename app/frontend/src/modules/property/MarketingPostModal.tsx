@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ModalPortal } from "../../components/ModalPortal";
 import {
   AlertTriangle,
   Check,
@@ -218,12 +219,13 @@ export function MarketingPostModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Marketing Content Studio — Soạn nội dung đăng tin"
-    >
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 p-3 sm:p-4 overscroll-contain"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Marketing Content Studio — Soạn nội dung đăng tin"
+      >
       <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
@@ -561,5 +563,6 @@ export function MarketingPostModal({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 }

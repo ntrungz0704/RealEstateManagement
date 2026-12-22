@@ -41,6 +41,7 @@ import {
   getPrimaryThumbnailsBatch,
   type PrimaryThumbnailSummary,
 } from "./propertyImage.api";
+import { ModalPortal } from "../../components/ModalPortal";
 import { MarketingPostModal } from "./MarketingPostModal";
 import { buildPaginationRange } from "./pagination";
 import { NaturalLanguageSearchBar } from "./NaturalLanguageSearchBar";
@@ -1681,13 +1682,14 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
         />
 
         {showExportModal && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Xác nhận xuất Excel"
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-            onClick={() => setShowExportModal(false)}
-          >
+          <ModalPortal>
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Xác nhận xuất Excel"
+              className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs overscroll-contain"
+              onClick={() => setShowExportModal(false)}
+            >
             <div
               className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl space-y-4"
               onClick={(e) => e.stopPropagation()}
@@ -1751,6 +1753,7 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
               </div>
             </div>
           </div>
+          </ModalPortal>
         )}
 
         <MarketingPostModal
