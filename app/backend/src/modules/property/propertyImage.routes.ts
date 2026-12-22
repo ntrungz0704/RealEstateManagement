@@ -7,6 +7,12 @@ import {
   IMAGE_STATUSES,
   type PropertyImageService,
 } from "./propertyImage.service.js";
+import { ImageFetchError } from "./imageFetch.service.js";
+import type { ThumbnailCacheService } from "./thumbnailCache.service.js";
+
+const thumbnailQuerySchema = z.object({
+  variant: z.enum(["list", "detail"]).default("detail"),
+});
 
 const propertyParamSchema = z.object({
   id: z.string().uuid("Mã bất động sản không hợp lệ."),
@@ -35,6 +41,7 @@ export function registerPropertyImageRoutes(
   app: FastifyInstance,
   authService: AuthService,
   propertyImageService: PropertyImageService,
+  thumbnailCacheService?: ThumbnailCacheService,
 ): void {
   const requireAuth = createRequireAuth(authService);
 
@@ -93,6 +100,51 @@ export function registerPropertyImageRoutes(
       const { id, imageId } = imageParamSchema.parse(request.params);
       await propertyImageService.removeImageReference(id, imageId);
       return reply.status(200).send({ ok: true, data: { deleted: true } });
+    },
+  );
+
+  // Permission-gated WebP thumbnail endpoint (persisted image ID only, never arbitrary URL)
+  app.get(
+    "/api/v1/properties/:id/images/:imageId/thumbnail",
+    { preHandler: requireAuth },
+    async (request, reply) => {
+      if (!thumbnailCacheService) {
+        return reply.status(503).send({
+          ok: false,
+          error: {
+            code: "THUMBNAIL_SERVICE_UNAVAILABLE",
+            message: "Dịch vụ tạo thumbnail chưa được kích hoạt.",
+          },
+        });
+      }
+      const { id, imageId } = imageParamSchema.parse(request.params);
+      const { variant } = thumbnailQuerySchema.parse(request.query);
+      try {
+        const result = await thumbnailCacheService.getOrCreateThumbnail({
+          propertyId: id,
+          imageId,
+          variant,
+        });
+        reply.header("Content-Type", result.mimeType);
+        reply.header("Cache-Control", "no-store, no-cache, must-revalidate");
+        reply.header("Pragma", "no-cache");
+        reply.header("X-Thumbnail-Cache", result.cacheHit ? "HIT" : "MISS");
+        return reply.status(200).send(result.buffer);
+      } catch (err) {
+        if (err instanceof ImageFetchError) {
+          return reply.status(err.statusCode).send({
+            ok: false,
+            error: { code: err.code, message: err.message },
+          });
+        }
+        return reply.status(502).send({
+          ok: false,
+          error: {
+            code: "SOURCE_UNAVAILABLE",
+            message: "Không thể tạo thumbnail cho hình ảnh này.",
+          },
+        });
+      }
     },
   );
 }

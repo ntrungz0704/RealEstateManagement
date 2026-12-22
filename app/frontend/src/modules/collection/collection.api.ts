@@ -84,6 +84,7 @@ export interface ConfirmCreatePayload {
   fullAddress?: string | null;
   notes?: string | null;
   rawExtracted?: Record<string, unknown> | null;
+  approvedImageUrls?: string[];
   idempotencyKey?: string | null;
 }
 
@@ -93,6 +94,7 @@ export interface ConfirmLinkPayload {
   propertyId: string;
   rawExtracted?: Record<string, unknown> | null;
   normalizedPayload?: Record<string, unknown> | null;
+  approvedImageUrls?: string[];
   idempotencyKey?: string | null;
 }
 
