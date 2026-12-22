@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { buildApp, type BuiltApp } from "../src/app.js";
 import { applyPropertyImageMigrations } from "../src/core/db/migrate.js";
@@ -9,10 +12,25 @@ import {
 describe("WP-IMAGE-01 Phase 1 — Property Image Intelligence & Media Pipeline", () => {
   let built: BuiltApp;
   let cookie: string;
+  let tmpDir: string;
 
   beforeAll(async () => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "rem-prop-img-"));
     built = await buildApp({
-      DATABASE_PATH: ":memory:",
+      env: {
+        NODE_ENV: "test",
+        HOST: "127.0.0.1",
+        PORT: 0,
+        DATABASE_PATH: ":memory:",
+        DATA_DIR: tmpDir,
+        SESSION_TIMEOUT_HOURS: 24,
+        LOGIN_MAX_ATTEMPTS: 5,
+        LOGIN_LOCKOUT_MINUTES: 15,
+        SQLITE_BUSY_TIMEOUT_MS: 5000,
+        MAX_IMAGE_UPLOAD_MB: 10,
+        MAX_PDF_UPLOAD_MB: 20,
+      },
+      logger: false,
     });
 
     const setupRes = await built.app.inject({
@@ -20,7 +38,7 @@ describe("WP-IMAGE-01 Phase 1 — Property Image Intelligence & Media Pipeline",
       url: "/api/v1/auth/setup",
       payload: { username: "admin", password: "Password123!" },
     });
-    expect([201, 409]).toContain(setupRes.statusCode);
+    expect(setupRes.statusCode).toBe(201);
 
     const loginRes = await built.app.inject({
       method: "POST",
@@ -34,6 +52,7 @@ describe("WP-IMAGE-01 Phase 1 — Property Image Intelligence & Media Pipeline",
 
   afterAll(async () => {
     await built?.app.close();
+    if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
   it("normalizeExternalImageUrl enforces HTTPS-only, strips tracking params, and rejects private/SSRF hosts", () => {
@@ -125,7 +144,12 @@ describe("WP-IMAGE-01 Phase 1 — Property Image Intelligence & Media Pipeline",
       payload: { propertyIds: [propertyId] },
     });
     expect(thumbRes.statusCode).toBe(200);
-    expect(thumbRes.json().data[propertyId]).toBeUndefined();
+    expect(thumbRes.json().data[propertyId]).toMatchObject({
+      thumbnailUrl: null,
+      displayableCount: 0,
+      pendingPermissionCount: 2,
+      totalCount: 2,
+    });
 
     // Soft-remove first image reference
     const delRes = await built.app.inject({
