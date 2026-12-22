@@ -393,8 +393,31 @@ export class ImportService {
                     imageUrls: normalized.imageUrls,
                     extractionMethod: "EXCEL_CSV_IMPORT",
                   })
-                  .catch(() => {
-                    // Non-blocking: image discovery failure must never roll back Property import
+                  .catch((err: unknown) => {
+                    // Non-blocking: image discovery failure must never roll back Property import.
+                    // Emit structured, sanitized diagnostic without URLs, credentials, or PII.
+                    const errorName =
+                      err instanceof Error ? err.name : "UnknownError";
+                    const errorCode =
+                      typeof err === "object" &&
+                      err !== null &&
+                      "code" in err &&
+                      typeof (err as { code?: unknown }).code === "string"
+                        ? (err as { code: string }).code
+                        : "IMAGE_DISCOVERY_PERSIST_FAILED";
+                    console.warn(
+                      JSON.stringify({
+                        event: "IMPORT_IMAGE_DISCOVERY_FAILED",
+                        crawlJobId: jobId,
+                        propertyId: created.id,
+                        sourceId,
+                        sourceRecordId,
+                        rowNumber: row.rowNumber,
+                        imageCount: normalized.imageUrls?.length ?? 0,
+                        errorName,
+                        errorCode,
+                      }),
+                    );
                   });
               }
 
