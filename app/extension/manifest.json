@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "RealEstate CRM — Local Listing Collector",
+  "version": "1.0.0",
+  "description": "Thu thập tin đăng bất động sản công khai (Nhà Tốt, Batdongsan.com.vn) theo lệnh người dùng và gửi về RealEstateManagement cục bộ.",
+  "permissions": ["activeTab", "scripting"],
+  "host_permissions": [
+    "http://127.0.0.1:3001/*",
+    "http://localhost:3001/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Thu thập tin BĐS về RealEstate CRM"
+  }
+}

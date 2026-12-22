@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <title>RealEstate CRM Collector</title>
+    <style>
+      body { font-family: system-ui, -apple-system, sans-serif; width: 380px; margin: 0; padding: 14px; color: #0f172a; background: #f8fafc; }
+      h1 { font-size: 15px; margin: 0 0 8px; }
+      .meta { font-size: 12px; color: #475569; margin-bottom: 10px; }
+      button { width: 100%; padding: 8px 12px; border: 0; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 13px; }
+      .btn-primary { background: #2563eb; color: #fff; }
+      .btn-success { background: #059669; color: #fff; margin-top: 8px; }
+      .box { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; margin-top: 10px; }
+      label { display: block; font-size: 11px; font-weight: 600; color: #334155; margin-top: 6px; }
+      input, textarea { width: 100%; box-sizing: border-box; padding: 6px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12px; margin-top: 2px; }
+      .warn { background: #fef3c7; color: #92400e; padding: 8px; border-radius: 6px; font-size: 12px; margin-top: 8px; }
+      .err { background: #fee2e2; color: #991b1b; padding: 8px; border-radius: 6px; font-size: 12px; margin-top: 8px; }
+      .ok { background: #d1fae5; color: #065f46; padding: 8px; border-radius: 6px; font-size: 12px; margin-top: 8px; }
+      .hidden { display: none; }
+    </style>
+  </head>
+  <body>
+    <h1>RealEstate CRM — Thu thập tin BĐS</h1>
+    <div id="status" class="meta">Nhấn nút bên dưới để trích xuất dữ liệu từ trang đang mở.</div>
+    <button id="btnExtract" class="btn-primary">Trích xuất tin đăng này</button>
+
+    <div id="errorBox" class="err hidden"></div>
+    <div id="warnBox" class="warn hidden"></div>
+    <div id="resultBox" class="ok hidden"></div>
+
+    <div id="previewBox" class="box hidden">
+      <div id="adapterBadge" class="meta"></div>
+      <label>Tiêu đề</label><input id="fTitle" />
+      <label>Giá</label><input id="fPrice" />
+      <label>Diện tích</label><input id="fArea" />
+      <label>Địa chỉ</label><input id="fAddress" />
+      <label>Loại giao dịch</label><input id="fTx" />
+      <label>Loại hình BĐS</label><input id="fPropType" />
+      <label>Mô tả</label><textarea id="fDesc" rows="3"></textarea>
+      <label>Số ảnh phát hiện (fail-closed PERMISSION_REQUIRED)</label><input id="fImgCount" readonly />
+      <button id="btnSend" class="btn-success">Gửi về RealEstate CRM (Kiểm tra trùng)</button>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>

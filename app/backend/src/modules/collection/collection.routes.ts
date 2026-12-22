@@ -9,6 +9,37 @@ import {
 import { buildScanExportWorkbook } from "./scanExport.service.js";
 import { UrlSecurityError } from "./url-security.js";
 
+const extensionIngestSchema = z.object({
+  sourceUrl: z.string().url("URL nguồn không hợp lệ."),
+  adapterId: z.string().min(1).max(64),
+  adapterName: z.string().min(1).max(128),
+  sourceId: z.string().nullable().optional(),
+  extracted: z.object({
+    sourceListingId: z.string().max(128).nullable().optional(),
+    title: z.string().max(500).nullable().optional(),
+    priceRaw: z.string().max(128).nullable().optional(),
+    areaRaw: z.string().max(64).nullable().optional(),
+    addressRaw: z.string().max(500).nullable().optional(),
+    provinceRaw: z.string().max(128).nullable().optional(),
+    districtRaw: z.string().max(128).nullable().optional(),
+    wardRaw: z.string().max(128).nullable().optional(),
+    transactionTypeRaw: z.string().max(64).nullable().optional(),
+    propertyTypeRaw: z.string().max(64).nullable().optional(),
+    description: z.string().max(10000).nullable().optional(),
+    imageUrls: z.array(z.string().max(2048)).max(20).optional(),
+  }),
+});
+
+function isAllowedExtensionOrigin(origin: string | undefined): boolean {
+  if (!origin) return true;
+  return (
+    origin.startsWith("chrome-extension://") ||
+    origin.startsWith("moz-extension://") ||
+    origin.startsWith("http://localhost:") ||
+    origin.startsWith("http://127.0.0.1:")
+  );
+}
+
 const scanSchema = z.object({
   url: z.string().min(1, "Vui lòng nhập URL."),
   sourceId: z.string().nullable().optional(),
@@ -49,6 +80,55 @@ export function registerCollectionRoutes(
   authService: AuthService,
 ): void {
   const authGuard = createRequireAuth(authService);
+
+  app.post(
+    "/api/v1/collection/extension-ingest",
+    { preHandler: authGuard },
+    async (request, reply) => {
+      const origin = request.headers.origin;
+      if (!isAllowedExtensionOrigin(origin)) {
+        return reply.status(403).send({
+          ok: false,
+          error: {
+            code: "FORBIDDEN_ORIGIN",
+            message: "Origin không được phép gửi dữ liệu thu thập.",
+          },
+        });
+      }
+
+      const parsed = extensionIngestSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({
+          ok: false,
+          error: {
+            code: "VALIDATION_ERROR",
+            message:
+              parsed.error.issues[0]?.message ??
+              "Dữ liệu từ Browser Extension không hợp lệ.",
+          },
+        });
+      }
+
+      try {
+        const result = await collectionService.ingestFromExtension(parsed.data);
+        return reply.status(200).send({ ok: true, data: result });
+      } catch (err: unknown) {
+        if (err instanceof UrlSecurityError || err instanceof CollectionError) {
+          return reply.status(err.statusCode).send({
+            ok: false,
+            error: { code: err.code, message: err.message },
+          });
+        }
+        return reply.status(500).send({
+          ok: false,
+          error: {
+            code: "EXTENSION_INGEST_FAILED",
+            message: "Không thể xử lý dữ liệu từ Browser Extension.",
+          },
+        });
+      }
+    },
+  );
 
   app.post(
     "/api/v1/collection/scan",
