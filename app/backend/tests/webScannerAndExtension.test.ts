@@ -290,6 +290,64 @@ describe("WP-WEB-01C & WP-EXT-01/02 — BatdongsanAdapter, Extension Ingest & Ma
       ]);
       expect(body.data.duplicate.classification).toBe("LOW");
 
+      // 3b. Complete Extension Business Workflow: confirm-create -> idempotent replay -> confirm-link (no overwrite)
+      const idempKey = "ext-e2e-key-001";
+      const createRes = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/collection/confirm-create",
+        headers: { cookie, origin: "chrome-extension://abcdefghijklmnop" },
+        payload: {
+          sourceUrl:
+            "https://batdongsan.com.vn/ban-nha-rieng-duong-hong-bang-pr46660105",
+          title: body.data.normalized.title,
+          transactionType: "SALE",
+          propertyTypeCode: "TOWNHOUSE",
+          priceVnd: body.data.normalized.priceVnd,
+          areaSqm: body.data.normalized.areaSqm,
+          approvedImageUrls: body.data.normalized.imageUrls,
+          idempotencyKey: idempKey,
+        },
+      });
+      expect(createRes.statusCode).toBe(201);
+      const created = createRes.json().data;
+      expect(created.propertyId).toBeTruthy();
+      expect(created.propertyCode).toMatch(/^BDS-/);
+
+      // Repeat confirmation with same idempotencyKey -> idempotent replay, no duplicate property
+      const replayRes = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/collection/confirm-create",
+        headers: { cookie, origin: "chrome-extension://abcdefghijklmnop" },
+        payload: {
+          sourceUrl:
+            "https://batdongsan.com.vn/ban-nha-rieng-duong-hong-bang-pr46660105",
+          title: body.data.normalized.title,
+          transactionType: "SALE",
+          propertyTypeCode: "TOWNHOUSE",
+          priceVnd: body.data.normalized.priceVnd,
+          areaSqm: body.data.normalized.areaSqm,
+          approvedImageUrls: body.data.normalized.imageUrls,
+          idempotencyKey: idempKey,
+        },
+      });
+      expect(replayRes.statusCode).toBe(200);
+      expect(replayRes.json().data.idempotentReplay).toBe(true);
+      expect(replayRes.json().data.propertyId).toBe(created.propertyId);
+
+      // Confirm-link another source URL to existing property without overwriting title
+      const linkRes = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/collection/confirm-link",
+        headers: { cookie, origin: "chrome-extension://abcdefghijklmnop" },
+        payload: {
+          sourceUrl: "https://www.nhatot.com/mua-ban-nha-dat/999888.htm",
+          propertyId: created.propertyId,
+          idempotencyKey: "ext-e2e-link-001",
+        },
+      });
+      expect(linkRes.statusCode).toBe(201);
+      expect(linkRes.json().data.propertyId).toBe(created.propertyId);
+
       // 4. Adapter/hostname mismatch -> 400 ADAPTER_HOST_MISMATCH
       const mismatchRes = await built.app.inject({
         method: "POST",
@@ -394,5 +452,28 @@ describe("WP-WEB-01C & WP-EXT-01/02 — BatdongsanAdapter, Extension Ingest & Ma
     await expect(
       parseImportFile("corrupt.xlsx", Buffer.from("not-a-valid-zip-xlsx")),
     ).rejects.toThrow();
+
+    // Multi-sheet workbook & non-first-row header auto-detection (header on row 4)
+    const multiWb = new ExcelJS.Workbook();
+    multiWb.addWorksheet("EmptyIntro");
+    const dataSheet = multiWb.addWorksheet("DanhSachBDS");
+    dataSheet.addRow(["BÁO CÁO KHO HÀNG THÁNG 12"]);
+    dataSheet.addRow([]);
+    dataSheet.addRow(["Ghi chú: Dữ liệu nội bộ"]);
+    dataSheet.addRow(["Tiêu đề", "Giá bán", "Diện tích", "Địa chỉ"]);
+    dataSheet.addRow(["Nhà phố 4 tầng Cộng Hòa", "9.2 tỷ", "60 m2", "123 Cộng Hòa"]);
+    const multiBuf = Buffer.from(await multiWb.xlsx.writeBuffer());
+
+    const parsedMulti = await parseImportFile("multi-sheet.xlsx", multiBuf, {
+      sheetName: "DanhSachBDS",
+    });
+    expect(parsedMulti.selectedSheet).toBe("DanhSachBDS");
+    expect(parsedMulti.availableSheets?.map((s) => s.name)).toEqual([
+      "EmptyIntro",
+      "DanhSachBDS",
+    ]);
+    expect(parsedMulti.detectedHeaderRow).toBe(4);
+    expect(parsedMulti.rows).toHaveLength(1);
+    expect(parsedMulti.rows[0]?.raw["Tiêu đề"]).toBe("Nhà phố 4 tầng Cộng Hòa");
   });
 });

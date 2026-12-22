@@ -38,7 +38,13 @@
       <label>Loại hình BĐS</label><input id="fPropType" />
       <label>Mô tả</label><textarea id="fDesc" rows="3"></textarea>
       <label>Số ảnh phát hiện (fail-closed PERMISSION_REQUIRED)</label><input id="fImgCount" readonly />
-      <button id="btnSend" class="btn-success">Gửi về RealEstate CRM (Kiểm tra trùng)</button>
+      <button id="btnSend" class="btn-success">1. Gửi kiểm tra trùng (TQ-01)</button>
+    </div>
+
+    <div id="confirmBox" class="box hidden">
+      <div id="dupSummary" class="meta"></div>
+      <button id="btnConfirmCreate" class="btn-primary">2a. Xác nhận tạo BĐS mới</button>
+      <button id="btnConfirmLink" class="btn-success hidden">2b. Liên kết BĐS trùng (không ghi đè)</button>
     </div>
     <script src="popup.js"></script>
   </body>

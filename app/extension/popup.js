@@ -1,4 +1,6 @@
 let currentPayload = null;
+let currentReview = null;
+let currentIdempotencyKey = "";
 
 const el = (id) => document.getElementById(id);
 
@@ -91,9 +93,84 @@ el("btnSend").addEventListener("click", () => {
         return;
       }
       const dup = response.data?.duplicate;
+      currentReview = response.data;
+      currentIdempotencyKey = `ext-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
       el("resultBox").textContent =
-        `Đã gửi thành công qua Canonical Ingestion! Trạng thái trùng lặp (TQ-01): ${dup?.classification ?? "LOW"} — ${dup?.reason ?? ""}`;
+        `Đã gửi chờ kiểm tra — Cần xác nhận. Trạng thái trùng lặp (TQ-01): ${dup?.classification ?? "LOW"} — ${dup?.reason ?? ""}`;
       el("resultBox").classList.remove("hidden");
+
+      el("dupSummary").textContent = dup?.candidate
+        ? `Phát hiện BĐS tương đồng: ${dup.candidate.code} — ${dup.candidate.title}`
+        : "Không phát hiện BĐS trùng lặp. Bạn có thể xác nhận tạo mới.";
+      if (dup?.candidate) {
+        el("btnConfirmLink").textContent = `2b. Liên kết với ${dup.candidate.code} (không ghi đè)`;
+        el("btnConfirmLink").classList.remove("hidden");
+      } else {
+        el("btnConfirmLink").classList.add("hidden");
+      }
+      el("confirmBox").classList.remove("hidden");
+    },
+  );
+});
+
+el("btnConfirmCreate").addEventListener("click", () => {
+  if (!currentReview) return;
+  clearMessages();
+  const norm = currentReview.normalized ?? {};
+  const payload = {
+    sourceUrl: currentReview.finalUrl,
+    title: el("fTitle").value.trim() || norm.title || "Tin đăng chưa có tiêu đề",
+    transactionType: norm.transactionType === "RENT" ? "RENT" : "SALE",
+    propertyTypeCode: norm.propertyTypeCode || "TOWNHOUSE",
+    priceVnd: norm.priceVnd ?? null,
+    areaSqm: norm.areaSqm ?? null,
+    province: norm.province ?? null,
+    district: norm.district ?? null,
+    ward: norm.ward ?? null,
+    fullAddress: el("fAddress").value.trim() || norm.fullAddress || null,
+    notes: el("fDesc").value.trim() || norm.notes || null,
+    rawExtracted: currentReview.extracted ?? null,
+    approvedImageUrls: norm.imageUrls ?? [],
+    idempotencyKey: currentIdempotencyKey,
+  };
+  chrome.runtime.sendMessage(
+    { type: "EXTENSION_CONFIRM_CREATE", payload },
+    (res) => {
+      if (!res?.ok) {
+        showError(res?.error ?? "Không thể hoàn tất tạo bất động sản.");
+        return;
+      }
+      el("resultBox").textContent =
+        `Đã tạo bất động sản ${res.data.propertyCode} thành công! Xem tại: http://localhost:5173/properties/${res.data.propertyId}`;
+      el("resultBox").classList.remove("hidden");
+      el("confirmBox").classList.add("hidden");
+    },
+  );
+});
+
+el("btnConfirmLink").addEventListener("click", () => {
+  if (!currentReview?.duplicate?.candidate) return;
+  clearMessages();
+  const candidate = currentReview.duplicate.candidate;
+  const payload = {
+    sourceUrl: currentReview.finalUrl,
+    propertyId: candidate.propertyId,
+    rawExtracted: currentReview.extracted ?? null,
+    normalizedPayload: currentReview.normalized ?? null,
+    approvedImageUrls: currentReview.normalized?.imageUrls ?? [],
+    idempotencyKey: currentIdempotencyKey,
+  };
+  chrome.runtime.sendMessage(
+    { type: "EXTENSION_CONFIRM_LINK", payload },
+    (res) => {
+      if (!res?.ok) {
+        showError(res?.error ?? "Không thể liên kết bất động sản.");
+        return;
+      }
+      el("resultBox").textContent =
+        `Đã liên kết nguồn với bất động sản ${candidate.code} (không ghi đè dữ liệu hiện có)! Xem tại: http://localhost:5173/properties/${res.data.propertyId}`;
+      el("resultBox").classList.remove("hidden");
+      el("confirmBox").classList.add("hidden");
     },
   );
 });

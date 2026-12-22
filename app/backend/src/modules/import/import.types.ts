@@ -26,6 +26,12 @@ export type ImportTargetField =
   | "imageUrls"
   | `custom:${string}`;
 
+export interface SheetSummary {
+  name: string;
+  rowCount: number;
+  columnCount: number;
+}
+
 export interface ParsedFileResult {
   fileName: string;
   fileType: "XLSX" | "CSV";
@@ -35,6 +41,9 @@ export interface ParsedFileResult {
     raw: Record<string, string>;
   }>;
   suggestedMappings: Record<string, ImportTargetField | "">;
+  selectedSheet?: string;
+  availableSheets?: SheetSummary[];
+  detectedHeaderRow?: number;
 }
 
 export interface RowValidationError {
