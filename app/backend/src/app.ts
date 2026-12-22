@@ -261,7 +261,12 @@ export async function buildApp(
   const matchingService = new MatchingService(dbConn);
   registerMatchingRoutes(app, matchingService, authService);
   const marketingService = new MarketingService(dbConn);
-  registerMarketingRoutes(app, marketingService, authService);
+  registerMarketingRoutes(
+    app,
+    marketingService,
+    authService,
+    propertyImageService,
+  );
   registerBackupRoutes(app, authService, {
     client: dbConn.client,
     trustedDataDir: env.DATA_DIR,

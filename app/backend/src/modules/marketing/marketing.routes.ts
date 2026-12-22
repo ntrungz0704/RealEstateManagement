@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { createRequireAuth } from "../auth/auth.routes.js";
 import type { AuthService } from "../auth/auth.service.js";
+import type { PropertyImageService } from "../property/propertyImage.service.js";
 import { AppError } from "../../core/errors/errorHandler.js";
 import {
   MARKETING_AUDIENCES,
@@ -52,6 +53,7 @@ export function registerMarketingRoutes(
   app: FastifyInstance,
   marketingService: MarketingService,
   authService: AuthService,
+  propertyImageService?: PropertyImageService,
 ): void {
   const authGuard = createRequireAuth(authService);
 
@@ -168,6 +170,73 @@ export function registerMarketingRoutes(
       const { draftId } = request.params as { draftId: string };
       await marketingService.deleteDraft(draftId);
       return { data: { deleted: true } };
+    },
+  );
+
+  // WP-IMAGE-01G: Return ONLY images authorized for commercial marketing reuse
+  app.get(
+    "/api/v1/marketing/properties/:propertyId/eligible-images",
+    { preHandler: authGuard },
+    async (request) => {
+      if (!propertyImageService) {
+        throw new AppError(
+          503,
+          "IMAGE_SERVICE_UNAVAILABLE",
+          "Dịch vụ hình ảnh chưa sẵn sàng.",
+        );
+      }
+      const { propertyId } = request.params as { propertyId: string };
+      const all = await propertyImageService.listPropertyImages(propertyId);
+      const eligible = all.filter((img) => img.canUseForMarketing);
+      return {
+        data: {
+          items: eligible,
+          eligibleCount: eligible.length,
+          ineligibleCount: all.length - eligible.length,
+        },
+      };
+    },
+  );
+
+  // WP-IMAGE-01G: Server-side guard rejecting any unapproved image selection (403)
+  app.post(
+    "/api/v1/marketing/properties/:propertyId/validate-images",
+    { preHandler: authGuard },
+    async (request, reply) => {
+      if (!propertyImageService) {
+        throw new AppError(
+          503,
+          "IMAGE_SERVICE_UNAVAILABLE",
+          "Dịch vụ hình ảnh chưa sẵn sàng.",
+        );
+      }
+      const { propertyId } = request.params as { propertyId: string };
+      const body = z
+        .object({
+          imageIds: z.array(z.string().min(1)).max(20),
+        })
+        .parse(request.body ?? {});
+
+      const all = await propertyImageService.listPropertyImages(propertyId);
+      const eligibleSet = new Set(
+        all.filter((img) => img.canUseForMarketing).map((img) => img.id),
+      );
+      const unauthorizedIds = body.imageIds.filter((id) => !eligibleSet.has(id));
+      if (unauthorizedIds.length > 0) {
+        return reply.status(403).send({
+          ok: false,
+          error: {
+            code: "MARKETING_IMAGE_NOT_AUTHORIZED",
+            message:
+              "Một hoặc nhiều hình ảnh chưa được cấp quyền sử dụng thương mại cho Marketing.",
+            unauthorizedIds,
+          },
+        });
+      }
+      return reply.status(200).send({
+        ok: true,
+        data: { authorized: true, count: body.imageIds.length },
+      });
     },
   );
 }
