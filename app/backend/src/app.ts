@@ -30,6 +30,7 @@ import { HistoryService } from "./modules/property/history.service.js";
 import { registerMediaRoutes } from "./modules/property/media.routes.js";
 import { PropertyImageService } from "./modules/property/propertyImage.service.js";
 import { ImageFetchService } from "./modules/property/imageFetch.service.js";
+import { ImageRecoveryService } from "./modules/property/imageRecovery.service.js";
 import { ThumbnailCacheService } from "./modules/property/thumbnailCache.service.js";
 import { registerPropertyImageRoutes } from "./modules/property/propertyImage.routes.js";
 import { MediaService } from "./modules/property/media.service.js";
@@ -220,11 +221,13 @@ export async function buildApp(
     dbConn.db,
     imageFetchService,
   );
+  const imageRecoveryService = new ImageRecoveryService(dbConn.db);
   registerPropertyImageRoutes(
     app,
     authService,
     propertyImageService,
     thumbnailCacheService,
+    imageRecoveryService,
   );
   const duplicateService = new DuplicateService(dbConn.db);
   const importService = new ImportService(
