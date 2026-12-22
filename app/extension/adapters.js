@@ -478,3 +478,38 @@ window.__REM_FIND_NEXT_PAGE_URL__ = function findNextPageUrl() {
   cur.searchParams.set("page", String(curPage + 1));
   return cur.href;
 };
+
+/**
+ * Detect current page number, total pages visible in pagination, and cards on current page.
+ */
+window.__REM_DETECT_PAGINATION__ = function detectPaginationInfo() {
+  const cur = new URL(window.location.href);
+  const pMatch = cur.pathname.match(/\/p(\d+)(?:\/|$)/);
+  const currentPage = pMatch
+    ? Number(pMatch[1])
+    : Number(cur.searchParams.get("page") || "1");
+
+  const pageNumbers = new Set([currentPage]);
+  document
+    .querySelectorAll(
+      ".re__pagination-number, [class*='pagination'] a, [class*='Pagination'] a, nav[aria-label*='page' i] a",
+    )
+    .forEach((el) => {
+      const txt = (el.textContent ?? "").replace(/[.,\s]/g, "");
+      if (/^\d+$/.test(txt)) {
+        const n = Number(txt);
+        if (n > 0 && n < 100000) pageNumbers.add(n);
+      }
+    });
+
+  const maxPage = Math.max(...Array.from(pageNumbers));
+  const cardsOnPage = document.querySelectorAll(
+    ".js__card, .re__card-full, [prid], a[href*='.htm'] h3",
+  ).length;
+
+  return {
+    currentPage,
+    detectedTotalPages: maxPage,
+    cardsOnPage,
+  };
+};

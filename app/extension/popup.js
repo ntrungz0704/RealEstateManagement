@@ -91,6 +91,34 @@ el("btnLogout").addEventListener("click", () => {
     el("siteInfo").textContent = supported
       ? `Website được hỗ trợ: ${host}. Nhấn nút bên dưới để trích xuất.`
       : `Trang hiện tại (${host}) chưa nằm trong danh sách hỗ trợ (nhatot.com, batdongsan.com.vn).`;
+
+    if (supported && tab.id) {
+      try {
+        await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          files: ["adapters.js"],
+        });
+        const [{ result: pg }] = await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          func: () => window.__REM_DETECT_PAGINATION__(),
+        });
+        if (pg) {
+          const total = pg.detectedTotalPages || 1;
+          const remaining = Math.max(1, total - pg.currentPage + 1);
+          const safeMax = Math.min(remaining, 10);
+          el("l3MaxPages").max = String(safeMax);
+          el("l3MaxPages").value = String(Math.min(3, safeMax));
+          el("l3PageInfo").textContent =
+            pg.cardsOnPage > 0
+              ? `Trang ${pg.currentPage} / ${total} trang (phát hiện ~${pg.cardsOnPage} tin trên trang này — chọn quét 1..${safeMax} trang)`
+              : `Trang ${pg.currentPage} / ${total} trang (mở trang danh sách để quét L2/L3)`;
+        }
+      } catch {
+        el("l3PageInfo").textContent = "Chọn số trang muốn quét (1..10 trang/lần).";
+      }
+    } else {
+      el("l3PageInfo").textContent = "Mở trang danh sách trên batdongsan.com.vn hoặc nhatot.com.";
+    }
     setState("Sẵn sàng", "badge-ready");
   } catch {
     el("siteInfo").textContent = "Sẵn sàng trích xuất khi bạn nhấn nút bên dưới.";
