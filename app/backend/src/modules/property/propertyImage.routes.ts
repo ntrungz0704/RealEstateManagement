@@ -8,6 +8,7 @@ import {
   type PropertyImageService,
 } from "./propertyImage.service.js";
 import { ImageFetchError } from "./imageFetch.service.js";
+import type { ImageRecoveryService } from "./imageRecovery.service.js";
 import type { ThumbnailCacheService } from "./thumbnailCache.service.js";
 
 const thumbnailQuerySchema = z.object({
@@ -42,6 +43,7 @@ export function registerPropertyImageRoutes(
   authService: AuthService,
   propertyImageService: PropertyImageService,
   thumbnailCacheService?: ThumbnailCacheService,
+  imageRecoveryService?: ImageRecoveryService,
 ): void {
   const requireAuth = createRequireAuth(authService);
 
@@ -145,6 +147,69 @@ export function registerPropertyImageRoutes(
           },
         });
       }
+    },
+  );
+
+  // WP-IMAGE-01I: Real DB-backed Image Coverage & Quality Metrics
+  app.get(
+    "/api/v1/images/coverage",
+    { preHandler: requireAuth },
+    async (_request, reply) => {
+      if (!imageRecoveryService) {
+        return reply.status(503).send({
+          ok: false,
+          error: { code: "RECOVERY_SERVICE_UNAVAILABLE", message: "Dịch vụ kiểm kê ảnh chưa sẵn sàng." },
+        });
+      }
+      const metrics = await imageRecoveryService.getCoverageMetrics();
+      return reply.status(200).send({ ok: true, data: metrics });
+    },
+  );
+
+  // WP-IMAGE-01H: Read-only dry-run legacy inventory analysis
+  app.post(
+    "/api/v1/images/recovery/analyze",
+    { preHandler: requireAuth },
+    async (request, reply) => {
+      if (!imageRecoveryService) {
+        return reply.status(503).send({
+          ok: false,
+          error: { code: "RECOVERY_SERVICE_UNAVAILABLE", message: "Dịch vụ khôi phục ảnh chưa sẵn sàng." },
+        });
+      }
+      const body = z
+        .object({
+          limit: z.number().int().min(1).max(500).optional(),
+          offset: z.number().int().min(0).optional(),
+          domain: z.string().max(255).optional(),
+        })
+        .parse(request.body ?? {});
+      const result = await imageRecoveryService.analyzeLegacyInventory(body);
+      return reply.status(200).send({ ok: true, data: result });
+    },
+  );
+
+  // WP-IMAGE-01H: Bounded, idempotent legacy batch recovery (defaults to dryRun: true)
+  app.post(
+    "/api/v1/images/recovery/batch",
+    { preHandler: requireAuth },
+    async (request, reply) => {
+      if (!imageRecoveryService) {
+        return reply.status(503).send({
+          ok: false,
+          error: { code: "RECOVERY_SERVICE_UNAVAILABLE", message: "Dịch vụ khôi phục ảnh chưa sẵn sàng." },
+        });
+      }
+      const body = z
+        .object({
+          dryRun: z.boolean().default(true),
+          limit: z.number().int().min(1).max(500).optional(),
+          offset: z.number().int().min(0).optional(),
+          domain: z.string().max(255).optional(),
+        })
+        .parse(request.body ?? {});
+      const result = await imageRecoveryService.recoverBatch(body);
+      return reply.status(200).send({ ok: true, data: result });
     },
   );
 }
