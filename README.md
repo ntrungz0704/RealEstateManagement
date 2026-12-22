@@ -1,55 +1,103 @@
-# Real Estate CRM & Property Source Management
+# RealEstateManagement — Personal Real Estate Brokerage Operating System
 
-> **Trạng thái hiện tại:** `Documentation Finalization — Pending Project Owner Sign-off`  
-> *(Chưa triển khai mã nguồn ứng dụng; toàn bộ tài liệu 11 giai đoạn đã được hợp nhất theo các quyết định đã chốt.)*
+> **Trạng thái quản trị (`main`):** `bf2538fd73eae9290157d8397b1cbc8b942a9291` (đồng bộ sau closeout `WP-IMAGE-01F` & `Customer Name/Location Separation` ngày 2026-12-22)  
+> **Triển khai sản xuất (Production Deployment):** Chưa cấp phép — vận hành cục bộ (`127.0.0.1`).
 
 ---
 
 ## 1. Tổng quan sản phẩm (Product Overview)
-**Real Estate CRM & Property Source Management** là một nền tảng quản lý bất động sản nội bộ dành cho một người quản lý duy nhất (**Single-user**), được thiết kế theo 7 nguyên tắc cốt lõi:
-- **Local-first:** Chạy trực tiếp trên máy tính cá nhân (`127.0.0.1`), không yêu cầu thuê VPS/Cloud.
-- **Free-first:** Ưu tiên công cụ miễn phí và mã nguồn mở.
-- **Single-user:** Một tài khoản quản lý cục bộ (`username/password`), không RBAC phức tạp.
-- **Vietnamese-first:** Giao diện 100% tiếng Việt trong MVP (sẵn sàng kiến trúc i18n cho tiếng Anh ở giai đoạn sau).
-- **Desktop-first:** Phong cách *Professional Workspace (Hybrid Minimal + Data-rich)*, responsive.
-- **International design direction:** Tham khảo tư duy của Attio, Linear, Notion, HubSpot.
-- **Modular architecture:** Kiến trúc Modular Monolith dễ bảo trì và mở rộng.
 
-## 2. Tầm nhìn sản phẩm (Product Vision)
-Sản phẩm có **hai trụ cột dài hạn**:
-1. **Property Source Management** (Quản lý nguồn hàng bất động sản).
-2. **Marketing Operations** (Vận hành marketing bất động sản).
+**RealEstateManagement** là **Personal Real Estate Brokerage Operating System** dành cho môi giới bất động sản độc lập tại Việt Nam:
 
-**Customer CRM** đóng vai trò kết nối nguồn hàng và nhu cầu khách hàng. Trong giai đoạn hiện tại, dự án ưu tiên hoàn thiện **Property Source Management + CRM Core** (MVP); **Marketing Operations** và **Transaction Management** sẽ được phát triển ở các giai đoạn tiếp theo.
+- **Local-first:** Chạy trực tiếp trên máy tính cá nhân (`127.0.0.1`), dữ liệu SQLite cục bộ.
+- **Free-first:** Ưu tiên công cụ mã nguồn mở, không phụ thuộc thuê bao SaaS/cloud.
+- **Single-user:** Một tài khoản quản trị cục bộ (`username/password`), không multi-tenant.
+- **Vietnamese-first:** Giao diện và chuẩn hóa dữ liệu tiếng Việt.
+- **Desktop-first, responsive:** Tối ưu làm việc hàng ngày trên desktop, hỗ trợ responsive.
+- **Không phải marketplace, không phải nền tảng đăng tin công khai, không phải SaaS cloud-first.**
 
-## 3. Phạm vi MVP hiện tại (Core MVP Scope)
-- **Property Management & Media:** Hồ sơ BĐS (`SALE`/`RENT`, 12 loại hình mở rộng qua cấu hình), 2 chiều trạng thái độc lập (6 Availability + 4 Verification & 6 nhóm xác minh), lịch sử thay đổi, nhiều ảnh BĐS & upload PDF/tài liệu cơ bản (lưu file cục bộ + metadata SQLite).
-- **Data Collection & Crawler:** Nhập thủ công, Import Excel/CSV, Website Crawler local-first nâng cao (đa website qua adapter, queue, concurrency/resource limits, pause/resume/cancel, cảnh báo thay đổi định kỳ — tuân thủ ToS), Duplicate Detection (High/Medium/Low + Undo Merge, không ghi đè dữ liệu đã xác minh).
-- **Source Management:** Source Profile, độ tin cậy, cấu hình trạng thái từng website crawler, lịch sử thu thập.
-- **Property Search:** Tìm kiếm nâng cao, bộ lọc đa tiêu chí (`SALE`/`RENT`), Natural Language Search bằng **Local Vietnamese rule-based parser** theo luồng 4 bước.
-- **Customer CRM:** Hồ sơ khách hàng, nhu cầu, nguồn khách thủ công (dropdown/tag), Customer Pipeline 7 bước, `ViewingAppointment` cơ bản, `Task` & `Reminder` cơ bản, `Interaction History`, `PropertyRecommendation` (N–N), `Shortlist` & so sánh.
-- **Property Matching:** Lọc theo điều kiện (**NO SCORING**) + Over-Budget Tolerance (`<= 10%` và `> 10%–20%` = Near Match; `> 20%` loại mặc định).
-- **Dashboard & Notification (Cơ bản):** Action Center & Notification Center.
-- **Backup & Security:** Backup tự động hàng ngày, Backup thủ công ngay, chọn thư mục cục bộ, retention & tự động dọn bản cũ, Restore kiểm tra toàn vẹn; 1 tài khoản username/password cục bộ.
+---
 
-## 4. Approved Tech Stack
-- **Frontend:** React, TypeScript, Vite, Tailwind CSS, Radix UI / shadcn, TanStack Table.
-- **Backend:** Node.js, TypeScript, Fastify (Modular Monolith).
-- **Database & ORM:** SQLite (WAL mode, FTS5) + Drizzle ORM.
-- **Data Import:** ExcelJS, PapaParse.
-- **Crawler:** Cheerio, Playwright *(khi cần dynamic rendering và được phép theo ToS)*.
-- **Natural Language Search:** Local Vietnamese rule-based parser.
+## 2. Technology Stack (Đã xác minh từ mã nguồn)
 
-## 5. Cấu trúc thư mục tài liệu (Documentation Directory)
-- `00_Project_Context/` — Bối cảnh dự án & Quy tắc làm việc (`PROJECT_OVERVIEW.md`, `PROJECT_RULES.md`)
-- `01_Product_Discovery/` — Quyết định đã chốt & Câu hỏi mở (`DISCOVERY_DECISIONS.md`, `OPEN_QUESTIONS.md`)
-- `02_Product_Requirements/` — PRD, Quy tắc nghiệp vụ & Phạm vi MVP (`PRD.md`, `BUSINESS_RULES.md`, `MVP_SCOPE.md`)
-- `03_Information_Architecture/` — Sitemap, Điều hướng & Cấu trúc Module (`SITEMAP.md`, `NAVIGATION.md`, `MODULE_STRUCTURE.md`)
-- `04_User_Flows/` — Luồng nghiệp vụ, Ngoại lệ & 14 User Flows (`BUSINESS_WORKFLOWS.md`, `USER_FLOWS.md`)
-- `05_Data_Architecture/` — Domain Model, ERD & Data Dictionary (`DOMAIN_MODEL.md`, `ERD.md`, `DATA_DICTIONARY.md`)
-- `06_Functional_Specification/` — Đặc tả chức năng chi tiết (`PROPERTY_SPEC.md`, `SOURCE_SPEC.md`, `CUSTOMER_CRM_SPEC.md`, `MATCHING_SPEC.md`)
-- `07_UX_Design/` — Đặc tả UX, Danh mục màn hình & 5 bộ Wireframe Low-fi (`UX_SPECIFICATION.md`, `SCREEN_INVENTORY.md`, `WIREFRAME/`)
-- `08_UI_Design_System/` — Định hướng thiết kế, Design Tokens & 19 Components (`DESIGN_DIRECTION.md`, `DESIGN_TOKENS.md`, `COMPONENT_SPEC.md`)
-- `09_MVP_Planning/` — Backlog, Acceptance Criteria & Roadmap (`PRODUCT_BACKLOG.md`, `ACCEPTANCE_CRITERIA.md`, `IMPLEMENTATION_ROADMAP.md`)
-- `10_Technical_Architecture/` — Tech Stack, Kiến trúc hệ thống, Bảo mật & Triển khai (`TECH_STACK.md`, `SYSTEM_ARCHITECTURE.md`, `SECURITY.md`, `DEPLOYMENT.md`)
-- `FINAL_PROJECT_AUDIT_REPORT.md` — Báo cáo kiểm toán tổng thể & bàn giao tài liệu.
+- **Frontend (`app/frontend`):** React 19, TypeScript, Vite 6, Tailwind CSS, TanStack Query, TanStack Table, React Router 7, Lucide Icons, Vitest + Testing Library.
+- **Backend (`app/backend`):** Node.js, TypeScript, Fastify 5 (`@fastify/cors`, `@fastify/multipart`), Drizzle ORM, `@libsql/client` (SQLite WAL + FTS5), Zod, Vitest.
+- **Data Import & Media:** `exceljs ^4.4.0`, `papaparse ^5.7.2`, `sharp ^0.35.6` (WebP thumbnail cache).
+
+---
+
+## 3. Luồng nghiệp vụ cốt lõi (Core Workflow)
+
+```text
+Collection / Excel Import → Property Management → Customer CRM → Customer Fit Score → Shortlist → Marketing Studio → Viewings → Deals → Commission & Finance
+```
+
+- **Đã triển khai & kiểm thử:** Auth, Property Management (12 loại hình, 6 trạng thái khả dụng, 4 trạng thái xác minh, FTS5 tiếng Việt, lịch sử), Source Management, Customer CRM, Customer Fit Score, Shortlist, Viewings, Deals, Backup/Restore.
+- **Đã triển khai, chưa nghiệm thu (`NOT_ACCEPTED`):** Finance & Commission (`WP-11C` — chờ UAT nghiệm thu chính thức từ Project Owner).
+- **Triển khai một phần (`PARTIALLY_IMPLEMENTED`):** Excel/CSV Import, Web Scanner (`WP-08`), Property Image Intelligence (`WP-IMAGE-01A–01E`), Marketing Studio, Operational Dashboard.
+- **Chưa triển khai (`NOT_STARTED` / `PLANNED` / `DEFERRED`):** Multi-participant Commission (`WP-FIN-02`), Dashboard Cashflow Integration (`WP-DASH-02`), Workbook Structure Analyzer (`WP-EXCEL-02A/02B`), Multi-website Adapters (`WP-WEB-01A–01D`), Marketing Image Picker (`WP-IMAGE-01G`), Existing Property Image Backfill (`WP-IMAGE-01H`), Event-driven Cross-module Automation (`WP-AUTO-01`), Browser Extension (`WP-EXT-01A–01D` — `DEFERRED`).
+
+---
+
+## 4. Trạng thái chi tiết các phân hệ trọng tâm
+
+### 4.1. Property Image Intelligence
+- **Đã có trên `main` (`WP-IMAGE-01A–01F`, PR #25–#28 + merge `1acb4b5`):** Bảng `property_images` với 5 chiều quyền độc lập (`authorizationStatus`, `displayPermission`, `cachePermission`, `retentionPermission`, `commercialReusePermission`), `ImageFetchService` chống SSRF/DNS-rebinding + kiểm tra magic bytes, `ThumbnailCacheService` WebP LRU 500 MB (`Cache-Control: no-store`), Gallery UI, review ảnh khi thu thập, và đọc cột URL ảnh tường minh từ Excel/CSV (`WP-IMAGE-01F`).
+- **Chưa triển khai:** `WP-IMAGE-01G` (chọn ảnh đã cấp quyền thương mại cho Marketing Studio), `WP-IMAGE-01H` (backfill ảnh cho kho BĐS hiện hữu).
+
+### 4.2. Marketing Studio
+- **Đã có:** Bộ sinh nội dung **template xác định (`DETERMINISTIC_TEMPLATE`)** — **không phải AI/LLM** — hỗ trợ 5 nền tảng (`FACEBOOK_GROUPS`, `ZALO`, `TIKTOK`, `CHOTOT`, `BATDONGSAN`), 6 mục đích, 10 nhóm khách hàng, kiểm tra chất lượng biên tập/pháp lý và lưu bản nháp (`marketing_drafts`). Đăng bài/gửi tin hoàn toàn thủ công.
+- **Chưa có:** Marketing Workspace tập trung (`WP-MKT-01`), chọn ảnh thương mại (`WP-IMAGE-01G`/`WP-MKT-02`), lịch nội dung/chiến dịch (`WP-MKT-04`), theo dõi hiệu quả (`WP-MKT-05`).
+
+### 4.3. Finance & Commission (`NOT_ACCEPTED`)
+- **Đã có:** Thiết lập hoa hồng (`rate_bps` 0–10000, VND kiểu integer, `splitOutVnd <= expectedGrossVnd`), ghi nhận thu hoa hồng từng phần, hủy/hoàn tác (`void`, không hard-delete), sổ thu chi (`financial_transactions`) và tổng hợp dòng tiền (`getCashflowSummary`).
+- **Giới hạn & Chưa có:** Chưa có nghiệm thu UAT chính thức (`WP-11C-UAT`); **chưa hỗ trợ chia hoa hồng chi tiết cho nhiều người** (hiện chỉ có 1 cột tổng `split_out_vnd` — thuộc `WP-FIN-02`); **chưa tích hợp dòng tiền vào Dashboard** (`WP-DASH-02`).
+
+### 4.4. Data Ingestion (Excel/CSV & Web Scanner)
+- **Excel/CSV hiện tại:** Hỗ trợ `.xlsx` và `.csv` (tối đa 10 MB), preset Thiên Khôi 29 cột, import theo chunk 200 dòng có idempotency. **Giới hạn:** chỉ đọc sheet đầu tiên, header cố định dòng 1, mất hyperlink, chưa xử lý merged cells và ảnh nhúng (`WP-EXCEL-02A/02B`).
+- **Web Scanner hiện tại:** Chỉ có `generic-html.adapter.ts` fallback cho quét 1 URL; **chưa có adapter riêng cho từng website BĐS** (`WP-WEB-01A–01D`).
+- **Browser Extension:** `DEFERRED` (chỉ xem xét sau khi kiểm chứng Web Scanner trên website thực tế).
+
+---
+
+## 5. Cài đặt & Chạy phát triển (Installation & Development)
+
+Scripts xác minh từ [package.json](package.json):
+
+```bash
+# Chạy backend cục bộ (Fastify)
+npm run dev:backend
+
+# Chạy frontend cục bộ (Vite — http://127.0.0.1:5173)
+npm run dev:frontend
+
+# Kiểm tra kiểu dữ liệu (Typecheck)
+npm run typecheck
+
+# Chạy kiểm thử (Vitest)
+npm run test
+
+# Build backend & frontend
+npm run build
+```
+
+---
+
+## 6. Giới hạn & Quy tắc an toàn (Limitations & Safety)
+
+- **Human Review & Confirm bắt buộc:** Không tự động merge hoặc ghi đè hồ sơ BĐS đã xác minh.
+- **Image Permission Fail-Closed:** Mọi ảnh phát hiện từ nguồn ngoài mặc định `PERMISSION_REQUIRED` / `NOT_ALLOWED`; không tự động tải hàng loạt, không tự chọn ảnh đại diện, không tự cấp quyền tái sử dụng thương mại.
+- **Không tự động đăng bài marketing hoặc gửi tin nhắn khách hàng.**
+- **Không vượt tường đăng nhập, CAPTCHA, Cloudflare hoặc cơ chế chống bot.**
+- **Không suy diễn pháp lý hoặc quy hoạch** ngoài dữ liệu nguồn đã ghi nhận.
+
+---
+
+## 7. Tài liệu quản trị & Roadmap
+
+- [CONTINUOUS_MVP_COMPLETION_TRACKER.md](docs/roadmap/CONTINUOUS_MVP_COMPLETION_TRACKER.md)
+- [WP-GOV-01_FINAL_AUDIT_REPORT.md](docs/roadmap/WP-GOV-01_FINAL_AUDIT_REPORT.md)
+- [MASTER_PRODUCT_BACKLOG.md](docs/roadmap/MASTER_PRODUCT_BACKLOG.md)
+- [MASTER_PRODUCT_ROADMAP.md](docs/roadmap/MASTER_PRODUCT_ROADMAP.md)
+- [OPEN_DECISIONS_REGISTER.md](docs/roadmap/OPEN_DECISIONS_REGISTER.md)
+- [CANONICAL_PROPERTY_DATA_DICTIONARY.md](docs/data-dictionary/CANONICAL_PROPERTY_DATA_DICTIONARY.md)
