@@ -77,7 +77,7 @@ describe("WP-WEB-01C & WP-EXT-01/02 — BatdongsanAdapter, Extension Ingest & Ma
       host_permissions: string[];
     };
     expect(manifest.manifest_version).toBe(3);
-    expect(manifest.permissions).toEqual(["activeTab", "scripting"]);
+    expect(manifest.permissions).toEqual(["activeTab", "scripting", "storage"]);
     expect(manifest.permissions).not.toContain("cookies");
     expect(manifest.permissions).not.toContain("history");
     expect(manifest.host_permissions).not.toContain("<all_urls>");
@@ -381,6 +381,81 @@ describe("WP-WEB-01C & WP-EXT-01/02 — BatdongsanAdapter, Extension Ingest & Ma
       });
       expect(unsupportedRes.statusCode).toBe(400);
       expect(unsupportedRes.json().error.code).toBe("UNSUPPORTED_WEBSITE");
+
+      // 6. OD-AUTH-EXT-01: Extension Bearer login, valid Bearer ingest, malformed Bearer 401, logout revocation
+      const badExtLogin = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/auth/extension-login",
+        headers: { origin: "chrome-extension://zzzzzzzzzzzzzzzz" },
+        payload: { username: "admin", password: "ValidPassword123!" },
+      });
+      expect(badExtLogin.statusCode).toBe(403);
+
+      const extLogin = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/auth/extension-login",
+        headers: { origin: "chrome-extension://abcdefghijklmnop" },
+        payload: { username: "admin", password: "ValidPassword123!" },
+      });
+      expect(extLogin.statusCode).toBe(200);
+      const bearerToken = extLogin.json().data.token as string;
+      expect(bearerToken).toBeTruthy();
+
+      // Malformed / unsupported auth scheme -> 401
+      const badScheme = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/collection/extension-ingest",
+        headers: {
+          authorization: "Basic dGVzdDp0ZXN0",
+          origin: "chrome-extension://abcdefghijklmnop",
+        },
+        payload: {
+          sourceUrl: "https://www.nhatot.com/123.htm",
+          adapterId: "nhatot-ext-v1",
+          adapterName: "Nhà Tốt",
+          extracted: { title: "Bad Scheme" },
+        },
+      });
+      expect(badScheme.statusCode).toBe(401);
+
+      // Valid Bearer token -> 200
+      const bearerOk = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/collection/extension-ingest",
+        headers: {
+          authorization: `Bearer ${bearerToken}`,
+          origin: "chrome-extension://abcdefghijklmnop",
+        },
+        payload: {
+          sourceUrl: "https://www.nhatot.com/123.htm",
+          adapterId: "nhatot-ext-v1",
+          adapterName: "Nhà Tốt",
+          extracted: { title: "Bearer Auth OK" },
+        },
+      });
+      expect(bearerOk.statusCode).toBe(200);
+
+      // Logout revokes Bearer token -> subsequent request returns 401
+      await built.app.inject({
+        method: "POST",
+        url: "/api/v1/auth/logout",
+        headers: { authorization: `Bearer ${bearerToken}` },
+      });
+      const revokedRes = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/collection/extension-ingest",
+        headers: {
+          authorization: `Bearer ${bearerToken}`,
+          origin: "chrome-extension://abcdefghijklmnop",
+        },
+        payload: {
+          sourceUrl: "https://www.nhatot.com/123.htm",
+          adapterId: "nhatot-ext-v1",
+          adapterName: "Nhà Tốt",
+          extracted: { title: "Revoked" },
+        },
+      });
+      expect(revokedRes.statusCode).toBe(401);
     } finally {
       if (prevAllow === undefined) {
         delete process.env.ALLOWED_EXTENSION_IDS;

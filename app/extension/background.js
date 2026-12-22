@@ -1,77 +1,156 @@
-const DEFAULT_BACKEND_ORIGIN = "http://127.0.0.1:3001";
+const DEFAULT_BACKEND_ORIGIN = "http://localhost:3001";
 const ALLOWED_BACKEND_ORIGINS = new Set([
-  "http://127.0.0.1:3001",
   "http://localhost:3001",
+  "http://127.0.0.1:3001",
 ]);
+const SESSION_KEY = "rem_ext_session";
 
-function postLocalBackend(path, backendOrigin, payload, sendResponse) {
-  const origin =
-    typeof backendOrigin === "string" &&
+function resolveOrigin(backendOrigin) {
+  return typeof backendOrigin === "string" &&
     ALLOWED_BACKEND_ORIGINS.has(backendOrigin)
-      ? backendOrigin
-      : DEFAULT_BACKEND_ORIGIN;
+    ? backendOrigin
+    : DEFAULT_BACKEND_ORIGIN;
+}
 
-  fetch(`${origin}${path}`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  })
-    .then(async (res) => {
-      const data = await res.json().catch(() => null);
-      if (!res.ok || !data?.ok) {
-        sendResponse({
-          ok: false,
-          status: res.status,
-          error:
-            data?.error?.message ??
-            (res.status === 401
-              ? "Chưa đăng nhập RealEstate CRM (hãy đăng nhập tại http://localhost:5173 trước)."
-              : `Lỗi máy chủ cục bộ (HTTP ${res.status}).`),
-        });
-        return;
-      }
-      sendResponse({ ok: true, data: data.data });
-    })
-    .catch(() => {
+async function getSession() {
+  if (!chrome.storage?.session) return null;
+  const data = await chrome.storage.session.get(SESSION_KEY);
+  return data?.[SESSION_KEY] ?? null;
+}
+
+async function setSession(session) {
+  if (!chrome.storage?.session) return;
+  await chrome.storage.session.set({ [SESSION_KEY]: session });
+}
+
+async function clearSession() {
+  if (!chrome.storage?.session) return;
+  await chrome.storage.session.remove(SESSION_KEY);
+}
+
+async function postAuthedBackend(path, backendOrigin, payload, sendResponse) {
+  const origin = resolveOrigin(backendOrigin);
+  const session = await getSession();
+  if (!session?.token) {
+    sendResponse({
+      ok: false,
+      status: 401,
+      error: "Chưa đăng nhập Extension. Vui lòng đăng nhập tài khoản CRM ở trên.",
+    });
+    return;
+  }
+
+  try {
+    const res = await fetch(`${origin}${path}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${session.token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => null);
+    if (res.status === 401) {
+      await clearSession();
       sendResponse({
         ok: false,
-        error:
-          "Không thể kết nối tới backend cục bộ (http://127.0.0.1:3001). Hãy kiểm tra server đang chạy.",
+        status: 401,
+        error: "Phiên đăng nhập Extension đã hết hạn. Vui lòng đăng nhập lại.",
       });
+      return;
+    }
+    if (!res.ok || !data?.ok) {
+      sendResponse({
+        ok: false,
+        status: res.status,
+        error: data?.error?.message ?? `Lỗi máy chủ cục bộ (HTTP ${res.status}).`,
+      });
+      return;
+    }
+    sendResponse({ ok: true, data: data.data });
+  } catch {
+    sendResponse({
+      ok: false,
+      error: `Không thể kết nối tới backend cục bộ (${origin}). Hãy kiểm tra server đang chạy.`,
     });
+  }
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message || typeof message !== "object") return false;
 
+  if (message.type === "EXTENSION_AUTH_STATUS") {
+    getSession()
+      .then((s) => sendResponse({ ok: true, authenticated: Boolean(s?.token), user: s?.user ?? null }))
+      .catch(() => sendResponse({ ok: true, authenticated: false, user: null }));
+    return true;
+  }
+
+  if (message.type === "EXTENSION_LOGIN") {
+    const origin = resolveOrigin(message.backendOrigin);
+    fetch(`${origin}/api/v1/auth/extension-login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: message.username,
+        password: message.password,
+      }),
+    })
+      .then(async (res) => {
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.ok || !data?.data?.token) {
+          sendResponse({
+            ok: false,
+            status: res.status,
+            error: data?.error?.message ?? `Đăng nhập thất bại (HTTP ${res.status}).`,
+          });
+          return;
+        }
+        await setSession({
+          token: data.data.token,
+          user: data.data.user,
+          expiresAt: data.data.expiresAt,
+        });
+        sendResponse({ ok: true, user: data.data.user });
+      })
+      .catch(() => {
+        sendResponse({
+          ok: false,
+          error: `Không thể kết nối tới backend cục bộ (${origin}).`,
+        });
+      });
+    return true;
+  }
+
+  if (message.type === "EXTENSION_LOGOUT") {
+    const origin = resolveOrigin(message.backendOrigin);
+    getSession()
+      .then(async (s) => {
+        if (s?.token) {
+          await fetch(`${origin}/api/v1/auth/logout`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${s.token}` },
+          }).catch(() => undefined);
+        }
+        await clearSession();
+        sendResponse({ ok: true });
+      })
+      .catch(() => sendResponse({ ok: true }));
+    return true;
+  }
+
   if (message.type === "EXTENSION_INGEST") {
-    postLocalBackend(
-      "/api/v1/collection/extension-ingest",
-      message.backendOrigin,
-      message.payload,
-      sendResponse,
-    );
+    postAuthedBackend("/api/v1/collection/extension-ingest", message.backendOrigin, message.payload, sendResponse);
     return true;
   }
 
   if (message.type === "EXTENSION_CONFIRM_CREATE") {
-    postLocalBackend(
-      "/api/v1/collection/confirm-create",
-      message.backendOrigin,
-      message.payload,
-      sendResponse,
-    );
+    postAuthedBackend("/api/v1/collection/confirm-create", message.backendOrigin, message.payload, sendResponse);
     return true;
   }
 
   if (message.type === "EXTENSION_CONFIRM_LINK") {
-    postLocalBackend(
-      "/api/v1/collection/confirm-link",
-      message.backendOrigin,
-      message.payload,
-      sendResponse,
-    );
+    postAuthedBackend("/api/v1/collection/confirm-link", message.backendOrigin, message.payload, sendResponse);
     return true;
   }
 

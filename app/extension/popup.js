@@ -25,6 +25,50 @@ function clearMessages() {
   el("errTitle").classList.add("hidden");
 }
 
+function renderAuthState(authenticated, user) {
+  if (authenticated) {
+    el("authForm").classList.add("hidden");
+    el("authConnected").classList.remove("hidden");
+    el("authConnected").style.display = "flex";
+    el("authUserLabel").textContent = `Đã kết nối CRM (${user?.username ?? "admin"})`;
+  } else {
+    el("authConnected").classList.add("hidden");
+    el("authConnected").style.display = "none";
+    el("authForm").classList.remove("hidden");
+  }
+}
+
+chrome.runtime.sendMessage({ type: "EXTENSION_AUTH_STATUS" }, (res) => {
+  renderAuthState(Boolean(res?.authenticated), res?.user ?? null);
+});
+
+el("btnLogin").addEventListener("click", () => {
+  clearMessages();
+  const username = el("loginUser").value.trim();
+  const password = el("loginPass").value;
+  if (!username || !password) {
+    showError("Vui lòng nhập tài khoản và mật khẩu CRM.");
+    return;
+  }
+  setState("Đang xác thực", "badge-working");
+  chrome.runtime.sendMessage({ type: "EXTENSION_LOGIN", username, password }, (res) => {
+    if (!res?.ok) {
+      showError(res?.error ?? "Đăng nhập Extension thất bại.");
+      return;
+    }
+    el("loginPass").value = "";
+    renderAuthState(true, res.user);
+    setState("Sẵn sàng", "badge-ready");
+  });
+});
+
+el("btnLogout").addEventListener("click", () => {
+  chrome.runtime.sendMessage({ type: "EXTENSION_LOGOUT" }, () => {
+    renderAuthState(false, null);
+    setState("Sẵn sàng", "badge-ready");
+  });
+});
+
 // Detect current website on popup open (no scraping until user clicks Extract)
 (async function detectActiveTab() {
   setState("Đang nhận diện", "badge-working");
@@ -36,14 +80,14 @@ function clearMessages() {
       return;
     }
     const u = new URL(tab.url);
-    const host = u.hostname.toLowerCase();
+    const host = u.hostname.toLowerCase().trim().replace(/\.+$/, "");
     const supported =
       u.protocol === "https:" &&
       (host === "nhatot.com" ||
-        host === "www.nhatot.com" ||
+        host.endsWith(".nhatot.com") ||
         host === "nha.chotot.com" ||
         host === "batdongsan.com.vn" ||
-        host === "www.batdongsan.com.vn");
+        host.endsWith(".batdongsan.com.vn"));
     el("siteInfo").textContent = supported
       ? `Website được hỗ trợ: ${host}. Nhấn nút bên dưới để trích xuất.`
       : `Trang hiện tại (${host}) chưa nằm trong danh sách hỗ trợ (nhatot.com, batdongsan.com.vn).`;

@@ -97,9 +97,50 @@ export async function buildApp(
     logger: options.logger ?? env.NODE_ENV !== "test",
   });
 
-  // R-05: Single canonical local origin matching Vite (--host 127.0.0.1) & SameSite=Strict cookie
+  // R-05 + OD-AUTH-EXT-01: Exact local origins + registered Extension IDs (fail-closed, no wildcards)
+  const ALLOWED_WEB_ORIGINS = new Set([
+    "http://127.0.0.1:5173",
+    "http://localhost:5173",
+  ]);
   await app.register(cors, {
-    origin: ["http://127.0.0.1:5173"],
+    origin: (origin, cb) => {
+      if (!origin) {
+        cb(null, false);
+        return;
+      }
+      if (ALLOWED_WEB_ORIGINS.has(origin)) {
+        cb(null, true);
+        return;
+      }
+      try {
+        const parsed = new URL(origin);
+        if (
+          (parsed.protocol === "chrome-extension:" ||
+            parsed.protocol === "moz-extension:") &&
+          !parsed.port &&
+          (!parsed.pathname || parsed.pathname === "/")
+        ) {
+          const extId = parsed.hostname.toLowerCase();
+          const allowlistRaw = process.env.ALLOWED_EXTENSION_IDS?.trim();
+          if (allowlistRaw) {
+            const allowed = new Set(
+              allowlistRaw
+                .split(",")
+                .map((s) => s.trim().toLowerCase())
+                .filter((s) => /^[a-z0-9-]{8,64}$/.test(s)),
+            );
+            if (allowed.has(extId)) {
+              cb(null, true);
+              return;
+            }
+          }
+        }
+      } catch {
+        // invalid origin
+      }
+      cb(null, false);
+    },
+    allowedHeaders: ["Content-Type", "Authorization"],
     credentials: true,
   });
 

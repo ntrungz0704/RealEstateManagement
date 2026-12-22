@@ -41,6 +41,21 @@
       <span id="stateBadge" class="badge badge-ready">Sẵn sàng</span>
     </div>
 
+    <div id="authBox" class="box" style="margin-top:0; margin-bottom:10px;">
+      <div id="authConnected" class="hidden" style="display:flex; align-items:center; justify-content:space-between;">
+        <span id="authUserLabel" class="meta" style="margin:0; color:#065f46; font-weight:600;">Đã kết nối CRM</span>
+        <button id="btnLogout" class="btn-outline" style="width:auto; margin:0; padding:4px 8px; font-size:11px;">Đăng xuất</button>
+      </div>
+      <div id="authForm">
+        <div class="meta" style="margin-bottom:4px; font-weight:600;">Đăng nhập RealEstate CRM cục bộ</div>
+        <div class="row2">
+          <input id="loginUser" placeholder="Tài khoản (admin)" value="admin" />
+          <input id="loginPass" type="password" placeholder="Mật khẩu" />
+        </div>
+        <button id="btnLogin" class="btn-primary" style="margin-top:6px; padding:6px;">Đăng nhập Extension</button>
+      </div>
+    </div>
+
     <div id="siteInfo" class="meta">Đang kiểm tra trang hiện tại...</div>
     <button id="btnExtract" class="btn-primary">Trích xuất tin đăng này</button>
 
