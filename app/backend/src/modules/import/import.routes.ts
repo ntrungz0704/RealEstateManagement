@@ -17,6 +17,7 @@ import {
   type ImportTargetField,
   type ParsedFileResult,
 } from "./import.types.js";
+import { analyzeWorkbook } from "./workbook.analyzer.js";
 
 interface StagedImportUpload {
   parsed: ParsedFileResult;
@@ -74,6 +75,32 @@ export function registerImportRoutes(
       if (oldestKey) stagedUploads.delete(oldestKey);
     }
   };
+
+  // WP-EXCEL-02A: Read-only Workbook Structure Analyzer (.xlsx / .csv)
+  app.post(
+    "/api/v1/import/analyze",
+    { preHandler: requireAuth },
+    async (request, reply) => {
+      const file = await request.file();
+      if (!file) {
+        return reply.status(400).send({
+          error: { code: "IMPORT_MISSING_FILE", message: "Vui lòng chọn tệp để phân tích." },
+        });
+      }
+      const buffer = await file.toBuffer();
+      try {
+        const profile = await analyzeWorkbook(file.filename, buffer);
+        return reply.status(200).send({ data: profile });
+      } catch (err) {
+        if (err instanceof ImportParseError) {
+          return reply.status(400).send({
+            error: { code: err.code, message: err.message },
+          });
+        }
+        throw err;
+      }
+    },
+  );
 
   app.post(
     "/api/v1/import/parse",
