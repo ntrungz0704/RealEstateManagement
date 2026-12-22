@@ -248,7 +248,8 @@ export async function buildApp(
   registerCustomerRoutes(app, authService, customerService);
   const followUpService = new FollowUpService(dbConn.client);
   registerFollowUpRoutes(app, authService, followUpService);
-  const dashboardService = new DashboardService(dbConn.client);
+  const financeService = new FinanceService(dbConn, options.clock);
+  const dashboardService = new DashboardService(dbConn.client, financeService);
   registerDashboardRoutes(app, authService, dashboardService);
   const shortlistService = new ShortlistService(dbConn.client);
   registerShortlistRoutes(app, authService, shortlistService);
@@ -256,7 +257,6 @@ export async function buildApp(
   registerDealRoutes(app, authService, dealService);
   const viewingService = new ViewingService(dbConn.db);
   registerViewingRoutes(app, authService, viewingService);
-  const financeService = new FinanceService(dbConn, options.clock);
   registerFinanceRoutes(app, authService, financeService);
   const matchingService = new MatchingService(dbConn);
   registerMatchingRoutes(app, matchingService, authService);
