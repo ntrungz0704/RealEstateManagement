@@ -43,6 +43,7 @@ import {
 } from "./propertyImage.api";
 import { ModalPortal } from "../../components/ModalPortal";
 import { MarketingPostModal } from "./MarketingPostModal";
+import { PropertyImageGalleryModal } from "./PropertyImageGalleryModal";
 import { buildPaginationRange } from "./pagination";
 import { NaturalLanguageSearchBar } from "./NaturalLanguageSearchBar";
 import { PropertyFormDrawer } from "./PropertyFormDrawer";
@@ -99,7 +100,8 @@ export type ColumnKey =
   | "availability"
   | "source"
   | "fitScore"
-  | "marketingContent";
+  | "marketingContent"
+  | "images";
 
 export const COLUMN_DEFS: Array<{
   key: ColumnKey;
@@ -121,6 +123,7 @@ export const COLUMN_DEFS: Array<{
   { key: "propertyType", label: "Loại hình", defaultOn: false },
   { key: "fitScore", label: "Độ phù hợp", defaultOn: false },
   { key: "marketingContent", label: "Nội dung đăng tin", defaultOn: false },
+  { key: "images", label: "Hình ảnh", defaultOn: false },
 ];
 
 export const REQUIRED_COLUMN_KEYS: ReadonlySet<ColumnKey> = new Set(
@@ -358,6 +361,7 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
   const [marketingProp, setMarketingProp] = useState<PropertyProfile | null>(
     null,
   );
+  const [galleryProp, setGalleryProp] = useState<PropertyProfile | null>(null);
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportIncludePii, setExportIncludePii] = useState(false);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>("");
@@ -1255,6 +1259,11 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                         Nội dung đăng tin
                       </th>
                     )}
+                    {visibleColumns.images && (
+                      <th className="whitespace-nowrap px-2.5 py-2.5">
+                        Hình ảnh
+                      </th>
+                    )}
                     <th className="sticky right-0 whitespace-nowrap bg-slate-50 px-2.5 py-2.5 text-right shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)]">
                       Thao tác
                     </th>
@@ -1304,7 +1313,7 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                                 {thumbnailsMap[prop.id]?.thumbnailUrl &&
                                 !brokenThumbs.has(prop.id) ? (
                                   <img
-                                    src={thumbnailsMap[prop.id]?.thumbnailUrl}
+                                    src={thumbnailsMap[prop.id]?.thumbnailUrl ?? undefined}
                                     alt={prop.title}
                                     loading="lazy"
                                     onError={() =>
@@ -1533,6 +1542,49 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                                       {info.count}
                                     </span>
                                   )}
+                                </button>
+                              );
+                            })()}
+                          </td>
+                        )}
+                        {visibleColumns.images && (
+                          <td className="whitespace-nowrap px-2.5 py-2">
+                            {(() => {
+                              const imgInfo = thumbnailsMap[prop.id];
+                              const displayable = imgInfo?.displayableCount ?? 0;
+                              const pending = imgInfo?.pendingPermissionCount ?? 0;
+                              if (displayable > 0) {
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={() => setGalleryProp(prop)}
+                                    className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-100"
+                                    title={`Mở thư viện ${displayable} ảnh được phép hiển thị`}
+                                  >
+                                    Xem ảnh ({displayable})
+                                  </button>
+                                );
+                              }
+                              if (pending > 0) {
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={() => setGalleryProp(prop)}
+                                    className="inline-flex items-center gap-1 rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100"
+                                    title="Ảnh tham chiếu đang chờ xác minh quyền hiển thị"
+                                  >
+                                    Có ảnh chờ duyệt ({pending})
+                                  </button>
+                                );
+                              }
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => setGalleryProp(prop)}
+                                  className="text-[11px] text-slate-400 hover:text-slate-600 hover:underline"
+                                  title="Chưa có ảnh — bấm để mở thư viện"
+                                >
+                                  Chưa có ảnh
                                 </button>
                               );
                             })()}
@@ -1771,6 +1823,23 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
           customerName={selectedCustomerName}
           onClose={() => setActiveFitResult(null)}
         />
+
+        {galleryProp && (
+          <PropertyImageGalleryModal
+            propertyId={galleryProp.id}
+            propertyCode={galleryProp.code}
+            propertyTitle={galleryProp.title}
+            onClose={() => setGalleryProp(null)}
+            onChanged={() => {
+              const ids = items.map((p) => p.id);
+              if (ids.length > 0) {
+                getPrimaryThumbnailsBatch(ids)
+                  .then((map) => setThumbnailsMap(map))
+                  .catch(() => {});
+              }
+            }}
+          />
+        )}
       </div>
     </PageContainer>
   );

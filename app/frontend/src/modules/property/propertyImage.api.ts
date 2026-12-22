@@ -66,9 +66,13 @@ export interface UnifiedPropertyImageItem {
 
 export interface PrimaryThumbnailSummary {
   propertyId: string;
-  thumbnailUrl: string;
-  originType: ImageOriginType;
-  authorizationStatus: ImageAuthStatus;
+  thumbnailUrl: string | null;
+  originType: ImageOriginType | null;
+  authorizationStatus: ImageAuthStatus | null;
+  totalCount: number;
+  displayableCount: number;
+  pendingPermissionCount: number;
+  unavailableCount: number;
 }
 
 export const IMAGE_ORIGIN_LABELS: Record<ImageOriginType, string> = {

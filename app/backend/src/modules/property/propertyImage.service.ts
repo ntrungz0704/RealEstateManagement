@@ -119,9 +119,13 @@ export interface UnifiedPropertyImageItem {
 
 export interface PrimaryThumbnailSummary {
   propertyId: string;
-  thumbnailUrl: string;
-  originType: ImageOriginType;
-  authorizationStatus: ImageAuthStatus;
+  thumbnailUrl: string | null;
+  originType: ImageOriginType | null;
+  authorizationStatus: ImageAuthStatus | null;
+  totalCount: number;
+  displayableCount: number;
+  pendingPermissionCount: number;
+  unavailableCount: number;
 }
 
 export class PropertyImageService {
@@ -318,8 +322,9 @@ export class PropertyImageService {
   }
 
   /**
-   * Batch-fetches eligible primary thumbnails for a list of Property IDs in O(1) queries (no N+1).
-   * Returns only locally uploaded media or explicitly VERIFIED_ALLOWED external images.
+   * Batch-fetches eligible primary thumbnails AND real aggregated image counts
+   * for a list of Property IDs in O(1) queries (2 indexed IN queries, zero N+1).
+   * Returns thumbnails only for locally uploaded media or explicitly VERIFIED_ALLOWED primary refs.
    */
   async getPrimaryThumbnailsBatch(
     propertyIds: string[],
@@ -327,7 +332,7 @@ export class PropertyImageService {
     if (propertyIds.length === 0) return {};
     const uniqueIds = Array.from(new Set(propertyIds)).slice(0, 200);
 
-    const [localRows, allowedRefs] = await Promise.all([
+    const [localRows, allRefs] = await Promise.all([
       this.db
         .select({
           id: propertyMedia.id,
@@ -350,6 +355,8 @@ export class PropertyImageService {
           originalUrl: propertyImages.originalUrl,
           originType: propertyImages.originType,
           authorizationStatus: propertyImages.authorizationStatus,
+          displayPermission: propertyImages.displayPermission,
+          status: propertyImages.status,
           isPrimary: propertyImages.isPrimary,
           displayOrder: propertyImages.displayOrder,
         })
@@ -357,38 +364,72 @@ export class PropertyImageService {
         .where(
           and(
             inArray(propertyImages.propertyId, uniqueIds),
-            eq(propertyImages.status, "ACTIVE"),
-            eq(propertyImages.displayPermission, "VERIFIED_ALLOWED"),
+            ne(propertyImages.status, "REMOVED"),
           ),
         )
         .orderBy(asc(propertyImages.displayOrder)),
     ]);
 
     const result: Record<string, PrimaryThumbnailSummary> = {};
-
-    // Prioritize primary local media, then first local media
-    for (const m of localRows) {
-      const existing = result[m.propertyId];
-      if (!existing || m.isPrimary) {
-        result[m.propertyId] = {
-          propertyId: m.propertyId,
-          thumbnailUrl: `/api/v1/properties/${m.propertyId}/media/${m.id}`,
-          originType: "USER_UPLOADED",
-          authorizationStatus: "VERIFIED_ALLOWED",
+    const ensure = (pid: string): PrimaryThumbnailSummary => {
+      if (!result[pid]) {
+        result[pid] = {
+          propertyId: pid,
+          thumbnailUrl: null,
+          originType: null,
+          authorizationStatus: null,
+          totalCount: 0,
+          displayableCount: 0,
+          pendingPermissionCount: 0,
+          unavailableCount: 0,
         };
+      }
+      return result[pid]!;
+    };
+
+    // 1. Local uploaded media (always displayable & authorized)
+    for (const m of localRows) {
+      const entry = ensure(m.propertyId);
+      entry.totalCount++;
+      entry.displayableCount++;
+      if (!entry.thumbnailUrl || m.isPrimary) {
+        entry.thumbnailUrl = `/api/v1/properties/${m.propertyId}/media/${m.id}`;
+        entry.originType = "USER_UPLOADED";
+        entry.authorizationStatus = "VERIFIED_ALLOWED";
       }
     }
 
-    // Fallback to VERIFIED_ALLOWED external image reference ONLY when explicitly marked primary
-    for (const r of allowedRefs) {
-      if (!r.originalUrl || !r.isPrimary) continue;
-      if (!result[r.propertyId]) {
-        result[r.propertyId] = {
-          propertyId: r.propertyId,
-          thumbnailUrl: `/api/v1/properties/${r.propertyId}/images/${r.id}/thumbnail?variant=list`,
-          originType: r.originType as ImageOriginType,
-          authorizationStatus: r.authorizationStatus as ImageAuthStatus,
-        };
+    // 2. External image references (strictly permission-gated counts & primary thumbnail)
+    for (const r of allRefs) {
+      const entry = ensure(r.propertyId);
+      entry.totalCount++;
+
+      const isDisplayable =
+        r.status === "ACTIVE" &&
+        (r.displayPermission === "VERIFIED_ALLOWED" ||
+          r.displayPermission === "ALLOWED_WITH_CONDITIONS");
+      const isPending =
+        r.status === "ACTIVE" &&
+        (r.displayPermission === "PERMISSION_REQUIRED" ||
+          r.displayPermission === "UNKNOWN");
+
+      if (isDisplayable) {
+        entry.displayableCount++;
+        // Only use external ref as list thumbnail when explicitly marked primary + VERIFIED_ALLOWED
+        if (
+          !entry.thumbnailUrl &&
+          r.isPrimary &&
+          r.displayPermission === "VERIFIED_ALLOWED" &&
+          r.originalUrl
+        ) {
+          entry.thumbnailUrl = `/api/v1/properties/${r.propertyId}/images/${r.id}/thumbnail?variant=list`;
+          entry.originType = r.originType as ImageOriginType;
+          entry.authorizationStatus = r.authorizationStatus as ImageAuthStatus;
+        }
+      } else if (isPending) {
+        entry.pendingPermissionCount++;
+      } else {
+        entry.unavailableCount++;
       }
     }
 
