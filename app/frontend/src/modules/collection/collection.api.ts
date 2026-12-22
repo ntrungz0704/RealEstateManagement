@@ -88,6 +88,37 @@ export interface ConfirmCreatePayload {
   idempotencyKey?: string | null;
 }
 
+export async function exportScanToExcel(payload: {
+  sourceUrl: string;
+  sourceWebsite?: string | null;
+  sourceListingId?: string | null;
+  adapterName?: string | null;
+  title: string;
+  transactionType?: string | null;
+  propertyTypeCode?: string | null;
+  priceVnd?: number | null;
+  areaSqm?: number | null;
+  province?: string | null;
+  district?: string | null;
+  ward?: string | null;
+  fullAddress?: string | null;
+  notes?: string | null;
+  imageUrls?: string[];
+  rawExtracted?: Record<string, unknown> | null;
+  evidence?: unknown[];
+}): Promise<Blob> {
+  const res = await fetch("/api/v1/collection/export-xlsx", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    throw new Error("Không thể xuất file Excel (.xlsx).");
+  }
+  return await res.blob();
+}
+
 export interface ConfirmLinkPayload {
   sourceUrl: string;
   sourceId?: string | null;

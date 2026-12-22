@@ -23,6 +23,7 @@ import {
   type RawExtractedListing,
 } from "./adapter.interface.js";
 import { GenericHtmlAdapter } from "./generic-html.adapter.js";
+import { NhaTotAdapter } from "./nhatot.adapter.js";
 import {
   normalizeExtractedListing,
   type NormalizedCollectedProperty,
@@ -113,6 +114,7 @@ export class CollectionService {
     private readonly clock: () => Date = () => new Date(),
   ) {
     this.registry = new AdapterRegistry(new GenericHtmlAdapter());
+    this.registry.register(new NhaTotAdapter());
   }
 
   getAdapterRegistry(): AdapterRegistry {
@@ -165,7 +167,16 @@ export class CollectionService {
     const fetched = await secureFetchHtml(rawUrl, this.fetchOptions);
     const parsedFinalUrl = new URL(fetched.finalUrl);
     const adapter = this.registry.resolve(parsedFinalUrl);
-    const extracted = adapter.extract(fetched.html, parsedFinalUrl);
+    let extracted: ReturnType<typeof adapter.extract>;
+    try {
+      extracted = adapter.extract(fetched.html, parsedFinalUrl);
+    } catch {
+      throw new CollectionError(
+        "PARSE_FAILED",
+        "Không thể phân tích cấu trúc dữ liệu từ trang web nguồn.",
+        422,
+      );
+    }
     const normalized = normalizeExtractedListing(extracted);
 
     const hasExtractedData = Boolean(
