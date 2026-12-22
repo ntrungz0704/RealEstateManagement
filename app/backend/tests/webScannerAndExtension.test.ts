@@ -81,6 +81,10 @@ describe("WP-WEB-01C & WP-EXT-01/02 — BatdongsanAdapter, Extension Ingest & Ma
     expect(manifest.permissions).not.toContain("cookies");
     expect(manifest.permissions).not.toContain("history");
     expect(manifest.host_permissions).not.toContain("<all_urls>");
+    const extDir = path.dirname(manifestPath);
+    for (const size of ["16", "48", "128"]) {
+      expect(fs.existsSync(path.join(extDir, "icons", `icon${size}.png`))).toBe(true);
+    }
   });
 
   it("POST /api/v1/collection/extension-ingest enforces auth, origin check, SSRF validation, and Canonical Ingestion", async () => {

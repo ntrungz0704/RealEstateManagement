@@ -1,10 +1,18 @@
 let currentPayload = null;
 let currentReview = null;
 let currentIdempotencyKey = "";
+let lastPropertyUrl = "";
 
 const el = (id) => document.getElementById(id);
 
+function setState(label, cssClass) {
+  const badge = el("stateBadge");
+  badge.textContent = label;
+  badge.className = `badge ${cssClass}`;
+}
+
 function showError(msg) {
+  setState("Lỗi", "badge-err");
   el("errorBox").textContent = msg;
   el("errorBox").classList.remove("hidden");
 }
@@ -13,11 +21,44 @@ function clearMessages() {
   el("errorBox").classList.add("hidden");
   el("warnBox").classList.add("hidden");
   el("resultBox").classList.add("hidden");
+  el("btnOpenProperty").classList.add("hidden");
+  el("errTitle").classList.add("hidden");
 }
+
+// Detect current website on popup open (no scraping until user clicks Extract)
+(async function detectActiveTab() {
+  setState("Đang nhận diện", "badge-working");
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.url) {
+      el("siteInfo").textContent = "Không xác định được URL trang hiện tại.";
+      setState("Sẵn sàng", "badge-ready");
+      return;
+    }
+    const u = new URL(tab.url);
+    const host = u.hostname.toLowerCase();
+    const supported =
+      u.protocol === "https:" &&
+      (host === "nhatot.com" ||
+        host === "www.nhatot.com" ||
+        host === "nha.chotot.com" ||
+        host === "batdongsan.com.vn" ||
+        host === "www.batdongsan.com.vn");
+    el("siteInfo").textContent = supported
+      ? `Website được hỗ trợ: ${host}. Nhấn nút bên dưới để trích xuất.`
+      : `Trang hiện tại (${host}) chưa nằm trong danh sách hỗ trợ (nhatot.com, batdongsan.com.vn).`;
+    setState("Sẵn sàng", "badge-ready");
+  } catch {
+    el("siteInfo").textContent = "Sẵn sàng trích xuất khi bạn nhấn nút bên dưới.";
+    setState("Sẵn sàng", "badge-ready");
+  }
+})();
 
 el("btnExtract").addEventListener("click", async () => {
   clearMessages();
   el("previewBox").classList.add("hidden");
+  el("confirmBox").classList.add("hidden");
+  setState("Đang trích xuất", "badge-working");
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab?.id) {
@@ -41,7 +82,7 @@ el("btnExtract").addEventListener("click", async () => {
     }
 
     currentPayload = result;
-    el("adapterBadge").textContent = `Nguồn: ${result.adapterName} | ${result.sourceUrl}`;
+    el("adapterBadge").textContent = `Nguồn: ${result.adapterName} | Mã tin: ${result.extracted.sourceListingId ?? "Chưa rõ"}`;
     el("fTitle").value = result.extracted.title ?? "";
     el("fPrice").value = result.extracted.priceRaw ?? "";
     el("fArea").value = result.extracted.areaRaw ?? "";
@@ -49,14 +90,15 @@ el("btnExtract").addEventListener("click", async () => {
     el("fTx").value = result.extracted.transactionTypeRaw ?? "";
     el("fPropType").value = result.extracted.propertyTypeRaw ?? "";
     el("fDesc").value = result.extracted.description ?? "";
-    el("fImgCount").value = `${result.extracted.imageUrls?.length ?? 0} ảnh`;
+    el("fImgCount").value = `${result.extracted.imageUrls?.length ?? 0} ảnh (chưa xác minh quyền)`;
 
     if (result.warnings?.length) {
-      el("warnBox").textContent = `Cảnh báo: ${result.warnings.join(" • ")}`;
+      el("warnBox").textContent = `Cảnh báo thiếu trường: ${result.warnings.join(" • ")}`;
       el("warnBox").classList.remove("hidden");
     }
 
     el("previewBox").classList.remove("hidden");
+    setState("Cần kiểm tra", "badge-review");
   } catch (err) {
     showError(
       err instanceof Error
@@ -69,13 +111,23 @@ el("btnExtract").addEventListener("click", async () => {
 el("btnSend").addEventListener("click", () => {
   if (!currentPayload) return;
   clearMessages();
+
+  const titleVal = el("fTitle").value.trim();
+  if (!titleVal) {
+    el("errTitle").textContent = "Tiêu đề là bắt buộc trước khi gửi kiểm tra trùng.";
+    el("errTitle").classList.remove("hidden");
+    setState("Cần kiểm tra", "badge-review");
+    return;
+  }
+
+  setState("Đang gửi", "badge-working");
   const payload = {
     sourceUrl: currentPayload.sourceUrl,
     adapterId: currentPayload.adapterId,
     adapterName: currentPayload.adapterName,
     extracted: {
       ...currentPayload.extracted,
-      title: el("fTitle").value.trim() || null,
+      title: titleVal,
       priceRaw: el("fPrice").value.trim() || null,
       areaRaw: el("fArea").value.trim() || null,
       addressRaw: el("fAddress").value.trim() || null,
@@ -95,6 +147,7 @@ el("btnSend").addEventListener("click", () => {
       const dup = response.data?.duplicate;
       currentReview = response.data;
       currentIdempotencyKey = `ext-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      setState("Cần xác nhận", "badge-review");
       el("resultBox").textContent =
         `Đã gửi chờ kiểm tra — Cần xác nhận. Trạng thái trùng lặp (TQ-01): ${dup?.classification ?? "LOW"} — ${dup?.reason ?? ""}`;
       el("resultBox").classList.remove("hidden");
@@ -116,6 +169,7 @@ el("btnSend").addEventListener("click", () => {
 el("btnConfirmCreate").addEventListener("click", () => {
   if (!currentReview) return;
   clearMessages();
+  setState("Đang lưu", "badge-working");
   const norm = currentReview.normalized ?? {};
   const payload = {
     sourceUrl: currentReview.finalUrl,
@@ -140,9 +194,11 @@ el("btnConfirmCreate").addEventListener("click", () => {
         showError(res?.error ?? "Không thể hoàn tất tạo bất động sản.");
         return;
       }
-      el("resultBox").textContent =
-        `Đã tạo bất động sản ${res.data.propertyCode} thành công! Xem tại: http://localhost:5173/properties/${res.data.propertyId}`;
+      setState("Đã gửi", "badge-done");
+      lastPropertyUrl = `http://localhost:5173/properties/${res.data.propertyId}`;
+      el("resultBox").textContent = `Đã tạo bất động sản ${res.data.propertyCode} thành công!`;
       el("resultBox").classList.remove("hidden");
+      el("btnOpenProperty").classList.remove("hidden");
       el("confirmBox").classList.add("hidden");
     },
   );
@@ -151,6 +207,7 @@ el("btnConfirmCreate").addEventListener("click", () => {
 el("btnConfirmLink").addEventListener("click", () => {
   if (!currentReview?.duplicate?.candidate) return;
   clearMessages();
+  setState("Đang liên kết", "badge-working");
   const candidate = currentReview.duplicate.candidate;
   const payload = {
     sourceUrl: currentReview.finalUrl,
@@ -167,10 +224,18 @@ el("btnConfirmLink").addEventListener("click", () => {
         showError(res?.error ?? "Không thể liên kết bất động sản.");
         return;
       }
-      el("resultBox").textContent =
-        `Đã liên kết nguồn với bất động sản ${candidate.code} (không ghi đè dữ liệu hiện có)! Xem tại: http://localhost:5173/properties/${res.data.propertyId}`;
+      setState("Đã gửi", "badge-done");
+      lastPropertyUrl = `http://localhost:5173/properties/${res.data.propertyId}`;
+      el("resultBox").textContent = `Đã liên kết nguồn với bất động sản ${candidate.code} (không ghi đè dữ liệu hiện có)!`;
       el("resultBox").classList.remove("hidden");
+      el("btnOpenProperty").classList.remove("hidden");
       el("confirmBox").classList.add("hidden");
     },
   );
+});
+
+el("btnOpenProperty").addEventListener("click", () => {
+  if (lastPropertyUrl) {
+    chrome.tabs.create({ url: lastPropertyUrl });
+  }
 });

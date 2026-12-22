@@ -2,17 +2,30 @@
 <html lang="vi">
   <head>
     <meta charset="utf-8" />
-    <title>RealEstate CRM Collector</title>
+    <title>RealEstate CRM — Local Listing Collector</title>
     <style>
-      body { font-family: system-ui, -apple-system, sans-serif; width: 380px; margin: 0; padding: 14px; color: #0f172a; background: #f8fafc; }
-      h1 { font-size: 15px; margin: 0 0 8px; }
-      .meta { font-size: 12px; color: #475569; margin-bottom: 10px; }
-      button { width: 100%; padding: 8px 12px; border: 0; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 13px; }
-      .btn-primary { background: #2563eb; color: #fff; }
+      body { font-family: system-ui, -apple-system, Segoe UI, sans-serif; width: 400px; margin: 0; padding: 14px; color: #0f172a; background: #f8fafc; }
+      .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+      .brand { display: flex; align-items: center; gap: 8px; }
+      .brand img { width: 24px; height: 24px; border-radius: 6px; }
+      .brand h1 { font-size: 14px; margin: 0; font-weight: 700; color: #0f172a; }
+      .badge { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: #e2e8f0; color: #334155; }
+      .badge-ready { background: #e0f2fe; color: #0369a1; }
+      .badge-working { background: #fef3c7; color: #92400e; }
+      .badge-review { background: #ede9fe; color: #5b21b6; }
+      .badge-done { background: #d1fae5; color: #065f46; }
+      .badge-err { background: #fee2e2; color: #991b1b; }
+      .meta { font-size: 12px; color: #475569; margin-bottom: 8px; word-break: break-word; }
+      button { width: 100%; padding: 9px 12px; border: 0; border-radius: 7px; font-weight: 600; cursor: pointer; font-size: 13px; }
+      button:disabled { opacity: 0.55; cursor: not-allowed; }
+      .btn-primary { background: #1d4ed8; color: #fff; }
       .btn-success { background: #059669; color: #fff; margin-top: 8px; }
+      .btn-outline { background: #fff; color: #1d4ed8; border: 1px solid #bfdbfe; margin-top: 8px; }
       .box { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; margin-top: 10px; }
       label { display: block; font-size: 11px; font-weight: 600; color: #334155; margin-top: 6px; }
-      input, textarea { width: 100%; box-sizing: border-box; padding: 6px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12px; margin-top: 2px; }
+      input, textarea { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 12px; margin-top: 2px; }
+      .field-err { font-size: 11px; color: #b91c1c; margin-top: 2px; }
+      .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
       .warn { background: #fef3c7; color: #92400e; padding: 8px; border-radius: 6px; font-size: 12px; margin-top: 8px; }
       .err { background: #fee2e2; color: #991b1b; padding: 8px; border-radius: 6px; font-size: 12px; margin-top: 8px; }
       .ok { background: #d1fae5; color: #065f46; padding: 8px; border-radius: 6px; font-size: 12px; margin-top: 8px; }
@@ -20,24 +33,53 @@
     </style>
   </head>
   <body>
-    <h1>RealEstate CRM — Thu thập tin BĐS</h1>
-    <div id="status" class="meta">Nhấn nút bên dưới để trích xuất dữ liệu từ trang đang mở.</div>
+    <div class="header">
+      <div class="brand">
+        <img src="icons/icon48.png" alt="REM" />
+        <h1>RealEstate CRM Collector</h1>
+      </div>
+      <span id="stateBadge" class="badge badge-ready">Sẵn sàng</span>
+    </div>
+
+    <div id="siteInfo" class="meta">Đang kiểm tra trang hiện tại...</div>
     <button id="btnExtract" class="btn-primary">Trích xuất tin đăng này</button>
 
     <div id="errorBox" class="err hidden"></div>
     <div id="warnBox" class="warn hidden"></div>
     <div id="resultBox" class="ok hidden"></div>
+    <button id="btnOpenProperty" class="btn-outline hidden">Mở hồ sơ BĐS trong RealEstate CRM</button>
 
     <div id="previewBox" class="box hidden">
       <div id="adapterBadge" class="meta"></div>
-      <label>Tiêu đề</label><input id="fTitle" />
-      <label>Giá</label><input id="fPrice" />
-      <label>Diện tích</label><input id="fArea" />
-      <label>Địa chỉ</label><input id="fAddress" />
-      <label>Loại giao dịch</label><input id="fTx" />
-      <label>Loại hình BĐS</label><input id="fPropType" />
-      <label>Mô tả</label><textarea id="fDesc" rows="3"></textarea>
-      <label>Số ảnh phát hiện (fail-closed PERMISSION_REQUIRED)</label><input id="fImgCount" readonly />
+      <label>Tiêu đề *</label>
+      <input id="fTitle" />
+      <div id="errTitle" class="field-err hidden"></div>
+      <div class="row2">
+        <div>
+          <label>Giá</label>
+          <input id="fPrice" />
+        </div>
+        <div>
+          <label>Diện tích</label>
+          <input id="fArea" />
+        </div>
+      </div>
+      <label>Địa chỉ</label>
+      <input id="fAddress" />
+      <div class="row2">
+        <div>
+          <label>Loại giao dịch</label>
+          <input id="fTx" />
+        </div>
+        <div>
+          <label>Loại hình BĐS</label>
+          <input id="fPropType" />
+        </div>
+      </div>
+      <label>Mô tả</label>
+      <textarea id="fDesc" rows="3"></textarea>
+      <label>Ảnh phát hiện (mặc định fail-closed PERMISSION_REQUIRED)</label>
+      <input id="fImgCount" readonly />
       <button id="btnSend" class="btn-success">1. Gửi kiểm tra trùng (TQ-01)</button>
     </div>
 
