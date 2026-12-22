@@ -48,6 +48,11 @@ describe("WP-IMAGE-01 Phase 1 — Property Image Intelligence & Media Pipeline",
     expect(normalizeExternalImageUrl("https://127.0.0.1/a.jpg")).toBeNull();
     expect(normalizeExternalImageUrl("https://192.168.1.10/a.jpg")).toBeNull();
     expect(normalizeExternalImageUrl("https://169.254.169.254/latest")).toBeNull();
+    expect(normalizeExternalImageUrl("https://[::1]/a.jpg")).toBeNull();
+    expect(normalizeExternalImageUrl("https://[::ffff:127.0.0.1]/a.jpg")).toBeNull();
+    expect(normalizeExternalImageUrl("https://[fe80::1]/a.jpg")).toBeNull();
+    expect(normalizeExternalImageUrl("https://2130706433/a.jpg")).toBeNull();
+    expect(normalizeExternalImageUrl("https://server.local/a.jpg")).toBeNull();
     expect(normalizeExternalImageUrl("javascript:alert(1)")).toBeNull();
   });
 
@@ -138,37 +143,120 @@ describe("WP-IMAGE-01 Phase 1 — Property Image Intelligence & Media Pipeline",
     expect(afterDel.json().data.length).toBe(1);
   });
 
-  it("synthetic scale benchmark: batch thumbnail lookup across 20 properties with 200 image references completes in < 100ms", async () => {
-    const svc = new PropertyImageService(built.dbConn.db);
-    const propIds: string[] = [];
-
-    for (let i = 0; i < 20; i++) {
-      const createRes = await built.app.inject({
-        method: "POST",
-        url: "/api/v1/properties",
-        headers: { cookie },
-        payload: {
-          title: `Synthetic Prop ${i}`,
-          transactionType: "SALE",
-          propertyTypeCode: "TOWNHOUSE",
-          priceVnd: 5_000_000_000,
-          areaSqm: 50,
+  it("prevents arbitrary approvedImageUrls injection when rawExtracted.imageUrls is present", async () => {
+    const res = await built.app.inject({
+      method: "POST",
+      url: "/api/v1/collection/confirm-create",
+      headers: { cookie },
+      payload: {
+        sourceUrl: "https://example.com/listing/scan-bound",
+        title: "Nhà phố scan bound",
+        transactionType: "SALE",
+        propertyTypeCode: "TOWNHOUSE",
+        rawExtracted: {
+          imageUrls: ["https://cdn.example.com/legit-scan-photo.jpg"],
         },
-      });
-      const pid = createRes.json().data.id as string;
-      propIds.push(pid);
-      await svc.registerDiscoveredImages({
-        propertyId: pid,
-        sourceListingUrl: `https://example.com/p/${i}`,
-        imageUrls: Array.from(
-          { length: 10 },
-          (_, k) => `https://cdn.example.com/p/${i}/img-${k}.jpg`,
-        ),
-      });
+        approvedImageUrls: [
+          "https://cdn.example.com/legit-scan-photo.jpg",
+          "https://evil.example.com/injected-not-in-scan.jpg",
+        ],
+      },
+    });
+    expect(res.statusCode).toBe(201);
+    const propertyId = res.json().data.propertyId as string;
+
+    const imgRes = await built.app.inject({
+      method: "GET",
+      url: `/api/v1/properties/${propertyId}/images`,
+      headers: { cookie },
+    });
+    const items = imgRes.json().data as Array<{ originalUrl: string }>;
+    expect(items.length).toBe(1);
+    expect(items[0]?.originalUrl).toBe("https://cdn.example.com/legit-scan-photo.jpg");
+  });
+
+  it("preserves legacy property_media rows intact after applyPropertyImageMigrations", async () => {
+    const createRes = await built.app.inject({
+      method: "POST",
+      url: "/api/v1/properties",
+      headers: { cookie },
+      payload: {
+        title: "Legacy Media Property",
+        transactionType: "SALE",
+        propertyTypeCode: "TOWNHOUSE",
+      },
+    });
+    const pid = createRes.json().data.id as string;
+    const now = new Date().toISOString();
+    await built.dbConn.client.execute({
+      sql: `INSERT INTO property_media (id, property_id, media_type, category, file_name, relative_file_path, mime_type, file_size_bytes, checksum_sha256, is_primary, sort_order, uploaded_at)
+            VALUES (?, ?, 'IMAGE', 'EXTERIOR', 'legacy.jpg', ?, 'image/jpeg', 12345, 'abc123', 1, 0, ?)`,
+      args: ["00000000-0000-4000-8000-000000000099", pid, `media/${pid}/legacy.jpg`, now],
+    });
+
+    // Re-run migration idempotently
+    await applyPropertyImageMigrations(built.dbConn.client);
+
+    const imgRes = await built.app.inject({
+      method: "GET",
+      url: `/api/v1/properties/${pid}/images`,
+      headers: { cookie },
+    });
+    const items = imgRes.json().data as Array<{
+      recordSource: string;
+      canDisplayImage: boolean;
+      canUseForMarketing: boolean;
+      isPrimary: boolean;
+    }>;
+    expect(items.length).toBe(1);
+    expect(items[0]?.recordSource).toBe("LOCAL_MEDIA");
+    expect(items[0]?.canDisplayImage).toBe(true);
+    expect(items[0]?.canUseForMarketing).toBe(true);
+    expect(items[0]?.isPrimary).toBe(true);
+  });
+
+  it("synthetic 5,000-property scale benchmark (15,000 image rows): batch thumbnail lookup for 50-row page completes in < 100ms", async () => {
+    const svc = new PropertyImageService(built.dbConn.db);
+    const now = new Date().toISOString();
+    const samplePageIds: string[] = [];
+
+    // Fast bulk insert 5,000 properties + 15,000 image refs in SQLite transactions
+    const batchSize = 500;
+    for (let b = 0; b < 10; b++) {
+      const propStmts: Array<{ sql: string; args: (string | number | null)[] }> = [];
+      const imgStmts: Array<{ sql: string; args: (string | number | null)[] }> = [];
+      for (let i = 0; i < batchSize; i++) {
+        const idx = b * batchSize + i;
+        const pid = `prop-bench-${idx}`;
+        if (idx < 50) samplePageIds.push(pid);
+        propStmts.push({
+          sql: `INSERT INTO properties (id, code, title, transaction_type, property_type_code, availability_status, verification_status, created_at, updated_at)
+                VALUES (?, ?, ?, 'SALE', 'TOWNHOUSE', 'AVAILABLE', 'UNVERIFIED', ?, ?)`,
+          args: [pid, `BENCH-${idx}`, `Bench Prop ${idx}`, now, now],
+        });
+        for (let k = 0; k < 3; k++) {
+          imgStmts.push({
+            sql: `INSERT INTO property_images (id, property_id, origin_type, original_url, normalized_url, display_order, is_primary, image_role, status, discovered_at, extraction_method, authorization_status, display_permission, cache_permission, retention_permission, created_at, updated_at)
+                  VALUES (?, ?, 'EXTERNAL_DISCOVERED', ?, ?, ?, 0, 'GENERAL', 'ACTIVE', ?, 'SINGLE_URL_SCAN', 'PERMISSION_REQUIRED', 'PERMISSION_REQUIRED', 'PERMISSION_REQUIRED', 'NOT_ALLOWED', ?, ?)`,
+            args: [
+              `img-bench-${idx}-${k}`,
+              pid,
+              `https://cdn.example.com/b/${idx}/${k}.jpg`,
+              `https://cdn.example.com/b/${idx}/${k}.jpg`,
+              k,
+              now,
+              now,
+              now,
+            ],
+          });
+        }
+      }
+      await built.dbConn.client.batch(propStmts, "write");
+      await built.dbConn.client.batch(imgStmts, "write");
     }
 
     const start = performance.now();
-    const map = await svc.getPrimaryThumbnailsBatch(propIds);
+    const map = await svc.getPrimaryThumbnailsBatch(samplePageIds);
     const elapsedMs = performance.now() - start;
 
     expect(typeof map).toBe("object");

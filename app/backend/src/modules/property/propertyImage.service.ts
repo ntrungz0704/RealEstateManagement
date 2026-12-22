@@ -58,12 +58,16 @@ const TRACKING_PARAMS = new Set([
 ]);
 
 const PRIVATE_HOST_REGEX =
-  /^(localhost|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|169\.254\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|\[?::1\]?|0\.0\.0\.0)$/i;
+  /^(localhost|.*\.localhost|.*\.local|.*\.internal|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|169\.254\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|0\.0\.0\.0|\[?::1\]?|\[?::\]?|\[?f[cd][0-9a-f]{2}:.*\]?|\[?fe[89ab][0-9a-f]:.*\]?|\[?::ffff:.*\]?)$/i;
+
+const NUMERIC_IP_REGEX = /^(\d+|0x[0-9a-f]+|0[0-7]+)$/i;
 
 /**
- * Normalizes and validates an external image URL.
- * Enforces HTTPS-only, rejects private/loopback hosts, and strips tracking parameters.
- * Returns null if invalid or unsafe.
+ * Normalizes and validates an external image URL (Phase 1: syntax + hostname/IP validation only).
+ * Enforces HTTPS-only, rejects credentials, private/loopback/link-local IPv4 & IPv6 hosts,
+ * IPv4-mapped IPv6, numeric IP representations, and internal hostnames; strips tracking params.
+ * Note: DNS resolution & connection-time DNS rebinding protection apply when server-side
+ * image fetching is introduced in WP-IMAGE-01C/01D.
  */
 export function normalizeExternalImageUrl(rawUrl: string): string | null {
   try {
@@ -71,7 +75,10 @@ export function normalizeExternalImageUrl(rawUrl: string): string | null {
     if (!trimmed) return null;
     const parsed = new URL(trimmed);
     if (parsed.protocol !== "https:") return null;
-    if (PRIVATE_HOST_REGEX.test(parsed.hostname)) return null;
+    const host = parsed.hostname.toLowerCase();
+    if (!host || PRIVATE_HOST_REGEX.test(host) || NUMERIC_IP_REGEX.test(host)) {
+      return null;
+    }
     if (parsed.username || parsed.password) return null;
 
     for (const key of Array.from(parsed.searchParams.keys())) {

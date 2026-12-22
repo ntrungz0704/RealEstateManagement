@@ -14,7 +14,10 @@ import {
 import { withDbTransaction } from "../../core/db/transaction.js";
 import type { DuplicateService } from "../duplicate/duplicate.service.js";
 import type { NormalizedPropertyPayload } from "../import/import.types.js";
-import { PropertyImageService } from "../property/propertyImage.service.js";
+import {
+  normalizeExternalImageUrl,
+  PropertyImageService,
+} from "../property/propertyImage.service.js";
 import {
   AdapterRegistry,
   type RawExtractedListing,
@@ -453,14 +456,31 @@ export class CollectionService {
     });
 
     if (input.approvedImageUrls && input.approvedImageUrls.length > 0) {
-      const imageService = new PropertyImageService(this.db);
-      await imageService.registerDiscoveredImages({
-        propertyId: result.propertyId,
-        sourceId: input.sourceId ?? null,
-        sourceRecordId: result.sourceRecordId,
-        sourceListingUrl: input.sourceUrl,
-        imageUrls: input.approvedImageUrls,
-      });
+      const allowedFromScan = Array.isArray(input.rawExtracted?.imageUrls)
+        ? new Set(
+            (input.rawExtracted.imageUrls as unknown[])
+              .filter((u): u is string => typeof u === "string")
+              .map((u) => normalizeExternalImageUrl(u))
+              .filter((u): u is string => Boolean(u)),
+          )
+        : null;
+      const boundUrls = allowedFromScan
+        ? input.approvedImageUrls.filter((u) => {
+            const norm = normalizeExternalImageUrl(u);
+            return Boolean(norm && allowedFromScan.has(norm));
+          })
+        : input.approvedImageUrls;
+
+      if (boundUrls.length > 0) {
+        const imageService = new PropertyImageService(this.db);
+        await imageService.registerDiscoveredImages({
+          propertyId: result.propertyId,
+          sourceId: input.sourceId ?? null,
+          sourceRecordId: result.sourceRecordId,
+          sourceListingUrl: input.sourceUrl,
+          imageUrls: boundUrls,
+        });
+      }
     }
 
     this.setCachedIdempotency(input.idempotencyKey, payloadHash, result);
@@ -559,14 +579,31 @@ export class CollectionService {
       input.approvedImageUrls &&
       input.approvedImageUrls.length > 0
     ) {
-      const imageService = new PropertyImageService(this.db);
-      await imageService.registerDiscoveredImages({
-        propertyId: result.propertyId,
-        sourceId: input.sourceId ?? null,
-        sourceRecordId: result.sourceRecordId,
-        sourceListingUrl: input.sourceUrl,
-        imageUrls: input.approvedImageUrls,
-      });
+      const allowedFromScan = Array.isArray(input.rawExtracted?.imageUrls)
+        ? new Set(
+            (input.rawExtracted.imageUrls as unknown[])
+              .filter((u): u is string => typeof u === "string")
+              .map((u) => normalizeExternalImageUrl(u))
+              .filter((u): u is string => Boolean(u)),
+          )
+        : null;
+      const boundUrls = allowedFromScan
+        ? input.approvedImageUrls.filter((u) => {
+            const norm = normalizeExternalImageUrl(u);
+            return Boolean(norm && allowedFromScan.has(norm));
+          })
+        : input.approvedImageUrls;
+
+      if (boundUrls.length > 0) {
+        const imageService = new PropertyImageService(this.db);
+        await imageService.registerDiscoveredImages({
+          propertyId: result.propertyId,
+          sourceId: input.sourceId ?? null,
+          sourceRecordId: result.sourceRecordId,
+          sourceListingUrl: input.sourceUrl,
+          imageUrls: boundUrls,
+        });
+      }
     }
 
     const out = {
