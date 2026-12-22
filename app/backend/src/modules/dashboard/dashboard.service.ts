@@ -1,4 +1,9 @@
 import type { Client } from "@libsql/client";
+import type { FinanceService } from "../finance/finance.service.js";
+
+export type DashboardFinanceSummary = Awaited<
+  ReturnType<FinanceService["getCashflowSummary"]>
+>;
 
 export interface DashboardSummary {
   kpis: {
@@ -39,13 +44,15 @@ export interface DashboardSummary {
     content: string;
     createdAt: string;
   }>;
+  financeSummary: DashboardFinanceSummary | null;
   sectionErrors: Partial<
     Record<
       | "kpis"
       | "propertyByAvailability"
       | "upcomingAppointments"
       | "attentionTasks"
-      | "recentInteractions",
+      | "recentInteractions"
+      | "financeSummary",
       string
     >
   >;
@@ -79,7 +86,10 @@ export function getLocalDayBoundsUtc(
 }
 
 export class DashboardService {
-  constructor(private readonly client: Client) {}
+  constructor(
+    private readonly client: Client,
+    private readonly financeService?: FinanceService,
+  ) {}
 
   async getSummary(
     now: Date = new Date(),
@@ -243,12 +253,22 @@ export class DashboardService {
       sectionErrors.recentInteractions = "Không thể tải tương tác gần đây.";
     }
 
+    let financeSummary: DashboardFinanceSummary | null = null;
+    if (this.financeService) {
+      try {
+        financeSummary = await this.financeService.getCashflowSummary({});
+      } catch {
+        sectionErrors.financeSummary = "Không thể tải tổng hợp dòng tiền & hoa hồng.";
+      }
+    }
+
     return {
       kpis,
       propertyByAvailability,
       upcomingAppointments,
       attentionTasks,
       recentInteractions,
+      financeSummary,
       sectionErrors,
     };
   }
