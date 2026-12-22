@@ -416,31 +416,75 @@ el("btnExportBatch").addEventListener("click", () => {
   );
 });
 
-// WP-WEB-03 (L3): Controlled Multi-Page Collection with cross-page dedupe & Stop button
-let l3StopRequested = false;
+// WP-WEB-03 (L3): Background-driven Controlled Multi-Page Collection (survives popup close!)
+let l3PollTimer = null;
 
-function waitForTabLoad(tabId, timeoutMs = 15000) {
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      chrome.tabs.onUpdated.removeListener(listener);
-      resolve();
-    };
-    const listener = (id, info) => {
-      if (id === tabId && info.status === "complete") {
-        setTimeout(finish, 1200);
+function renderBatchList(items, summaryText) {
+  currentBatchItems = items;
+  el("batchSummary").textContent = summaryText;
+  const listEl = el("batchList");
+  listEl.innerHTML = "";
+  items.forEach((item, idx) => {
+    const row = document.createElement("label");
+    row.style.display = "flex";
+    row.style.alignItems = "flex-start";
+    row.style.gap = "6px";
+    row.style.marginBottom = "6px";
+    row.style.fontWeight = "400";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = true;
+    cb.dataset.idx = String(idx);
+    cb.style.width = "auto";
+    const span = document.createElement("span");
+    span.textContent = `${idx + 1}. ${item.title}${item.rawExtracted?.priceText ? ` (${item.rawExtracted.priceText})` : ""}`;
+    row.appendChild(cb);
+    row.appendChild(span);
+    listEl.appendChild(row);
+  });
+  el("batchBox").classList.remove("hidden");
+}
+
+function pollL3State() {
+  chrome.runtime.sendMessage({ type: "L3_GET_STATE" }, (res) => {
+    const st = res?.state;
+    if (!st) return;
+    if (st.running) {
+      el("btnStartL3").disabled = true;
+      el("btnStopL3").classList.remove("hidden");
+      el("l3Progress").classList.remove("hidden");
+      el("l3Progress").textContent = st.statusText;
+      setState("Đang quét L3", "badge-working");
+      if (!l3PollTimer) {
+        l3PollTimer = setInterval(pollL3State, 1000);
       }
-    };
-    chrome.tabs.onUpdated.addListener(listener);
-    setTimeout(finish, timeoutMs);
+    } else {
+      if (l3PollTimer) {
+        clearInterval(l3PollTimer);
+        l3PollTimer = null;
+      }
+      el("btnStartL3").disabled = false;
+      el("btnStopL3").classList.add("hidden");
+      if (st.statusText) {
+        el("l3Progress").classList.remove("hidden");
+        el("l3Progress").textContent = st.statusText;
+      }
+      if (st.items && st.items.length > 0) {
+        renderBatchList(
+          st.items,
+          `Quét L3 xong: ${st.items.length} tin duy nhất (đã lọc trùng xuyên trang).`,
+        );
+        setState("Cần kiểm tra", "badge-review");
+      }
+    }
   });
 }
 
+// Check if L3 job is already running or finished when reopening popup
+pollL3State();
+
 el("btnStopL3").addEventListener("click", () => {
-  l3StopRequested = true;
-  el("l3Progress").textContent = "Đang dừng theo yêu cầu người dùng...";
+  chrome.runtime.sendMessage({ type: "L3_STOP" }, () => pollL3State());
 });
 
 el("btnStartL3").addEventListener("click", async () => {
@@ -450,101 +494,20 @@ el("btnStartL3").addEventListener("click", async () => {
   el("batchBox").classList.add("hidden");
 
   const maxPages = Math.min(Math.max(Number(el("l3MaxPages").value) || 3, 1), 10);
-  l3StopRequested = false;
-  el("btnStartL3").disabled = true;
-  el("btnStopL3").classList.remove("hidden");
-  el("l3Progress").classList.remove("hidden");
-  setState("Đang quét L3", "badge-working");
-
-  const seenKeys = new Set();
-  const collected = [];
-
-  try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab?.id) {
-      showError("Không xác định được tab hiện tại.");
-      return;
-    }
-
-    for (let page = 1; page <= maxPages; page++) {
-      if (l3StopRequested) break;
-      el("l3Progress").textContent = `Đang quét trang ${page}/${maxPages} — Đã gom ${collected.length} tin (chống trùng)...`;
-
-      await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        files: ["adapters.js"],
-      });
-      const [{ result }] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        func: () => window.__REM_EXTRACT_LISTING_PAGE__(30),
-      });
-
-      if (!result || !result.supported) {
-        showError(result?.error ?? "Trang hiện tại không hỗ trợ quét L3.");
-        break;
-      }
-
-      let addedThisPage = 0;
-      for (const item of result.items ?? []) {
-        const key = item.sourceListingId
-          ? `${item.sourceWebsite}:${item.sourceListingId}`
-          : item.sourceUrl;
-        if (seenKeys.has(key)) continue;
-        seenKeys.add(key);
-        collected.push(item);
-        addedThisPage += 1;
-      }
-
-      if (addedThisPage === 0 || page === maxPages || l3StopRequested) break;
-
-      const [{ result: nextUrl }] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        func: () => window.__REM_FIND_NEXT_PAGE_URL__(),
-      });
-      if (!nextUrl) break;
-
-      el("l3Progress").textContent = `Xong trang ${page}/${maxPages} (tổng ${collected.length} tin). Chờ 2.5s rồi sang trang ${page + 1}...`;
-      await new Promise((r) => setTimeout(r, 2500));
-      if (l3StopRequested) break;
-
-      await chrome.tabs.update(tab.id, { url: nextUrl });
-      await waitForTabLoad(tab.id);
-    }
-
-    if (collected.length === 0) {
-      showError("Không thu thập được tin nào (hãy mở trang danh sách Nhà đất bán / Cho thuê).");
-      return;
-    }
-
-    currentBatchItems = collected;
-    el("batchSummary").textContent = `Quét L3 xong: ${collected.length} tin duy nhất (đã lọc trùng xuyên trang).`;
-    const listEl = el("batchList");
-    listEl.innerHTML = "";
-    collected.forEach((item, idx) => {
-      const row = document.createElement("label");
-      row.style.display = "flex";
-      row.style.alignItems = "flex-start";
-      row.style.gap = "6px";
-      row.style.marginBottom = "6px";
-      row.style.fontWeight = "400";
-      const cb = document.createElement("input");
-      cb.type = "checkbox";
-      cb.checked = true;
-      cb.dataset.idx = String(idx);
-      cb.style.width = "auto";
-      const span = document.createElement("span");
-      span.textContent = `${idx + 1}. ${item.title}${item.rawExtracted?.priceText ? ` (${item.rawExtracted.priceText})` : ""}`;
-      row.appendChild(cb);
-      row.appendChild(span);
-      listEl.appendChild(row);
-    });
-    el("batchBox").classList.remove("hidden");
-    el("l3Progress").textContent = `Hoàn tất L3: ${collected.length} tin duy nhất. Bấm "Xuất Excel (.xlsx)" bên dưới!`;
-    setState("Cần kiểm tra", "badge-review");
-  } catch (err) {
-    showError(err instanceof Error ? err.message : "Lỗi trong quá trình quét L3.");
-  } finally {
-    el("btnStartL3").disabled = false;
-    el("btnStopL3").classList.add("hidden");
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.id) {
+    showError("Không xác định được tab hiện tại.");
+    return;
   }
+
+  chrome.runtime.sendMessage(
+    { type: "L3_START", tabId: tab.id, maxPages },
+    (res) => {
+      if (!res?.ok) {
+        showError(res?.error ?? "Không thể bắt đầu quét L3.");
+        return;
+      }
+      pollL3State();
+    },
+  );
 });

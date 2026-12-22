@@ -190,7 +190,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         sendResponse({
           ok: true,
           base64: btoa(binary),
-          fileName: `RealEstate_L2_Batch_${new Date().toISOString().slice(0, 10)}_${message.items.length}tin.xlsx`,
+          fileName: `RealEstate_L3_Batch_${new Date().toISOString().slice(0, 10)}_${message.items.length}tin.xlsx`,
         });
       })
       .catch(() => {
@@ -202,5 +202,128 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === "L3_GET_STATE") {
+    sendResponse({
+      ok: true,
+      state: {
+        running: l3Job.running,
+        currentPage: l3Job.currentPage,
+        maxPages: l3Job.maxPages,
+        statusText: l3Job.statusText,
+        itemsCount: l3Job.items.length,
+        items: l3Job.running ? [] : l3Job.items,
+      },
+    });
+    return false;
+  }
+
+  if (message.type === "L3_STOP") {
+    l3Job.stopRequested = true;
+    l3Job.statusText = "Đang dừng theo yêu cầu người dùng...";
+    sendResponse({ ok: true });
+    return false;
+  }
+
+  if (message.type === "L3_START") {
+    if (l3Job.running) {
+      sendResponse({ ok: false, error: "Đang có tiến trình quét L3 chạy." });
+      return false;
+    }
+    runL3BackgroundJob(message.tabId, message.maxPages);
+    sendResponse({ ok: true });
+    return false;
+  }
+
   return false;
 });
+
+const l3Job = {
+  running: false,
+  stopRequested: false,
+  currentPage: 0,
+  maxPages: 0,
+  statusText: "",
+  items: [],
+};
+
+function waitTabComplete(tabId, timeoutMs = 15000) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      chrome.tabs.onUpdated.removeListener(listener);
+      resolve();
+    };
+    const listener = (id, info) => {
+      if (id === tabId && info.status === "complete") {
+        setTimeout(finish, 1500);
+      }
+    };
+    chrome.tabs.onUpdated.addListener(listener);
+    setTimeout(finish, timeoutMs);
+  });
+}
+
+async function runL3BackgroundJob(tabId, maxPagesInput) {
+  const maxPages = Math.min(Math.max(Number(maxPagesInput) || 3, 1), 10);
+  l3Job.running = true;
+  l3Job.stopRequested = false;
+  l3Job.currentPage = 0;
+  l3Job.maxPages = maxPages;
+  l3Job.items = [];
+  const seenKeys = new Set();
+
+  try {
+    for (let page = 1; page <= maxPages; page++) {
+      if (l3Job.stopRequested) break;
+      l3Job.currentPage = page;
+      l3Job.statusText = `Đang quét trang ${page}/${maxPages} — Đã gom ${l3Job.items.length} tin (chạy ngầm, có thể đóng popup)...`;
+
+      await chrome.scripting.executeScript({
+        target: { tabId },
+        files: ["adapters.js"],
+      });
+      const [{ result }] = await chrome.scripting.executeScript({
+        target: { tabId },
+        func: () => window.__REM_EXTRACT_LISTING_PAGE__(40),
+      });
+
+      if (!result || !result.supported) {
+        l3Job.statusText = result?.error ?? "Trang không hỗ trợ quét L3.";
+        break;
+      }
+
+      let added = 0;
+      for (const item of result.items ?? []) {
+        const key = item.sourceListingId
+          ? `${item.sourceWebsite}:${item.sourceListingId}`
+          : item.sourceUrl;
+        if (seenKeys.has(key)) continue;
+        seenKeys.add(key);
+        l3Job.items.push(item);
+        added += 1;
+      }
+
+      if (added === 0 || page === maxPages || l3Job.stopRequested) break;
+
+      const [{ result: nextUrl }] = await chrome.scripting.executeScript({
+        target: { tabId },
+        func: () => window.__REM_FIND_NEXT_PAGE_URL__(),
+      });
+      if (!nextUrl) break;
+
+      l3Job.statusText = `Xong trang ${page}/${maxPages} (tổng ${l3Job.items.length} tin). Chờ 2.5s rồi sang trang ${page + 1}...`;
+      await new Promise((r) => setTimeout(r, 2500));
+      if (l3Job.stopRequested) break;
+
+      await chrome.tabs.update(tabId, { url: nextUrl });
+      await waitTabComplete(tabId);
+    }
+    l3Job.statusText = `Hoàn tất L3: ${l3Job.items.length} tin duy nhất (${l3Job.currentPage}/${maxPages} trang). Bấm "Xuất Excel (.xlsx)" bên dưới!`;
+  } catch (err) {
+    l3Job.statusText = `Lỗi L3: ${err instanceof Error ? err.message : "Không thể tiếp tục"}`;
+  } finally {
+    l3Job.running = false;
+  }
+}
