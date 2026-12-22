@@ -1,6 +1,6 @@
 # RealEstateManagement — Personal Real Estate Brokerage Operating System
 
-> **Trạng thái quản trị (`main`):** `6e9c95cdd349e6a6a85cd1461820deec70e8d6c8` (đồng bộ theo kiểm toán `WP-GOV-01` ngày 2026-12-22)  
+> **Trạng thái quản trị (`main`):** `bf2538fd73eae9290157d8397b1cbc8b942a9291` (đồng bộ sau closeout `WP-IMAGE-01F` & `Customer Name/Location Separation` ngày 2026-12-22)  
 > **Triển khai sản xuất (Production Deployment):** Chưa cấp phép — vận hành cục bộ (`127.0.0.1`).
 
 ---
@@ -42,8 +42,7 @@ Collection / Excel Import → Property Management → Customer CRM → Customer 
 ## 4. Trạng thái chi tiết các phân hệ trọng tâm
 
 ### 4.1. Property Image Intelligence
-- **Đã có trên `main` (`WP-IMAGE-01A–01E`, PR #25–#28):** Bảng `property_images` với 5 chiều quyền độc lập (`authorizationStatus`, `displayPermission`, `cachePermission`, `retentionPermission`, `commercialReusePermission`), `ImageFetchService` chống SSRF/DNS-rebinding + kiểm tra magic bytes, `ThumbnailCacheService` WebP LRU 500 MB (`Cache-Control: no-store`), Gallery UI và review ảnh khi thu thập.
-- **Đang chờ PR (`READY_FOR_PR`):** `WP-IMAGE-01F` (nhánh `feat/wp-image-01f-excel-csv-image-discovery` — đọc cột URL ảnh từ Excel/CSV).
+- **Đã có trên `main` (`WP-IMAGE-01A–01F`, PR #25–#28 + merge `1acb4b5`):** Bảng `property_images` với 5 chiều quyền độc lập (`authorizationStatus`, `displayPermission`, `cachePermission`, `retentionPermission`, `commercialReusePermission`), `ImageFetchService` chống SSRF/DNS-rebinding + kiểm tra magic bytes, `ThumbnailCacheService` WebP LRU 500 MB (`Cache-Control: no-store`), Gallery UI, review ảnh khi thu thập, và đọc cột URL ảnh tường minh từ Excel/CSV (`WP-IMAGE-01F`).
 - **Chưa triển khai:** `WP-IMAGE-01G` (chọn ảnh đã cấp quyền thương mại cho Marketing Studio), `WP-IMAGE-01H` (backfill ảnh cho kho BĐS hiện hữu).
 
 ### 4.2. Marketing Studio
