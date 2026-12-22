@@ -1,5 +1,6 @@
 import { Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ModalPortal } from "./ModalPortal";
 import { vi } from "../shared/i18n/vi";
 
 interface GlobalSearchModalProps {
@@ -83,12 +84,13 @@ export function GlobalSearchModal({
   if (!open) return null;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={vi.searchModal.title}
-      className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/35 p-4 pt-20"
-    >
+    <ModalPortal open={open}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={vi.searchModal.title}
+        className="fixed inset-0 z-[100] flex items-start justify-center bg-slate-900/45 p-4 pt-20 overscroll-contain"
+      >
       <div className="w-full max-w-lg rounded-xl border border-border-subtle bg-surface shadow-xl">
         <div className="flex items-center gap-2 border-b border-border-subtle px-4 py-3">
           <Search className="h-4 w-4 text-text-muted" />
@@ -140,5 +142,6 @@ export function GlobalSearchModal({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 }

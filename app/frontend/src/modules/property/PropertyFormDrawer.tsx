@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
+import { ModalPortal } from "../../components/ModalPortal";
 import { listSources, type PropertySource } from "../source/source.api";
 import {
   AVAILABILITY_STATUS_LABELS,
@@ -202,14 +203,15 @@ export function PropertyFormDrawer({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-slate-900/40"
-      role="dialog"
-      aria-modal="true"
-      aria-label={
-        editingProperty ? "Chỉnh sửa bất động sản" : "Thêm bất động sản mới"
-      }
-    >
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-[100] flex justify-end bg-slate-900/50 overscroll-contain"
+        role="dialog"
+        aria-modal="true"
+        aria-label={
+          editingProperty ? "Chỉnh sửa bất động sản" : "Thêm bất động sản mới"
+        }
+      >
       <div className="flex h-full w-full max-w-2xl flex-col bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
           <h2 className="text-lg font-semibold text-slate-900">
@@ -566,5 +568,6 @@ export function PropertyFormDrawer({
         </form>
       </div>
     </div>
+    </ModalPortal>
   );
 }
