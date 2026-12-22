@@ -6,7 +6,11 @@ import {
   CollectionError,
   type CollectionService,
 } from "./collection.service.js";
-import { buildScanExportWorkbook } from "./scanExport.service.js";
+import {
+  buildBatchScanExportWorkbook,
+  buildScanExportWorkbook,
+  type ScanExportPayload,
+} from "./scanExport.service.js";
 import { UrlSecurityError } from "./url-security.js";
 
 const extensionIngestSchema = z.object({
@@ -210,6 +214,91 @@ export function registerCollectionRoutes(
           },
         });
       }
+    },
+  );
+
+  app.post(
+    "/api/v1/collection/export-batch-xlsx",
+    { preHandler: authGuard },
+    async (request, reply) => {
+      if (request.headers.origin && !isAllowedExtensionOrigin(request.headers.origin)) {
+        return reply.status(403).send({
+          ok: false,
+          error: {
+            code: "FORBIDDEN_ORIGIN",
+            message: "Origin không được phép xuất Excel hàng loạt.",
+          },
+        });
+      }
+
+      const body = request.body as { items?: unknown[] } | null;
+      if (!Array.isArray(body?.items) || body.items.length === 0) {
+        return reply.status(400).send({
+          ok: false,
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Danh sách tin xuất Excel không được trống.",
+          },
+        });
+      }
+      if (body.items.length > 50) {
+        return reply.status(400).send({
+          ok: false,
+          error: {
+            code: "BATCH_LIMIT_EXCEEDED",
+            message: "Mỗi lần xuất L2 tối đa 50 tin đăng.",
+          },
+        });
+      }
+
+      const normalizedItems: ScanExportPayload[] = [];
+      for (const raw of body.items) {
+        if (!raw || typeof raw !== "object") continue;
+        const item = raw as Record<string, unknown>;
+        const title = typeof item.title === "string" ? item.title.trim() : "";
+        const sourceUrl = typeof item.sourceUrl === "string" ? item.sourceUrl.trim() : "";
+        if (!title || !sourceUrl) continue;
+        normalizedItems.push({
+          sourceUrl,
+          sourceWebsite: typeof item.sourceWebsite === "string" ? item.sourceWebsite : null,
+          sourceListingId: typeof item.sourceListingId === "string" ? item.sourceListingId : null,
+          adapterName: typeof item.adapterName === "string" ? item.adapterName : null,
+          title,
+          transactionType: typeof item.transactionType === "string" ? item.transactionType : null,
+          propertyTypeCode: typeof item.propertyTypeCode === "string" ? item.propertyTypeCode : null,
+          priceVnd: typeof item.priceVnd === "number" || typeof item.priceVnd === "string" ? item.priceVnd : null,
+          areaSqm: typeof item.areaSqm === "number" || typeof item.areaSqm === "string" ? item.areaSqm : null,
+          fullAddress: typeof item.fullAddress === "string" ? item.fullAddress : null,
+          notes: typeof item.notes === "string" ? item.notes : null,
+          imageUrls: Array.isArray(item.imageUrls)
+            ? (item.imageUrls as unknown[]).filter((u): u is string => typeof u === "string")
+            : [],
+          rawExtracted:
+            item.rawExtracted && typeof item.rawExtracted === "object"
+              ? (item.rawExtracted as Record<string, unknown>)
+              : null,
+        });
+      }
+
+      if (normalizedItems.length === 0) {
+        return reply.status(400).send({
+          ok: false,
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Không có tin hợp lệ nào (thiếu tiêu đề hoặc URL nguồn).",
+          },
+        });
+      }
+
+      const buf = await buildBatchScanExportWorkbook(normalizedItems);
+      const datePart = new Date().toISOString().slice(0, 10);
+      const fileName = `RealEstate_L2_Batch_${datePart}_${normalizedItems.length}tin.xlsx`;
+      reply.header(
+        "Content-Type",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      );
+      reply.header("Content-Disposition", `attachment; filename="${fileName}"`);
+      return reply.status(200).send(buf);
     },
   );
 

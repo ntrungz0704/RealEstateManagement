@@ -154,5 +154,53 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === "EXTENSION_EXPORT_BATCH_XLSX") {
+    const origin = resolveOrigin(message.backendOrigin);
+    getSession()
+      .then(async (session) => {
+        if (!session?.token) {
+          sendResponse({
+            ok: false,
+            error: "Chưa đăng nhập Extension. Vui lòng đăng nhập tài khoản CRM ở trên.",
+          });
+          return;
+        }
+        const res = await fetch(`${origin}/api/v1/collection/export-batch-xlsx`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.token}`,
+          },
+          body: JSON.stringify({ items: message.items }),
+        });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => null);
+          sendResponse({
+            ok: false,
+            error: errData?.error?.message ?? `Xuất Excel thất bại (HTTP ${res.status}).`,
+          });
+          return;
+        }
+        const buf = await res.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let binary = "";
+        for (let i = 0; i < bytes.byteLength; i++) {
+          binary += String.fromCharCode(bytes[i]);
+        }
+        sendResponse({
+          ok: true,
+          base64: btoa(binary),
+          fileName: `RealEstate_L2_Batch_${new Date().toISOString().slice(0, 10)}_${message.items.length}tin.xlsx`,
+        });
+      })
+      .catch(() => {
+        sendResponse({
+          ok: false,
+          error: `Không thể kết nối tới backend cục bộ (${origin}).`,
+        });
+      });
+    return true;
+  }
+
   return false;
 });

@@ -57,7 +57,14 @@
     </div>
 
     <div id="siteInfo" class="meta">Đang kiểm tra trang hiện tại...</div>
-    <button id="btnExtract" class="btn-primary">Trích xuất tin đăng này</button>
+    <button id="btnExtract" class="btn-primary">Trích xuất 1 tin chi tiết (L1)</button>
+    <button id="btnExtractBatch" class="btn-outline">Quét danh sách trang này (L2 — tối đa 20 tin)</button>
+
+    <div id="batchBox" class="box hidden">
+      <div id="batchSummary" class="meta" style="font-weight:600;"></div>
+      <div id="batchList" style="max-height:180px; overflow-y:auto; font-size:12px; border-top:1px solid #e2e8f0; padding-top:6px;"></div>
+      <button id="btnExportBatch" class="btn-success">Xuất Excel (.xlsx) các tin đã chọn</button>
+    </div>
 
     <div id="errorBox" class="err hidden"></div>
     <div id="warnBox" class="warn hidden"></div>

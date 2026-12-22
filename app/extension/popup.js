@@ -283,3 +283,107 @@ el("btnOpenProperty").addEventListener("click", () => {
     chrome.tabs.create({ url: lastPropertyUrl });
   }
 });
+
+// WP-WEB-02 (L2): Listing Page Card Extraction & Batch Excel Export
+let currentBatchItems = [];
+
+el("btnExtractBatch").addEventListener("click", async () => {
+  clearMessages();
+  el("previewBox").classList.add("hidden");
+  el("confirmBox").classList.add("hidden");
+  el("batchBox").classList.add("hidden");
+  setState("Đang quét L2", "badge-working");
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id) {
+      showError("Không xác định được tab hiện tại.");
+      return;
+    }
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ["adapters.js"],
+    });
+    const [{ result }] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: () => window.__REM_EXTRACT_LISTING_PAGE__(20),
+    });
+
+    if (!result || !result.supported) {
+      showError(result?.error ?? "Trang hiện tại không hỗ trợ quét danh sách L2.");
+      return;
+    }
+    if (!result.items || result.items.length === 0) {
+      showError("Không tìm thấy thẻ tin BĐS nào trên trang này (hãy mở trang danh sách/tìm kiếm).");
+      return;
+    }
+
+    currentBatchItems = result.items;
+    el("batchSummary").textContent =
+      `Tìm thấy ${currentBatchItems.length} tin trên trang (${result.adapterName})${result.failedCards ? ` • ${result.failedCards} thẻ bỏ qua` : ""}`;
+
+    const listEl = el("batchList");
+    listEl.innerHTML = "";
+    currentBatchItems.forEach((item, idx) => {
+      const row = document.createElement("label");
+      row.style.display = "flex";
+      row.style.alignItems = "flex-start";
+      row.style.gap = "6px";
+      row.style.marginBottom = "6px";
+      row.style.fontWeight = "400";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = true;
+      cb.dataset.idx = String(idx);
+      cb.style.width = "auto";
+      const span = document.createElement("span");
+      span.textContent = `${idx + 1}. ${item.title}${item.rawExtracted?.priceText ? ` (${item.rawExtracted.priceText})` : ""}`;
+      row.appendChild(cb);
+      row.appendChild(span);
+      listEl.appendChild(row);
+    });
+
+    el("batchBox").classList.remove("hidden");
+    setState("Cần kiểm tra", "badge-review");
+  } catch (err) {
+    showError(err instanceof Error ? err.message : "Không thể quét danh sách L2.");
+  }
+});
+
+el("btnExportBatch").addEventListener("click", () => {
+  clearMessages();
+  const checked = Array.from(el("batchList").querySelectorAll("input[type='checkbox']:checked"))
+    .map((cb) => currentBatchItems[Number(cb.dataset.idx)])
+    .filter(Boolean);
+  if (checked.length === 0) {
+    showError("Vui lòng chọn ít nhất 1 tin để xuất Excel.");
+    return;
+  }
+  setState("Đang xuất Excel", "badge-working");
+  chrome.runtime.sendMessage(
+    { type: "EXTENSION_EXPORT_BATCH_XLSX", items: checked },
+    (res) => {
+      if (!res?.ok || !res.base64) {
+        showError(res?.error ?? "Xuất Excel L2 thất bại.");
+        return;
+      }
+      const bin = atob(res.base64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const blob = new Blob([bytes], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      const dlUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = dlUrl;
+      a.download = res.fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(dlUrl);
+      setState("Đã gửi", "badge-done");
+      el("resultBox").textContent =
+        `Đã xuất thành công ${checked.length} tin ra file ${res.fileName}! Bạn có thể nạp thẳng vào /collection/import.`;
+      el("resultBox").classList.remove("hidden");
+    },
+  );
+});
