@@ -1,0 +1,12 @@
+# Open Decisions Register (`OPEN_DECISIONS_REGISTER`)
+
+> **Governance Rule:** All decisions below remain **`OPEN`** until explicitly approved by the Project Owner. Agent recommendations are advisory only.
+
+| ID | Question / Decision Title | Context | Options | Recommended Option | Impact & Risks | Blocking WPs | Status | Owner | Approval Date |
+|---|---|---|---|---|---|---|---|---|---|
+| **OD-GOV-01** | First 1–2 target websites for `WP-WEB-01C` | `WP-08` only has `generic-html.adapter.ts` | P1 `Batdongsan.com.vn`, P2 `Nhà Tốt`, P3 `Alonhadat.com.vn`, P4 `Muaban.net` | Top 1–2 domains with clearest public HTML/JSON-LD structure | Determines adapter effort & anti-bot exposure | `WP-WEB-01C` | `OPEN` | Project Owner | — |
+| **OD-GOV-02** | Excel file formats supported in `WP-EXCEL-02A` | `exceljs` + `papaparse` already installed | (A) `.xlsx` + `.csv` only; (B) Add legacy `.xls` parser | **(A)** `.xlsx` + `.csv` only | Avoids SheetJS CVE & licensing friction | `WP-EXCEL-02A` | `OPEN` | Project Owner | — |
+| **OD-GOV-03** | Image permission evidence minimum standard | External images default to `PERMISSION_REQUIRED` | (A) Structured license/source evidence + actor + timestamp; (B) Simple checkbox | **(A)** Structured evidence + expiration/conditions | Protects legal compliance for commercial reuse | `WP-IMAGE-01G`, `01H` | `OPEN` | Project Owner | — |
+| **OD-GOV-04** | Multi-participant commission model (`WP-FIN-02`) | `deal_commissions` currently has single aggregate `split_out_vnd` | (A) 100% allocation table summing to `expectedGrossVnd` (broker + co-brokers); (B) External co-brokers only summing to `splitOutVnd` | **(A)** Full 100% allocation table | Ensures airtight per-person settlement & reconciliation | `WP-FIN-02` | `OPEN` | Project Owner | — |
+| **OD-GOV-05** | Automation approval boundaries (`WP-AUTO-01`) | No event-driven automation exists yet | Confirm which events auto-compute vs. queue for human review | Auto-compute read-only metrics; human-approve all outbound/mutating actions | Prevents unintended merges, messages, or overwrites | `WP-AUTO-01..04` | `OPEN` | Project Owner | — |
+| **OD-GOV-06** | Cleanup of untracked `node_modules.corrupted*` | Two corrupted `node_modules` dirs sit untracked in repo root | (A) Delete after impact check; (B) Leave untouched | **(A)** Delete after Owner confirmation | Eliminates `git status` warning on unreadable jsdom subdir | Repo Hygiene | `OPEN` | Project Owner | — |
