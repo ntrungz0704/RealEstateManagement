@@ -38,7 +38,8 @@ const ALLOWED_LOCAL_ORIGINS = new Set([
 ]);
 
 function isAllowedExtensionOrigin(origin: string | undefined): boolean {
-  if (!origin) return true;
+  // Fail closed: missing or empty Origin is rejected by default
+  if (!origin || !origin.trim()) return false;
   if (ALLOWED_LOCAL_ORIGINS.has(origin)) return true;
   try {
     const parsed = new URL(origin);
@@ -46,19 +47,24 @@ function isAllowedExtensionOrigin(origin: string | undefined): boolean {
       parsed.protocol === "chrome-extension:" ||
       parsed.protocol === "moz-extension:"
     ) {
+      // Exact protocol + hostname only (no unexpected port/path)
+      if (parsed.port || (parsed.pathname && parsed.pathname !== "/")) {
+        return false;
+      }
       const extId = parsed.hostname.toLowerCase();
       if (!/^[a-z0-9-]{8,64}$/.test(extId)) return false;
+
+      // Fail closed when ALLOWED_EXTENSION_IDS is missing, empty, or invalid
       const allowlistRaw = process.env.ALLOWED_EXTENSION_IDS?.trim();
-      if (allowlistRaw) {
-        const allowed = new Set(
-          allowlistRaw
-            .split(",")
-            .map((s) => s.trim().toLowerCase())
-            .filter(Boolean),
-        );
-        return allowed.has(extId);
-      }
-      return true;
+      if (!allowlistRaw) return false;
+      const allowed = new Set(
+        allowlistRaw
+          .split(",")
+          .map((s) => s.trim().toLowerCase())
+          .filter((s) => /^[a-z0-9-]{8,64}$/.test(s)),
+      );
+      if (allowed.size === 0) return false;
+      return allowed.has(extId);
     }
     return false;
   } catch {

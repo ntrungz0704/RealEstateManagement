@@ -11,6 +11,7 @@ import {
   parseImportFile,
   suggestColumnMappings,
 } from "../src/modules/import/import.parser.js";
+import { normalizePriceVnd } from "../src/modules/import/import.normalizer.js";
 
 describe("WP-WEB-01C & WP-EXT-01/02 — BatdongsanAdapter, Extension Ingest & Manifest V3 Security", () => {
   const bdsAdapter = new BatdongsanAdapter();
@@ -92,6 +93,7 @@ describe("WP-WEB-01C & WP-EXT-01/02 — BatdongsanAdapter, Extension Ingest & Ma
       ADMIN_PASSWORD: "TestPassword123!",
     };
     const built = await buildApp({ env, logger: false });
+    const prevAllow = process.env.ALLOWED_EXTENSION_IDS;
 
     try {
       // 1. Unauthenticated -> 401
@@ -122,7 +124,109 @@ describe("WP-WEB-01C & WP-EXT-01/02 — BatdongsanAdapter, Extension Ingest & Ma
       ).split(";")[0]!;
       expect(setupRes.statusCode).toBe(201);
 
-      // 2. Disallowed cross-origin -> 403 FORBIDDEN_ORIGIN
+      // 2a. Missing Origin -> 403 FORBIDDEN_ORIGIN (fail closed)
+      const missingOrigin = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/collection/extension-ingest",
+        headers: { cookie },
+        payload: {
+          sourceUrl: "https://www.nhatot.com/123.htm",
+          adapterId: "nhatot-ext-v1",
+          adapterName: "Nhà Tốt (Extension)",
+          extracted: { title: "Test" },
+        },
+      });
+      expect(missingOrigin.statusCode).toBe(403);
+      expect(missingOrigin.json().error.code).toBe("FORBIDDEN_ORIGIN");
+
+      // 2b. Malformed Origin -> 403 FORBIDDEN_ORIGIN
+      const malformedOrigin = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/collection/extension-ingest",
+        headers: { cookie, origin: "not-a-valid-origin" },
+        payload: {
+          sourceUrl: "https://www.nhatot.com/123.htm",
+          adapterId: "nhatot-ext-v1",
+          adapterName: "Nhà Tốt (Extension)",
+          extracted: { title: "Test" },
+        },
+      });
+      expect(malformedOrigin.statusCode).toBe(403);
+
+      // 2c. Missing ALLOWED_EXTENSION_IDS -> fail closed for chrome-extension://
+      delete process.env.ALLOWED_EXTENSION_IDS;
+      const noAllowlist = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/collection/extension-ingest",
+        headers: { cookie, origin: "chrome-extension://abcdefghijklmnop" },
+        payload: {
+          sourceUrl: "https://www.nhatot.com/123.htm",
+          adapterId: "nhatot-ext-v1",
+          adapterName: "Nhà Tốt (Extension)",
+          extracted: { title: "Test" },
+        },
+      });
+      expect(noAllowlist.statusCode).toBe(403);
+
+      // 2d. Empty ALLOWED_EXTENSION_IDS -> fail closed
+      process.env.ALLOWED_EXTENSION_IDS = "   ";
+      const emptyAllowlist = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/collection/extension-ingest",
+        headers: { cookie, origin: "chrome-extension://abcdefghijklmnop" },
+        payload: {
+          sourceUrl: "https://www.nhatot.com/123.htm",
+          adapterId: "nhatot-ext-v1",
+          adapterName: "Nhà Tốt (Extension)",
+          extracted: { title: "Test" },
+        },
+      });
+      expect(emptyAllowlist.statusCode).toBe(403);
+
+      // Register one exact extension ID
+      process.env.ALLOWED_EXTENSION_IDS = "abcdefghijklmnop";
+
+      // 2e. Unknown Chrome & Mozilla Extension IDs -> 403
+      const unknownChrome = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/collection/extension-ingest",
+        headers: { cookie, origin: "chrome-extension://zzzzzzzzzzzzzzzz" },
+        payload: {
+          sourceUrl: "https://www.nhatot.com/123.htm",
+          adapterId: "nhatot-ext-v1",
+          adapterName: "Nhà Tốt (Extension)",
+          extracted: { title: "Test" },
+        },
+      });
+      expect(unknownChrome.statusCode).toBe(403);
+
+      const unknownMoz = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/collection/extension-ingest",
+        headers: { cookie, origin: "moz-extension://zzzzzzzzzzzzzzzz" },
+        payload: {
+          sourceUrl: "https://www.nhatot.com/123.htm",
+          adapterId: "nhatot-ext-v1",
+          adapterName: "Nhà Tốt (Extension)",
+          extracted: { title: "Test" },
+        },
+      });
+      expect(unknownMoz.statusCode).toBe(403);
+
+      // 2f. Wrong local origin (port 9999) & external origin -> 403
+      const wrongLocal = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/collection/extension-ingest",
+        headers: { cookie, origin: "http://localhost:9999" },
+        payload: {
+          sourceUrl: "https://www.nhatot.com/123.htm",
+          adapterId: "nhatot-ext-v1",
+          adapterName: "Nhà Tốt (Extension)",
+          extracted: { title: "Test" },
+        },
+      });
+      expect(wrongLocal.statusCode).toBe(403);
+
       const badOrigin = await built.app.inject({
         method: "POST",
         url: "/api/v1/collection/extension-ingest",
@@ -137,7 +241,21 @@ describe("WP-WEB-01C & WP-EXT-01/02 — BatdongsanAdapter, Extension Ingest & Ma
       expect(badOrigin.statusCode).toBe(403);
       expect(badOrigin.json().error.code).toBe("FORBIDDEN_ORIGIN");
 
-      // 3. Valid chrome-extension origin -> 200 through Canonical Ingestion
+      // 2g. Exact allowed local origin (http://localhost:5173) -> 200
+      const okLocal = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/collection/extension-ingest",
+        headers: { cookie, origin: "http://localhost:5173" },
+        payload: {
+          sourceUrl: "https://www.nhatot.com/123.htm",
+          adapterId: "nhatot-ext-v1",
+          adapterName: "Nhà Tốt (Extension)",
+          extracted: { title: "Local Origin Test" },
+        },
+      });
+      expect(okLocal.statusCode).toBe(200);
+
+      // 3. Valid registered chrome-extension origin -> 200 through Canonical Ingestion
       const okRes = await built.app.inject({
         method: "POST",
         url: "/api/v1/collection/extension-ingest",
@@ -202,6 +320,11 @@ describe("WP-WEB-01C & WP-EXT-01/02 — BatdongsanAdapter, Extension Ingest & Ma
       expect(unsupportedRes.statusCode).toBe(400);
       expect(unsupportedRes.json().error.code).toBe("UNSUPPORTED_WEBSITE");
     } finally {
+      if (prevAllow === undefined) {
+        delete process.env.ALLOWED_EXTENSION_IDS;
+      } else {
+        process.env.ALLOWED_EXTENSION_IDS = prevAllow;
+      }
       await built.app.close();
       try {
         fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -209,6 +332,36 @@ describe("WP-WEB-01C & WP-EXT-01/02 — BatdongsanAdapter, Extension Ingest & Ma
         // Windows SQLite handle release delay
       }
     }
+  });
+
+  it("validates price normalization across Vietnamese, numeric, ambiguous, empty, and negative values", () => {
+    expect(normalizePriceVnd("5 tỷ").value).toBe(5_000_000_000);
+    expect(normalizePriceVnd("6500 triệu").value).toBe(6_500_000_000);
+    expect(normalizePriceVnd("6,5 tỷ").value).toBe(6_500_000_000);
+    expect(normalizePriceVnd("10.5 tỷ").value).toBe(10_500_000_000);
+    expect(normalizePriceVnd("6.500.000.000").value).toBe(6_500_000_000);
+    expect(normalizePriceVnd("").value).toBeNull();
+    expect(normalizePriceVnd("").error).toBeUndefined();
+    expect(normalizePriceVnd("-5 tỷ").value).toBeNull();
+    expect(normalizePriceVnd("-5 tỷ").error).toBeDefined();
+    expect(normalizePriceVnd("Thỏa thuận").value).toBeNull();
+    // Ambiguous "6.500" must not fabricate 6.5B VND
+    expect(normalizePriceVnd("6.500").value).not.toBe(6_500_000_000);
+  });
+
+  it("background.js restricts backend origin to exact local allowlist (cannot send credentials externally)", () => {
+    const bgPath = path.resolve(
+      import.meta.dirname,
+      "..",
+      "..",
+      "extension",
+      "background.js",
+    );
+    const bgCode = fs.readFileSync(bgPath, "utf8");
+    expect(bgCode).toContain("ALLOWED_BACKEND_ORIGINS");
+    expect(bgCode).toContain('"http://127.0.0.1:3001"');
+    expect(bgCode).toContain('"http://localhost:3001"');
+    expect(bgCode).not.toContain("backendOrigin.startsWith(");
   });
 
   it("sanitizes Excel formula injection in scan export and parses diverse CSV/Excel fixtures safely", async () => {

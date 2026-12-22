@@ -34,8 +34,14 @@ Mọi kênh thu thập (Web Scanner, Browser Extension, Excel/CSV) đều đi qu
 1. Mở `chrome://extensions` (Chrome) hoặc `edge://extensions` (Edge).
 2. Bật **Developer mode** (Chế độ dành cho nhà phát triển).
 3. Chọn **Load unpacked** (Tải tiện ích đã giải nén) → chọn thư mục `E:\RealEstateManagement\app\extension`.
-4. Đăng nhập vào ứng dụng RealEstate CRM tại `http://localhost:5173`.
-5. Mở tin đăng trên `nhatot.com` hoặc `batdongsan.com.vn` → bấm biểu tượng Extension → **Trích xuất tin đăng này** → kiểm tra/chỉnh sửa → **Gửi về RealEstate CRM (Kiểm tra trùng)**.
+4. Sao chép **Extension ID** hiển thị trên thẻ Extension và khai báo vào biến môi trường backend `ALLOWED_EXTENSION_IDS=<extension-id>` (bắt buộc — backend mặc định **fail-closed** từ chối mọi Extension ID chưa đăng ký).
+5. Đăng nhập vào ứng dụng RealEstate CRM tại `http://localhost:5173`.
+6. Mở tin đăng trên `nhatot.com` hoặc `batdongsan.com.vn` → bấm biểu tượng Extension → **Trích xuất tin đăng này** → kiểm tra/chỉnh sửa → **Gửi về RealEstate CRM (Kiểm tra trùng)**.
+
+### Mô hình xác thực & tin cậy của Extension
+- `background.js` gửi yêu cầu tới đúng origin cục bộ được phép (`http://127.0.0.1:3001` hoặc `http://localhost:3001`) với `credentials: "include"` để đính kèm cookie phiên `HttpOnly` do trình duyệt quản lý tới backend cục bộ.
+- Extension **không đọc** `document.cookie`, mật khẩu hay token của trang web bất động sản, và **không bao giờ** gửi cookie ra máy chủ bên ngoài.
+- Backend yêu cầu đồng thời: phiên đăng nhập hợp lệ (`authGuard`), `Origin` bắt buộc (thiếu/sai định dạng → `403 FORBIDDEN_ORIGIN`), Extension ID nằm trong `ALLOWED_EXTENSION_IDS`, và tên miền `sourceUrl` khớp với `adapterId` (`ADAPTER_HOST_MISMATCH`).
 
 ---
 
