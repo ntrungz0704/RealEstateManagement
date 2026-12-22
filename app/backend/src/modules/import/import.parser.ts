@@ -79,6 +79,16 @@ const HEADER_SUGGESTION_MAP: Record<string, ImportTargetField> = {
   "đường dẫn": "externalUrl",
   url: "externalUrl",
   external_url: "externalUrl",
+  "link ảnh": "imageUrls",
+  "link anh": "imageUrls",
+  "url ảnh": "imageUrls",
+  "url anh": "imageUrls",
+  "hình ảnh": "imageUrls",
+  "hinh anh": "imageUrls",
+  "image urls": "imageUrls",
+  "image url": "imageUrls",
+  image_urls: "imageUrls",
+  images: "imageUrls",
 };
 
 export function suggestColumnMappings(
