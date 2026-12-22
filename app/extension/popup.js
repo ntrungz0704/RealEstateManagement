@@ -108,10 +108,17 @@ el("btnLogout").addEventListener("click", () => {
           const safeMax = Math.min(remaining, 10);
           el("l3MaxPages").max = String(safeMax);
           el("l3MaxPages").value = String(Math.min(3, safeMax));
-          el("l3PageInfo").textContent =
-            pg.cardsOnPage > 0
-              ? `Trang ${pg.currentPage} / ${total} trang (phát hiện ~${pg.cardsOnPage} tin trên trang này — chọn quét 1..${safeMax} trang)`
-              : `Trang ${pg.currentPage} / ${total} trang (mở trang danh sách để quét L2/L3)`;
+          if (pg.cardsOnPage === 0 && host.includes("batdongsan.com.vn")) {
+            el("l3CategorySelect").classList.remove("hidden");
+            el("l3MaxPages").max = "10";
+            el("l3MaxPages").value = "3";
+            el("l3PageInfo").textContent =
+              "Bạn đang ở Trang chủ — chọn chuyên mục con bên dưới rồi bấm Bắt đầu quét:";
+          } else {
+            el("l3CategorySelect").classList.add("hidden");
+            el("l3PageInfo").textContent =
+              `Trang ${pg.currentPage} / ${total} trang (phát hiện ~${pg.cardsOnPage} tin trên trang này — chọn quét 1..${safeMax} trang)`;
+          }
         }
       } catch {
         el("l3PageInfo").textContent = "Chọn số trang muốn quét (1..10 trang/lần).";
@@ -500,8 +507,12 @@ el("btnStartL3").addEventListener("click", async () => {
     return;
   }
 
+  const startUrl = !el("l3CategorySelect").classList.contains("hidden")
+    ? el("l3CategorySelect").value
+    : null;
+
   chrome.runtime.sendMessage(
-    { type: "L3_START", tabId: tab.id, maxPages },
+    { type: "L3_START", tabId: tab.id, maxPages, startUrl },
     (res) => {
       if (!res?.ok) {
         showError(res?.error ?? "Không thể bắt đầu quét L3.");

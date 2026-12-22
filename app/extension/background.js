@@ -5,6 +5,15 @@ const ALLOWED_BACKEND_ORIGINS = new Set([
 ]);
 const SESSION_KEY = "rem_ext_session";
 
+const l3Job = {
+  running: false,
+  stopRequested: false,
+  currentPage: 0,
+  maxPages: 0,
+  statusText: "",
+  items: [],
+};
+
 function resolveOrigin(backendOrigin) {
   return typeof backendOrigin === "string" &&
     ALLOWED_BACKEND_ORIGINS.has(backendOrigin)
@@ -226,25 +235,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (message.type === "L3_START") {
     if (l3Job.running) {
-      sendResponse({ ok: false, error: "Đang có tiến trình quét L3 chạy." });
+      sendResponse({ ok: false, error: "Đang có tiến trình quét chạy." });
       return false;
     }
-    runL3BackgroundJob(message.tabId, message.maxPages);
+    runL3BackgroundJob(message.tabId, message.maxPages, message.startUrl);
     sendResponse({ ok: true });
     return false;
   }
 
   return false;
 });
-
-const l3Job = {
-  running: false,
-  stopRequested: false,
-  currentPage: 0,
-  maxPages: 0,
-  statusText: "",
-  items: [],
-};
 
 function waitTabComplete(tabId, timeoutMs = 15000) {
   return new Promise((resolve) => {
@@ -265,7 +265,7 @@ function waitTabComplete(tabId, timeoutMs = 15000) {
   });
 }
 
-async function runL3BackgroundJob(tabId, maxPagesInput) {
+async function runL3BackgroundJob(tabId, maxPagesInput, startUrl) {
   const maxPages = Math.min(Math.max(Number(maxPagesInput) || 3, 1), 10);
   l3Job.running = true;
   l3Job.stopRequested = false;
@@ -275,6 +275,12 @@ async function runL3BackgroundJob(tabId, maxPagesInput) {
   const seenKeys = new Set();
 
   try {
+    if (typeof startUrl === "string" && startUrl.startsWith("https://")) {
+      l3Job.statusText = `Đang mở chuyên mục ${startUrl}...`;
+      await chrome.tabs.update(tabId, { url: startUrl });
+      await waitTabComplete(tabId);
+    }
+
     for (let page = 1; page <= maxPages; page++) {
       if (l3Job.stopRequested) break;
       l3Job.currentPage = page;
