@@ -531,6 +531,16 @@ export const propertyImages = sqliteTable("property_images", {
   retentionPermission: text("retention_permission")
     .notNull()
     .default("NOT_ALLOWED"),
+  commercialReusePermission: text("commercial_reuse_permission")
+    .notNull()
+    .default("NOT_ALLOWED"),
+  permissionConditionsJson: text("permission_conditions_json"),
+  permissionEvidence: text("permission_evidence"),
+  permissionRecordedBy: text("permission_recorded_by"),
+  permissionRecordedAt: text("permission_recorded_at"),
+  permissionExpiresAt: text("permission_expires_at"),
+  lastFetchStatus: text("last_fetch_status").notNull().default("NEVER"),
+  lastFetchError: text("last_fetch_error"),
   attributionText: text("attribution_text"),
   lastCheckedAt: text("last_checked_at"),
   createdAt: text("created_at").notNull(),
