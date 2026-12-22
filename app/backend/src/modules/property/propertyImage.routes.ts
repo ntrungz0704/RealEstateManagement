@@ -126,7 +126,8 @@ export function registerPropertyImageRoutes(
           variant,
         });
         reply.header("Content-Type", result.mimeType);
-        reply.header("Cache-Control", "private, max-age=300");
+        reply.header("Cache-Control", "no-store, no-cache, must-revalidate");
+        reply.header("Pragma", "no-cache");
         reply.header("X-Thumbnail-Cache", result.cacheHit ? "HIT" : "MISS");
         return reply.status(200).send(result.buffer);
       } catch (err) {
