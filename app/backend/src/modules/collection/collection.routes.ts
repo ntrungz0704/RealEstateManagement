@@ -9,6 +9,69 @@ import {
 import { buildScanExportWorkbook } from "./scanExport.service.js";
 import { UrlSecurityError } from "./url-security.js";
 
+const extensionIngestSchema = z.object({
+  sourceUrl: z.string().url("URL nguồn không hợp lệ."),
+  adapterId: z.string().min(1).max(64),
+  adapterName: z.string().min(1).max(128),
+  sourceId: z.string().nullable().optional(),
+  extracted: z.object({
+    sourceListingId: z.string().max(128).nullable().optional(),
+    title: z.string().max(500).nullable().optional(),
+    priceRaw: z.string().max(128).nullable().optional(),
+    areaRaw: z.string().max(64).nullable().optional(),
+    addressRaw: z.string().max(500).nullable().optional(),
+    provinceRaw: z.string().max(128).nullable().optional(),
+    districtRaw: z.string().max(128).nullable().optional(),
+    wardRaw: z.string().max(128).nullable().optional(),
+    transactionTypeRaw: z.string().max(64).nullable().optional(),
+    propertyTypeRaw: z.string().max(64).nullable().optional(),
+    description: z.string().max(10000).nullable().optional(),
+    imageUrls: z.array(z.string().max(2048)).max(20).optional(),
+  }),
+});
+
+const ALLOWED_LOCAL_ORIGINS = new Set([
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "http://localhost:3001",
+  "http://127.0.0.1:3001",
+]);
+
+function isAllowedExtensionOrigin(origin: string | undefined): boolean {
+  // Fail closed: missing or empty Origin is rejected by default
+  if (!origin || !origin.trim()) return false;
+  if (ALLOWED_LOCAL_ORIGINS.has(origin)) return true;
+  try {
+    const parsed = new URL(origin);
+    if (
+      parsed.protocol === "chrome-extension:" ||
+      parsed.protocol === "moz-extension:"
+    ) {
+      // Exact protocol + hostname only (no unexpected port/path)
+      if (parsed.port || (parsed.pathname && parsed.pathname !== "/")) {
+        return false;
+      }
+      const extId = parsed.hostname.toLowerCase();
+      if (!/^[a-z0-9-]{8,64}$/.test(extId)) return false;
+
+      // Fail closed when ALLOWED_EXTENSION_IDS is missing, empty, or invalid
+      const allowlistRaw = process.env.ALLOWED_EXTENSION_IDS?.trim();
+      if (!allowlistRaw) return false;
+      const allowed = new Set(
+        allowlistRaw
+          .split(",")
+          .map((s) => s.trim().toLowerCase())
+          .filter((s) => /^[a-z0-9-]{8,64}$/.test(s)),
+      );
+      if (allowed.size === 0) return false;
+      return allowed.has(extId);
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 const scanSchema = z.object({
   url: z.string().min(1, "Vui lòng nhập URL."),
   sourceId: z.string().nullable().optional(),
@@ -49,6 +112,55 @@ export function registerCollectionRoutes(
   authService: AuthService,
 ): void {
   const authGuard = createRequireAuth(authService);
+
+  app.post(
+    "/api/v1/collection/extension-ingest",
+    { preHandler: authGuard },
+    async (request, reply) => {
+      const origin = request.headers.origin;
+      if (!isAllowedExtensionOrigin(origin)) {
+        return reply.status(403).send({
+          ok: false,
+          error: {
+            code: "FORBIDDEN_ORIGIN",
+            message: "Origin không được phép gửi dữ liệu thu thập.",
+          },
+        });
+      }
+
+      const parsed = extensionIngestSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({
+          ok: false,
+          error: {
+            code: "VALIDATION_ERROR",
+            message:
+              parsed.error.issues[0]?.message ??
+              "Dữ liệu từ Browser Extension không hợp lệ.",
+          },
+        });
+      }
+
+      try {
+        const result = await collectionService.ingestFromExtension(parsed.data);
+        return reply.status(200).send({ ok: true, data: result });
+      } catch (err: unknown) {
+        if (err instanceof UrlSecurityError || err instanceof CollectionError) {
+          return reply.status(err.statusCode).send({
+            ok: false,
+            error: { code: err.code, message: err.message },
+          });
+        }
+        return reply.status(500).send({
+          ok: false,
+          error: {
+            code: "EXTENSION_INGEST_FAILED",
+            message: "Không thể xử lý dữ liệu từ Browser Extension.",
+          },
+        });
+      }
+    },
+  );
 
   app.post(
     "/api/v1/collection/scan",

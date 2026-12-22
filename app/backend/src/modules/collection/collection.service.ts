@@ -24,6 +24,7 @@ import {
 } from "./adapter.interface.js";
 import { GenericHtmlAdapter } from "./generic-html.adapter.js";
 import { NhaTotAdapter } from "./nhatot.adapter.js";
+import { BatdongsanAdapter } from "./batdongsan.adapter.js";
 import {
   normalizeExtractedListing,
   type NormalizedCollectedProperty,
@@ -115,6 +116,7 @@ export class CollectionService {
   ) {
     this.registry = new AdapterRegistry(new GenericHtmlAdapter());
     this.registry.register(new NhaTotAdapter());
+    this.registry.register(new BatdongsanAdapter());
   }
 
   getAdapterRegistry(): AdapterRegistry {
@@ -158,6 +160,214 @@ export class CollectionService {
       result,
       expiresAt: now + 10 * 60 * 1000, // 10 minutes
     });
+  }
+
+  async ingestFromExtension(input: {
+    sourceUrl: string;
+    adapterId: string;
+    adapterName: string;
+    sourceId?: string | null;
+    extracted: {
+      sourceListingId?: string | null;
+      title?: string | null;
+      priceRaw?: string | null;
+      areaRaw?: string | null;
+      addressRaw?: string | null;
+      provinceRaw?: string | null;
+      districtRaw?: string | null;
+      wardRaw?: string | null;
+      transactionTypeRaw?: string | null;
+      propertyTypeRaw?: string | null;
+      description?: string | null;
+      imageUrls?: string[];
+    };
+  }): Promise<ScanUrlResult> {
+    const parsedUrl = validatePublicUrl(input.sourceUrl);
+    if (parsedUrl.protocol !== "https:") {
+      throw new UrlSecurityError(
+        "INVALID_URL",
+        "Chỉ chấp nhận URL công khai sử dụng giao thức HTTPS.",
+        400,
+      );
+    }
+
+    // Server-side adapter <-> source hostname binding (never trust client adapterId blindly)
+    const host = parsedUrl.hostname.toLowerCase().trim().replace(/\.+$/, "");
+    const isHostAllowedForAdapter = (adapterId: string, h: string): boolean => {
+      if (adapterId === "nhatot-ext-v1") {
+        return h === "nhatot.com" || h.endsWith(".nhatot.com") || h === "nha.chotot.com";
+      }
+      if (adapterId === "batdongsan-ext-v1") {
+        return h === "batdongsan.com.vn" || h.endsWith(".batdongsan.com.vn");
+      }
+      return false;
+    };
+    if (input.adapterId !== "nhatot-ext-v1" && input.adapterId !== "batdongsan-ext-v1") {
+      throw new CollectionError(
+        "UNSUPPORTED_WEBSITE",
+        `Adapter "${input.adapterId}" không được hỗ trợ trên máy chủ.`,
+        400,
+      );
+    }
+    if (!isHostAllowedForAdapter(input.adapterId, host)) {
+      throw new CollectionError(
+        "ADAPTER_HOST_MISMATCH",
+        `URL nguồn (${host}) không khớp với adapter đã khai báo (${input.adapterId}).`,
+        400,
+      );
+    }
+
+    const cleanImages = (input.extracted.imageUrls ?? [])
+      .filter((u) => {
+        try {
+          const p = new URL(u);
+          return p.protocol === "https:";
+        } catch {
+          return false;
+        }
+      })
+      .slice(0, 20);
+
+    const extractedListing: RawExtractedListing = {
+      adapterId: input.adapterId,
+      adapterName: input.adapterName,
+      sourceUrl: parsedUrl.toString(),
+      sourceListingId: {
+        value: input.extracted.sourceListingId ?? null,
+        method: input.extracted.sourceListingId ? "semantic-html" : "not-found",
+      },
+      title: {
+        value: input.extracted.title ?? null,
+        method: input.extracted.title ? "semantic-html" : "not-found",
+      },
+      priceRaw: {
+        value: input.extracted.priceRaw ?? null,
+        method: input.extracted.priceRaw ? "semantic-html" : "not-found",
+      },
+      areaRaw: {
+        value: input.extracted.areaRaw ?? null,
+        method: input.extracted.areaRaw ? "semantic-html" : "not-found",
+      },
+      addressRaw: {
+        value: input.extracted.addressRaw ?? null,
+        method: input.extracted.addressRaw ? "semantic-html" : "not-found",
+      },
+      provinceRaw: {
+        value: input.extracted.provinceRaw ?? null,
+        method: input.extracted.provinceRaw ? "semantic-html" : "not-found",
+      },
+      districtRaw: {
+        value: input.extracted.districtRaw ?? null,
+        method: input.extracted.districtRaw ? "semantic-html" : "not-found",
+      },
+      wardRaw: {
+        value: input.extracted.wardRaw ?? null,
+        method: input.extracted.wardRaw ? "semantic-html" : "not-found",
+      },
+      streetRaw: { value: null, method: "not-found" },
+      transactionTypeRaw: {
+        value: input.extracted.transactionTypeRaw ?? null,
+        method: input.extracted.transactionTypeRaw ? "semantic-html" : "not-found",
+      },
+      propertyTypeRaw: {
+        value: input.extracted.propertyTypeRaw ?? null,
+        method: input.extracted.propertyTypeRaw ? "semantic-html" : "not-found",
+      },
+      description: {
+        value: input.extracted.description ?? null,
+        method: input.extracted.description ? "semantic-html" : "not-found",
+      },
+      contactNameRaw: { value: null, method: "not-found" },
+      contactPhoneRaw: { value: null, method: "not-found" },
+      imageUrls: cleanImages,
+    };
+
+    const normalized = normalizeExtractedListing(extractedListing);
+    const hasExtractedData = Boolean(
+      normalized.title ||
+        normalized.priceVnd !== null ||
+        normalized.areaSqm !== null ||
+        normalized.fullAddress,
+    );
+
+    const payloadForDup: NormalizedPropertyPayload = {
+      title: normalized.title ?? "",
+      transactionType: normalized.transactionType ?? "SALE",
+      propertyTypeCode: normalized.propertyTypeCode ?? "TOWNHOUSE",
+      priceVnd: normalized.priceVnd,
+      areaSqm: normalized.areaSqm,
+      addressLine: normalized.fullAddress,
+      ward: normalized.ward,
+      district: normalized.district,
+      province: normalized.province,
+      availabilityStatus: "NEWLY_COLLECTED",
+      verificationStatus: "UNVERIFIED",
+      notes: normalized.notes ?? "",
+      externalUrl: normalized.sourceUrl,
+      customFields: [],
+    };
+
+    const decision = await this.duplicateService.evaluate(
+      payloadForDup,
+      input.sourceId ?? "browser-extension-ingest",
+    );
+
+    let classification: "HIGH" | "MEDIUM" | "LOW" = "LOW";
+    let matchedId: string | null = null;
+    let score: number | null = null;
+    let signals: string[] = [];
+    let reason = "Không phát hiện bất động sản trùng lặp.";
+
+    if (decision.decision === "AUTO_MERGED" && decision.matchedPropertyId) {
+      classification = "HIGH";
+      matchedId = decision.matchedPropertyId;
+      reason =
+        "Độ tương đồng cao (HIGH — TQ-01). Đề xuất liên kết với BĐS hiện có sau khi bạn xác nhận.";
+    } else if (
+      decision.decision === "PENDING_REVIEW" &&
+      decision.candidatePropertyId
+    ) {
+      classification = "MEDIUM";
+      matchedId = decision.candidatePropertyId;
+      score = decision.score ?? null;
+      signals = decision.signals ?? [];
+      reason =
+        decision.reason ??
+        "Phát hiện khả năng trùng lặp mức trung bình (MEDIUM — TQ-01). Cần kiểm tra thủ công.";
+    }
+
+    let candidate: DuplicateCandidateSummary | null = null;
+    if (matchedId) {
+      const [prop] = await this.db
+        .select({
+          propertyId: properties.id,
+          code: properties.code,
+          title: properties.title,
+          priceVnd: properties.priceVnd,
+          areaSqm: properties.areaSqm,
+          availabilityStatus: properties.availabilityStatus,
+        })
+        .from(properties)
+        .where(and(eq(properties.id, matchedId), isNull(properties.deletedAt)))
+        .limit(1);
+      if (prop) candidate = prop;
+    }
+
+    return {
+      finalUrl: parsedUrl.toString(),
+      adapterId: input.adapterId,
+      adapterName: input.adapterName,
+      extracted: extractedListing,
+      normalized,
+      hasExtractedData,
+      duplicate: {
+        classification,
+        score,
+        reason,
+        signals,
+        candidate,
+      },
+    };
   }
 
   async scanUrl(

@@ -46,7 +46,11 @@ const HEADER_SUGGESTION_MAP: Record<string, ImportTargetField> = {
   giá: "priceVnd",
   gia: "priceVnd",
   "giá bán": "priceVnd",
+  "gia ban": "priceVnd",
+  "giá chào": "priceVnd",
+  "gia chao": "priceVnd",
   "giá thuê": "priceVnd",
+  "gia thue": "priceVnd",
   price: "priceVnd",
   "diện tích": "areaSqm",
   "dien tich": "areaSqm",
@@ -166,9 +170,39 @@ function cellToString(val: ExcelJS.CellValue): string {
   return String(val).trim();
 }
 
+function detectHeaderRowIndex(worksheet: ExcelJS.Worksheet): number {
+  const maxScan = Math.min(worksheet.rowCount, 15);
+  let bestRow = 1;
+  let bestScore = -1;
+
+  for (let r = 1; r <= maxScan; r++) {
+    const row = worksheet.getRow(r);
+    const cells: string[] = [];
+    row.eachCell({ includeEmpty: false }, (cell) => {
+      const s = cellToString(cell.value);
+      if (s) cells.push(s);
+    });
+    if (cells.length < 2) continue;
+
+    let aliasHits = 0;
+    for (const c of cells) {
+      if (HEADER_SUGGESTION_MAP[normalizeHeaderKey(c)]) {
+        aliasHits += 1;
+      }
+    }
+    const score = aliasHits * 10 + cells.length;
+    if (score > bestScore) {
+      bestScore = score;
+      bestRow = r;
+    }
+  }
+  return bestRow;
+}
+
 export async function parseImportFile(
   fileName: string,
   buffer: Buffer,
+  options?: { sheetName?: string; headerRow?: number },
 ): Promise<ParsedFileResult> {
   if (!buffer || buffer.length === 0) {
     throw new ImportParseError("IMPORT_EMPTY_FILE", "Tệp tải lên đang trống.");
@@ -199,7 +233,16 @@ export async function parseImportFile(
       );
     }
 
-    const worksheet = workbook.worksheets[0];
+    const availableSheets = workbook.worksheets.map((ws) => ({
+      name: ws.name,
+      rowCount: ws.rowCount,
+      columnCount: ws.columnCount,
+    }));
+
+    const worksheet = options?.sheetName
+      ? workbook.getWorksheet(options.sheetName)
+      : (workbook.worksheets.find((ws) => ws.rowCount > 0) ??
+        workbook.worksheets[0]);
     if (!worksheet || worksheet.rowCount === 0) {
       throw new ImportParseError(
         "IMPORT_EMPTY_FILE",
@@ -207,7 +250,11 @@ export async function parseImportFile(
       );
     }
 
-    const headerRow = worksheet.getRow(1);
+    const headerRowIndex =
+      options?.headerRow && options.headerRow >= 1
+        ? options.headerRow
+        : detectHeaderRowIndex(worksheet);
+    const headerRow = worksheet.getRow(headerRowIndex);
     const rawHeaders: string[] = [];
     headerRow.eachCell({ includeEmpty: true }, (cell, colNumber) => {
       rawHeaders[colNumber - 1] = cellToString(cell.value);
@@ -215,7 +262,7 @@ export async function parseImportFile(
     const headers = validateHeaders(rawHeaders);
 
     const rows: ParsedFileResult["rows"] = [];
-    for (let r = 2; r <= worksheet.rowCount; r++) {
+    for (let r = headerRowIndex + 1; r <= worksheet.rowCount; r++) {
       const row = worksheet.getRow(r);
       const raw: Record<string, string> = {};
       let hasAnyValue = false;
@@ -242,6 +289,9 @@ export async function parseImportFile(
       headers,
       rows,
       suggestedMappings: suggestColumnMappings(headers),
+      selectedSheet: worksheet.name,
+      availableSheets,
+      detectedHeaderRow: headerRowIndex,
     };
   }
 

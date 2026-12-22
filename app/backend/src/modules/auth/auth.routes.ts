@@ -43,13 +43,67 @@ const changePasswordSchema = z.object({
     .max(128, "Mật khẩu mới tối đa 128 ký tự."),
 });
 
+function extractBearerToken(
+  authHeader: string | undefined,
+): { present: boolean; token: string | null } {
+  if (authHeader === undefined) return { present: false, token: null };
+  const trimmed = authHeader.trim();
+  if (!trimmed.startsWith("Bearer ")) {
+    return { present: true, token: null };
+  }
+  const token = trimmed.slice(7).trim();
+  return { present: true, token: token.length > 0 ? token : null };
+}
+
+function isRegisteredExtensionOrigin(origin: string | undefined): boolean {
+  if (!origin || !origin.trim()) return false;
+  try {
+    const parsed = new URL(origin);
+    if (
+      (parsed.protocol !== "chrome-extension:" &&
+        parsed.protocol !== "moz-extension:") ||
+      parsed.port ||
+      (parsed.pathname && parsed.pathname !== "/")
+    ) {
+      return false;
+    }
+    const extId = parsed.hostname.toLowerCase();
+    const allowlistRaw = process.env.ALLOWED_EXTENSION_IDS?.trim();
+    if (!allowlistRaw) return false;
+    const allowed = new Set(
+      allowlistRaw
+        .split(",")
+        .map((s) => s.trim().toLowerCase())
+        .filter((s) => /^[a-z0-9-]{8,64}$/.test(s)),
+    );
+    return allowed.has(extId);
+  } catch {
+    return false;
+  }
+}
+
 export function createRequireAuth(authService: AuthService) {
   return async function requireAuth(
     request: FastifyRequest,
     _reply: FastifyReply,
   ): Promise<void> {
-    const cookies = parseCookieHeader(request.headers.cookie);
-    const token = cookies[SESSION_COOKIE_NAME];
+    const bearer = extractBearerToken(request.headers.authorization);
+    let token: string | undefined;
+    if (bearer.present) {
+      // Prevent auth confusion: if Authorization header is present but invalid/malformed, reject immediately
+      if (!bearer.token) {
+        throw new AuthError(
+          "UNAUTHORIZED",
+          401,
+          "Token xác thực không hợp lệ. Vui lòng đăng nhập lại.",
+        );
+      }
+      token = bearer.token;
+    } else {
+      const cookies = parseCookieHeader(request.headers.cookie);
+      token = cookies[SESSION_COOKIE_NAME];
+    }
+
     const user = await authService.validateSession(token);
     if (!user) {
       throw new AuthError(
@@ -104,9 +158,37 @@ export function registerAuthRoutes(
     return reply.status(200).send({ data: { user } });
   });
 
+  app.post("/api/v1/auth/extension-login", async (request, reply) => {
+    if (!isRegisteredExtensionOrigin(request.headers.origin)) {
+      return reply.status(403).send({
+        ok: false,
+        error: {
+          code: "FORBIDDEN_ORIGIN",
+          message: "Extension ID chưa được đăng ký trong ALLOWED_EXTENSION_IDS.",
+        },
+      });
+    }
+    const body = loginSchema.parse(request.body);
+    const { user, token, maxAgeSeconds } = await authService.login(
+      body.username,
+      body.password,
+    );
+    const expiresAt = new Date(Date.now() + maxAgeSeconds * 1000).toISOString();
+    return reply.status(200).send({
+      ok: true,
+      data: { user, token, expiresAt },
+    });
+  });
+
   app.post("/api/v1/auth/logout", async (request, reply) => {
+    const bearer = extractBearerToken(request.headers.authorization);
     const cookies = parseCookieHeader(request.headers.cookie);
-    await authService.logout(cookies[SESSION_COOKIE_NAME]);
+    if (bearer.token) {
+      await authService.logout(bearer.token);
+    }
+    if (cookies[SESSION_COOKIE_NAME]) {
+      await authService.logout(cookies[SESSION_COOKIE_NAME]);
+    }
     reply.header("Set-Cookie", buildClearSessionCookie());
     return reply.status(200).send({ data: { loggedOut: true } });
   });

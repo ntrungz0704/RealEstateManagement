@@ -40,6 +40,14 @@ const VALID_PROPERTY_TYPE_CODES = new Set([
   "OTHER",
 ]);
 
+function sanitizeFormulaCell(val: string | null | undefined): string {
+  const s = val ?? "";
+  if (/^[=+\-@\t\r]/.test(s)) {
+    return `'${s}`;
+  }
+  return s;
+}
+
 function parsePositiveNumber(val: unknown): number | null {
   if (val === null || val === undefined || val === "") return null;
   const num = typeof val === "number" ? val : Number(val);
@@ -142,17 +150,17 @@ export async function buildScanExportWorkbook(
     { header: "Cảnh báo dữ liệu", key: "warnings", width: 45 },
   ];
   wsProps.addRow({
-    title: payload.title,
+    title: sanitizeFormulaCell(payload.title),
     transactionType: normalizedTxLabel,
     propertyTypeCode: normalizedPropType,
     priceVnd: normalizedPriceVnd ?? "",
     pricePerSqm: pricePerSqm ?? "",
     areaSqm: normalizedAreaSqm ?? "",
-    fullAddress: payload.fullAddress ?? "",
-    ward: payload.ward ?? "",
-    district: payload.district ?? "",
-    province: payload.province ?? "",
-    notes: payload.notes ?? "",
+    fullAddress: sanitizeFormulaCell(payload.fullAddress),
+    ward: sanitizeFormulaCell(payload.ward),
+    district: sanitizeFormulaCell(payload.district),
+    province: sanitizeFormulaCell(payload.province),
+    notes: sanitizeFormulaCell(payload.notes),
     sourceUrl: payload.canonicalUrl || payload.sourceUrl,
     imageUrls: images.join(" | "),
     sourceListingId: payload.sourceListingId ?? "",
