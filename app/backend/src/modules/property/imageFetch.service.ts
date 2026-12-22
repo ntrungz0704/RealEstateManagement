@@ -79,6 +79,8 @@ export interface VerifiedImageFetchResult {
   sha256: string;
   redirectCount: number;
   tempCleanedUp: boolean;
+  /** Verified image bytes (in-memory only, never written to persistent media unless RETAIN is granted) */
+  buffer?: Buffer;
 }
 
 const DEFAULT_MAX_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -530,6 +532,7 @@ export class ImageFetchService {
           sha256,
           redirectCount,
           tempCleanedUp: true,
+          buffer: hopRes.buffer,
         };
       }
     } catch (err) {
