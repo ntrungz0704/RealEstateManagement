@@ -894,6 +894,28 @@ export async function applyFinanceMigrations(client: Client): Promise<void> {
   `);
 
   await client.execute(`
+    CREATE TABLE IF NOT EXISTS automation_events (
+      id TEXT PRIMARY KEY,
+      event_type TEXT NOT NULL,
+      aggregate_type TEXT NOT NULL,
+      aggregate_id TEXT NOT NULL,
+      idempotency_key TEXT NOT NULL UNIQUE,
+      payload_json TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'PROCESSED', 'FAILED', 'DEAD_LETTER')),
+      attempt_count INTEGER NOT NULL DEFAULT 0,
+      max_attempts INTEGER NOT NULL DEFAULT 3,
+      last_error TEXT,
+      created_at TEXT NOT NULL,
+      processed_at TEXT
+    )
+  `);
+
+  await client.execute(`
+    CREATE INDEX IF NOT EXISTS idx_auto_events_status
+    ON automation_events(status, created_at ASC)
+  `);
+
+  await client.execute(`
     CREATE INDEX IF NOT EXISTS idx_fin_tx_property
     ON financial_transactions(property_id)
   `);
