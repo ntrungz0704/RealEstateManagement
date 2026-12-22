@@ -257,7 +257,35 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
     }
   };
 
-  const seenUrls = new Set();
+  const parsePriceVnd = (txt) => {
+    if (!txt) return null;
+    const t = txt.toLowerCase().replace(/\s+/g, " ").trim();
+    const m = t.match(/(\d+(?:[.,]\d+)?)\s*(tỷ|ty|triệu|trieu|tr)/i);
+    if (!m) return null;
+    const num = Number(m[1].replace(",", "."));
+    if (!Number.isFinite(num) || num <= 0) return null;
+    const mult = m[2].startsWith("tỷ") || m[2].startsWith("ty") ? 1e9 : 1e6;
+    return Math.round(num * mult);
+  };
+
+  const parseAreaSqm = (txt) => {
+    if (!txt) return null;
+    const m = txt.match(/(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét)/i);
+    if (!m) return null;
+    const num = Number(m[1].replace(",", "."));
+    return Number.isFinite(num) && num > 0 ? num : null;
+  };
+
+  const splitAddress = (addr) => {
+    if (!addr) return { ward: null, district: null, province: null };
+    const parts = addr.split(",").map((s) => s.trim()).filter(Boolean);
+    const province = parts.length >= 1 ? parts[parts.length - 1] : null;
+    const district = parts.length >= 2 ? parts[parts.length - 2] : null;
+    const ward = parts.length >= 3 ? parts[parts.length - 3] : null;
+    return { ward, district, province };
+  };
+
+  const seenKeys = new Set();
   const items = [];
   let failedCards = 0;
 
@@ -271,10 +299,14 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
       try {
         const linkEl = card.querySelector("a.js__product-link-for-product-id, a[href*='-pr']");
         const sourceUrl = normalizeHref(linkEl?.getAttribute("href"));
-        if (!sourceUrl || seenUrls.has(sourceUrl)) continue;
-        seenUrls.add(sourceUrl);
+        if (!sourceUrl) continue;
 
         const idMatch = sourceUrl.match(/-pr(\d+)(?:\/|$)/i);
+        const listingId = idMatch?.[1] ?? null;
+        const dedupeKey = listingId ? `bds:${listingId}` : sourceUrl.split("?")[0];
+        if (seenKeys.has(dedupeKey)) continue;
+        seenKeys.add(dedupeKey);
+
         const title =
           card.querySelector(".pr-title, .js__card-title, h3")?.textContent?.trim() ??
           linkEl?.getAttribute("title")?.trim() ??
@@ -282,11 +314,13 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
         if (!title) continue;
 
         const priceText =
-          card.querySelector(".re__card-config-price, [class*='price']")?.textContent?.trim() ?? null;
+          card.querySelector(".re__card-config-price")?.textContent?.trim() ?? null;
         const areaText =
-          card.querySelector(".re__card-config-area, [class*='area']")?.textContent?.trim() ?? null;
+          card.querySelector(".re__card-config-area")?.textContent?.trim() ?? null;
         const address =
-          card.querySelector(".re__card-location, [class*='location']")?.textContent?.trim() ?? null;
+          card.querySelector(".re__card-location span:last-child, .re__card-location")?.textContent?.trim()?.replace(/^·\s*/, "") ?? null;
+        const { ward, district, province } = splitAddress(address);
+
         const imgEl = card.querySelector("img");
         const imgUrl = normalizeHref(
           imgEl?.getAttribute("data-src") || imgEl?.getAttribute("src"),
@@ -297,19 +331,31 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
           : pathLower.startsWith("/ban-")
             ? "SALE"
             : null;
+        const propertyTypeCode = pathLower.includes("can-ho-chung-cu")
+          ? "APARTMENT"
+          : pathLower.includes("nha-rieng") || pathLower.includes("nha-mat-pho")
+            ? "TOWNHOUSE"
+            : pathLower.includes("biet-thu")
+              ? "VILLA"
+              : pathLower.includes("dat")
+                ? "LAND"
+                : null;
 
         items.push({
-          sourceListingId: idMatch?.[1] ?? null,
-          sourceUrl,
+          sourceListingId: listingId,
+          sourceUrl: sourceUrl.split("?")[0],
           sourceWebsite: "batdongsan.com.vn",
           adapterName: "Batdongsan.com.vn (L2)",
           title,
           transactionType,
-          propertyTypeCode: null,
-          priceVnd: null,
-          areaSqm: null,
+          propertyTypeCode,
+          priceVnd: parsePriceVnd(priceText),
+          areaSqm: parseAreaSqm(areaText),
           fullAddress: address,
-          notes: [priceText ? `Giá: ${priceText}` : null, areaText ? `DT: ${areaText}` : null]
+          ward,
+          district,
+          province,
+          notes: [priceText ? `Giá gốc: ${priceText}` : null, areaText ? `DT gốc: ${areaText}` : null]
             .filter(Boolean)
             .join(" | "),
           imageUrls: imgUrl ? [imgUrl] : [],

@@ -268,6 +268,9 @@ export function registerCollectionRoutes(
           propertyTypeCode: typeof item.propertyTypeCode === "string" ? item.propertyTypeCode : null,
           priceVnd: typeof item.priceVnd === "number" || typeof item.priceVnd === "string" ? item.priceVnd : null,
           areaSqm: typeof item.areaSqm === "number" || typeof item.areaSqm === "string" ? item.areaSqm : null,
+          ward: typeof item.ward === "string" ? item.ward : null,
+          district: typeof item.district === "string" ? item.district : null,
+          province: typeof item.province === "string" ? item.province : null,
           fullAddress: typeof item.fullAddress === "string" ? item.fullAddress : null,
           notes: typeof item.notes === "string" ? item.notes : null,
           imageUrls: Array.isArray(item.imageUrls)
