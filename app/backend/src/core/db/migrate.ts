@@ -963,12 +963,65 @@ export async function applyPropertyImageMigrations(client: Client): Promise<void
         CHECK (cache_permission IN ('VERIFIED_ALLOWED', 'ALLOWED_WITH_CONDITIONS', 'PERMISSION_REQUIRED', 'NOT_ALLOWED', 'UNKNOWN')),
       retention_permission TEXT NOT NULL DEFAULT 'NOT_ALLOWED'
         CHECK (retention_permission IN ('VERIFIED_ALLOWED', 'ALLOWED_WITH_CONDITIONS', 'PERMISSION_REQUIRED', 'NOT_ALLOWED', 'UNKNOWN')),
+      commercial_reuse_permission TEXT NOT NULL DEFAULT 'NOT_ALLOWED'
+        CHECK (commercial_reuse_permission IN ('VERIFIED_ALLOWED', 'ALLOWED_WITH_CONDITIONS', 'PERMISSION_REQUIRED', 'NOT_ALLOWED', 'UNKNOWN')),
+      permission_conditions_json TEXT,
+      permission_evidence TEXT,
+      permission_recorded_by TEXT,
+      permission_recorded_at TEXT,
+      permission_expires_at TEXT,
+      last_fetch_status TEXT NOT NULL DEFAULT 'NEVER'
+        CHECK (last_fetch_status IN ('NEVER', 'SUCCESS', 'FAILED', 'BLOCKED')),
+      last_fetch_error TEXT,
       attribution_text TEXT,
       last_checked_at TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     )
   `);
+
+  // WP-IMAGE-01C: Backward-compatible additive columns for existing property_images tables
+  const imgInfo = await client.execute(`PRAGMA table_info(property_images)`);
+  const existingImgCols = new Set(imgInfo.rows.map((r) => String(r.name ?? "")));
+  const additiveCols: Array<[string, string]> = [
+    [
+      "commercial_reuse_permission",
+      `ALTER TABLE property_images ADD COLUMN commercial_reuse_permission TEXT NOT NULL DEFAULT 'NOT_ALLOWED'`,
+    ],
+    [
+      "permission_conditions_json",
+      `ALTER TABLE property_images ADD COLUMN permission_conditions_json TEXT`,
+    ],
+    [
+      "permission_evidence",
+      `ALTER TABLE property_images ADD COLUMN permission_evidence TEXT`,
+    ],
+    [
+      "permission_recorded_by",
+      `ALTER TABLE property_images ADD COLUMN permission_recorded_by TEXT`,
+    ],
+    [
+      "permission_recorded_at",
+      `ALTER TABLE property_images ADD COLUMN permission_recorded_at TEXT`,
+    ],
+    [
+      "permission_expires_at",
+      `ALTER TABLE property_images ADD COLUMN permission_expires_at TEXT`,
+    ],
+    [
+      "last_fetch_status",
+      `ALTER TABLE property_images ADD COLUMN last_fetch_status TEXT NOT NULL DEFAULT 'NEVER'`,
+    ],
+    [
+      "last_fetch_error",
+      `ALTER TABLE property_images ADD COLUMN last_fetch_error TEXT`,
+    ],
+  ];
+  for (const [col, ddl] of additiveCols) {
+    if (!existingImgCols.has(col)) {
+      await client.execute(ddl);
+    }
+  }
 
   await client.execute(`
     CREATE INDEX IF NOT EXISTS idx_property_images_property_order
