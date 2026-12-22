@@ -56,14 +56,111 @@ function normalizeVi(str: string): string {
     .trim();
 }
 
-function extractFolderLocationToken(folderName: string): string | null {
+const KNOWN_VN_LOCATIONS = [
+  // TP.HCM districts & Thu Duc City (longest-first for accurate matching)
+  "tp ho chi minh",
+  "ho chi minh",
+  "binh thanh",
+  "binh chanh",
+  "phu nhuan",
+  "tan binh",
+  "binh tan",
+  "tan phu",
+  "thu duc",
+  "go vap",
+  "hoc mon",
+  "can gio",
+  "nha be",
+  "cu chi",
+  "quan 12",
+  "quan 11",
+  "quan 10",
+  "quan 9",
+  "quan 8",
+  "quan 7",
+  "quan 6",
+  "quan 5",
+  "quan 4",
+  "quan 3",
+  "quan 2",
+  "quan 1",
+  // Major provinces / cities & Hanoi / Da Nang urban districts
+  "ba ria vung tau",
+  "binh duong",
+  "dong nai",
+  "vung tau",
+  "long an",
+  "can tho",
+  "da nang",
+  "hai phong",
+  "nha trang",
+  "da lat",
+  "ha noi",
+  "cau giay",
+  "thanh xuan",
+  "hoang mai",
+  "long bien",
+  "ha dong",
+  "bac tu liem",
+  "nam tu liem",
+  "hai ba trung",
+  "hoan kiem",
+  "ba dinh",
+  "dong da",
+  "tay ho",
+  "hai chau",
+  "thanh khe",
+  "son tra",
+  "ngu hanh son",
+  "lien chieu",
+  "cam le",
+  "thao dien",
+  "phu my hung",
+  "an phu",
+  "sala",
+];
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Extracts only the real-estate location token from a Shortlist folder name
+ * (e.g. "tân bình anh trung" or "Tân Bình Trung" -> "tan binh"), keeping
+ * customer names strictly separate from location suggestions.
+ * Never mutates the user's folder display name.
+ */
+export function extractFolderLocationToken(folderName: string): string | null {
   if (!folderName || folderName === "ALL") return null;
-  const cleaned = normalizeVi(folderName)
+  const normalized = normalizeVi(folderName)
+    .replace(/[-–—|/_,()]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (normalized.length < 2) return null;
+
+  // 1. Prefer exact word-boundary match against known Vietnamese locations
+  for (const loc of KNOWN_VN_LOCATIONS) {
+    const pattern = new RegExp(`(?:^|\\s)${escapeRegex(loc)}(?:$|\\s)`);
+    if (pattern.test(normalized)) {
+      return loc;
+    }
+  }
+
+  // 2. Compact district shorthand (e.g. "q7 anh trung" -> "quan 7")
+  const compactDistrict = normalized.match(/(?:^|\s)q\.?\s*(1[0-2]|[1-9])(?:\s|$)/);
+  if (compactDistrict) {
+    return `quan ${compactDistrict[1]}`;
+  }
+
+  // 3. Fallback: strip customer honorific + trailing customer name (e.g. "anh trung", "chi hoa")
+  const withoutCustomer = normalized
+    .replace(/\b(anh|chi|chu|co|bac|ong|ba|khach|kh|mr|ms|mrs)\.?\b.*$/i, " ")
     .replace(/\b(quan|huyen|phuong|xa|thanh pho|tp\.?|tinh|khu vuc)\b/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  if (cleaned.length < 2) return null;
-  return cleaned;
+
+  if (withoutCustomer.length < 2) return null;
+  return withoutCustomer;
 }
 
 function formatPriceVnd(price: number | null): string {

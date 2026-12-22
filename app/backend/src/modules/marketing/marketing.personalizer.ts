@@ -302,8 +302,10 @@ function buildMarketingAngle(
   }
 
   if (purpose === "EXISTING_CUSTOMER_RETENTION" || audience === "EXISTING_CUSTOMER") {
-    const greeting = custCtx
-      ? `Chào anh/chị ${custCtx.fullName}, dựa trên tiêu chí đã lưu${custCtx.preferredLocation ? ` (${custCtx.preferredLocation})` : ""}${custCtx.budgetMaxVnd ? ` (tầm ≤ ${formatPriceVn(custCtx.budgetMaxVnd)})` : ""}, em cập nhật nhanh căn ${typeLower} khu ${loc} để anh/chị tham khảo.`
+    const customerDisplayName = custCtx?.fullName.trim() || null;
+    const customerPreferredLoc = custCtx?.preferredLocation?.trim() || null;
+    const greeting = customerDisplayName
+      ? `Chào anh/chị ${customerDisplayName}, dựa trên tiêu chí đã lưu${customerPreferredLoc ? ` (khu vực ${customerPreferredLoc})` : ""}${custCtx?.budgetMaxVnd ? ` (tầm ≤ ${formatPriceVn(custCtx.budgetMaxVnd)})` : ""}, em cập nhật nhanh căn ${typeLower} khu ${loc} để anh/chị tham khảo.`
       : `Chào anh/chị, bên em mới cập nhật căn ${typeLower} khu ${loc} (${area}, ${floors}, giá chào ${price}), gửi nhanh để anh/chị có thêm lựa chọn so sánh.`;
     return {
       angleName: "EXISTING_CUSTOMER_FOLLOWUP",
@@ -464,8 +466,8 @@ export function generatePersonalizedMarketingContent(
     SHORT_TERM_INVESTMENT: `${typeLabel}${areaText ? ` ${areaText}` : ""}${locShort ? ` khu ${locShort}` : ""} — Giá chào ${priceText ?? "Thương lượng"}${unitPriceText ? ` (${unitPriceText})` : ""}`,
     LONG_TERM_INVESTMENT: `Giữ tài sản dài hạn: ${typeLabel}${locShort ? ` khu ${locShort}` : ""}${areaText ? ` (${areaText})` : ""}${priceText ? ` — ${priceText}` : ""}`,
     SERVICE_APARTMENT_DEVELOPMENT: `Khảo sát CHDV: ${typeLabel}${areaText ? ` ${areaText}` : ""}${prop.floors ? `, ${prop.floors} tầng` : ""}${locShort ? ` khu ${locShort}` : ""}${priceText ? ` (${priceText})` : ""}`,
-    EXISTING_CUSTOMER_RETENTION: custCtx
-      ? `Gửi anh/chị ${custCtx.fullName}: ${typeLabel}${locShort ? ` khu ${locShort}` : ""} (${prop.code})`
+    EXISTING_CUSTOMER_RETENTION: custCtx?.fullName.trim()
+      ? `Gửi anh/chị ${custCtx.fullName.trim()}: ${typeLabel}${locShort ? ` khu ${locShort}` : ""} (${prop.code})`
       : `Cập nhật ${typeLabel}${locShort ? ` khu ${locShort}` : ""}${areaText ? ` (${areaText})` : ""} — Mã ${prop.code}`,
     OTHER: `${txLabel} ${typeLabel}${locShort ? ` khu ${locShort}` : ""}${areaText ? ` — ${areaText}` : ""}${priceText ? ` — ${priceText}` : ""}`,
   };
