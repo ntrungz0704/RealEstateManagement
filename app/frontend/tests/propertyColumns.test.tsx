@@ -203,7 +203,7 @@ describe("PropertyListPage Column UX Overhaul", () => {
       expect(screen.getByText("BDS-0001")).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Cột \(8\/14\)/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Cột \(8\/15\)/i }));
 
     const codeCheckbox = screen.getByLabelText(/Mã BĐS/i) as HTMLInputElement;
     const titleCheckbox = screen.getByLabelText(/Tiêu đề \/ Địa chỉ/i) as HTMLInputElement;
@@ -219,7 +219,7 @@ describe("PropertyListPage Column UX Overhaul", () => {
       expect(screen.getByText("BDS-0001")).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Cột \(8\/14\)/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Cột \(8\/15\)/i }));
     fireEvent.click(screen.getByLabelText(/Tỉnh \/ TP/i));
     fireEvent.click(screen.getByLabelText(/Nguồn & Xác minh/i));
 
@@ -253,7 +253,7 @@ describe("PropertyListPage Column UX Overhaul", () => {
       expect(screen.getByText("BDS-0001")).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Cột \(8\/14\)/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Cột \(8\/15\)/i }));
     fireEvent.click(screen.getByLabelText(/Tỉnh \/ TP/i));
     expect(screen.getAllByRole("columnheader").length).toBe(10);
 
