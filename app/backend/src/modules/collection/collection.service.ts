@@ -191,6 +191,28 @@ export class CollectionService {
       );
     }
 
+    // Server-side adapter <-> source hostname binding (never trust client adapterId blindly)
+    const host = parsedUrl.hostname.toLowerCase();
+    const ADAPTER_ALLOWED_HOSTS: Record<string, Set<string>> = {
+      "nhatot-ext-v1": new Set(["nhatot.com", "www.nhatot.com", "nha.chotot.com"]),
+      "batdongsan-ext-v1": new Set(["batdongsan.com.vn", "www.batdongsan.com.vn"]),
+    };
+    const allowedHosts = ADAPTER_ALLOWED_HOSTS[input.adapterId];
+    if (!allowedHosts) {
+      throw new CollectionError(
+        "UNSUPPORTED_WEBSITE",
+        `Adapter "${input.adapterId}" không được hỗ trợ trên máy chủ.`,
+        400,
+      );
+    }
+    if (!allowedHosts.has(host)) {
+      throw new CollectionError(
+        "ADAPTER_HOST_MISMATCH",
+        `URL nguồn (${host}) không khớp với adapter đã khai báo (${input.adapterId}).`,
+        400,
+      );
+    }
+
     const cleanImages = (input.extracted.imageUrls ?? [])
       .filter((u) => {
         try {

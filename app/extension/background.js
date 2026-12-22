@@ -1,4 +1,8 @@
 const DEFAULT_BACKEND_ORIGIN = "http://127.0.0.1:3001";
+const ALLOWED_BACKEND_ORIGINS = new Set([
+  "http://127.0.0.1:3001",
+  "http://localhost:3001",
+]);
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message || typeof message !== "object") return false;
@@ -6,8 +10,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.type === "EXTENSION_INGEST") {
     const origin =
       typeof message.backendOrigin === "string" &&
-      (message.backendOrigin.startsWith("http://127.0.0.1:") ||
-        message.backendOrigin.startsWith("http://localhost:"))
+      ALLOWED_BACKEND_ORIGINS.has(message.backendOrigin)
         ? message.backendOrigin
         : DEFAULT_BACKEND_ORIGIN;
 

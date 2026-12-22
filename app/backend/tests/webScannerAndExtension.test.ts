@@ -1,10 +1,16 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import ExcelJS from "exceljs";
 import { describe, it, expect } from "vitest";
 import { buildApp } from "../src/app.js";
 import { loadEnv } from "../src/core/config/env.js";
 import { BatdongsanAdapter } from "../src/modules/collection/batdongsan.adapter.js";
+import { buildScanExportWorkbook } from "../src/modules/collection/scanExport.service.js";
+import {
+  parseImportFile,
+  suggestColumnMappings,
+} from "../src/modules/import/import.parser.js";
 
 describe("WP-WEB-01C & WP-EXT-01/02 — BatdongsanAdapter, Extension Ingest & Manifest V3 Security", () => {
   const bdsAdapter = new BatdongsanAdapter();
@@ -165,6 +171,36 @@ describe("WP-WEB-01C & WP-EXT-01/02 — BatdongsanAdapter, Extension Ingest & Ma
         "https://file4.batdongsan.com.vn/2026/12/img1.jpg",
       ]);
       expect(body.data.duplicate.classification).toBe("LOW");
+
+      // 4. Adapter/hostname mismatch -> 400 ADAPTER_HOST_MISMATCH
+      const mismatchRes = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/collection/extension-ingest",
+        headers: { cookie, origin: "chrome-extension://abcdefghijklmnop" },
+        payload: {
+          sourceUrl: "https://batdongsan.com.vn/ban-nha-pr123",
+          adapterId: "nhatot-ext-v1",
+          adapterName: "Spoofed Adapter",
+          extracted: { title: "Mismatch Test" },
+        },
+      });
+      expect(mismatchRes.statusCode).toBe(400);
+      expect(mismatchRes.json().error.code).toBe("ADAPTER_HOST_MISMATCH");
+
+      // 5. Unknown adapter -> 400 UNSUPPORTED_WEBSITE
+      const unsupportedRes = await built.app.inject({
+        method: "POST",
+        url: "/api/v1/collection/extension-ingest",
+        headers: { cookie, origin: "chrome-extension://abcdefghijklmnop" },
+        payload: {
+          sourceUrl: "https://example.com/listing",
+          adapterId: "unknown-adapter-v1",
+          adapterName: "Unknown",
+          extracted: { title: "Unknown Test" },
+        },
+      });
+      expect(unsupportedRes.statusCode).toBe(400);
+      expect(unsupportedRes.json().error.code).toBe("UNSUPPORTED_WEBSITE");
     } finally {
       await built.app.close();
       try {
@@ -173,5 +209,37 @@ describe("WP-WEB-01C & WP-EXT-01/02 — BatdongsanAdapter, Extension Ingest & Ma
         // Windows SQLite handle release delay
       }
     }
+  });
+
+  it("sanitizes Excel formula injection in scan export and parses diverse CSV/Excel fixtures safely", async () => {
+    const buf = await buildScanExportWorkbook({
+      sourceUrl: "https://www.nhatot.com/123.htm",
+      title: "=CMD|' /C calc'!A0",
+      notes: "+SUM(A1:A10)",
+      transactionType: "SALE",
+      propertyTypeCode: "TOWNHOUSE",
+    });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buf as unknown as ArrayBuffer);
+    const ws = wb.getWorksheet("Properties")!;
+    expect(ws.getRow(2).getCell(1).value).toBe("'=CMD|' /C calc'!A0");
+
+    // CSV with quoted commas, Vietnamese text, and unaccented/English headers
+    const csv = [
+      'Tieu de,Gia ban,Dien tich,Dia chi,Link anh',
+      '"Nhà phố 5 tầng, hẻm xe hơi, Tân Bình",10.5 tỷ,65 m2,"64A Út Tịch, P.4, Tân Bình","https://cdn.example.com/a.jpg"',
+    ].join("\n");
+    const parsed = await parseImportFile("mixed.csv", Buffer.from(csv, "utf8"));
+    expect(parsed.rows.length).toBe(1);
+    const mappings = suggestColumnMappings(parsed.headers);
+    expect(mappings["Tieu de"]).toBe("title");
+    expect(mappings["Gia ban"]).toBe("priceVnd");
+    expect(mappings["Dien tich"]).toBe("areaSqm");
+    expect(mappings["Link anh"]).toBe("imageUrls");
+
+    // Malformed workbook must fail cleanly
+    await expect(
+      parseImportFile("corrupt.xlsx", Buffer.from("not-a-valid-zip-xlsx")),
+    ).rejects.toThrow();
   });
 });

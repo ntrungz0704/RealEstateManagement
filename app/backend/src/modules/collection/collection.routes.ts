@@ -30,14 +30,40 @@ const extensionIngestSchema = z.object({
   }),
 });
 
+const ALLOWED_LOCAL_ORIGINS = new Set([
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "http://localhost:3001",
+  "http://127.0.0.1:3001",
+]);
+
 function isAllowedExtensionOrigin(origin: string | undefined): boolean {
   if (!origin) return true;
-  return (
-    origin.startsWith("chrome-extension://") ||
-    origin.startsWith("moz-extension://") ||
-    origin.startsWith("http://localhost:") ||
-    origin.startsWith("http://127.0.0.1:")
-  );
+  if (ALLOWED_LOCAL_ORIGINS.has(origin)) return true;
+  try {
+    const parsed = new URL(origin);
+    if (
+      parsed.protocol === "chrome-extension:" ||
+      parsed.protocol === "moz-extension:"
+    ) {
+      const extId = parsed.hostname.toLowerCase();
+      if (!/^[a-z0-9-]{8,64}$/.test(extId)) return false;
+      const allowlistRaw = process.env.ALLOWED_EXTENSION_IDS?.trim();
+      if (allowlistRaw) {
+        const allowed = new Set(
+          allowlistRaw
+            .split(",")
+            .map((s) => s.trim().toLowerCase())
+            .filter(Boolean),
+        );
+        return allowed.has(extId);
+      }
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 const scanSchema = z.object({
