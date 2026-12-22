@@ -6,6 +6,7 @@ import {
   CollectionError,
   type CollectionService,
 } from "./collection.service.js";
+import { buildScanExportWorkbook } from "./scanExport.service.js";
 import { UrlSecurityError } from "./url-security.js";
 
 const scanSchema = z.object({
@@ -85,6 +86,71 @@ export function registerCollectionRoutes(
           },
         });
       }
+    },
+  );
+
+  app.post(
+    "/api/v1/collection/export-xlsx",
+    { preHandler: authGuard },
+    async (request, reply) => {
+      const body = request.body as Record<string, unknown> | null;
+      const title = typeof body?.title === "string" ? body.title.trim() : "";
+      const sourceUrl =
+        typeof body?.sourceUrl === "string" ? body.sourceUrl.trim() : "";
+      if (!title || !sourceUrl) {
+        return reply.status(400).send({
+          ok: false,
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Thiếu tiêu đề hoặc URL nguồn để xuất Excel.",
+          },
+        });
+      }
+
+      const buf = await buildScanExportWorkbook({
+        sourceUrl,
+        canonicalUrl:
+          typeof body?.canonicalUrl === "string" ? body.canonicalUrl : null,
+        sourceWebsite:
+          typeof body?.sourceWebsite === "string" ? body.sourceWebsite : null,
+        sourceListingId:
+          typeof body?.sourceListingId === "string"
+            ? body.sourceListingId
+            : null,
+        adapterName:
+          typeof body?.adapterName === "string" ? body.adapterName : null,
+        title,
+        transactionType: body?.transactionType === "RENT" ? "RENT" : "SALE",
+        propertyTypeCode:
+          typeof body?.propertyTypeCode === "string"
+            ? body.propertyTypeCode
+            : "TOWNHOUSE",
+        priceVnd: typeof body?.priceVnd === "number" ? body.priceVnd : null,
+        areaSqm: typeof body?.areaSqm === "number" ? body.areaSqm : null,
+        province: typeof body?.province === "string" ? body.province : null,
+        district: typeof body?.district === "string" ? body.district : null,
+        ward: typeof body?.ward === "string" ? body.ward : null,
+        fullAddress:
+          typeof body?.fullAddress === "string" ? body.fullAddress : null,
+        notes: typeof body?.notes === "string" ? body.notes : null,
+        imageUrls: Array.isArray(body?.imageUrls)
+          ? (body.imageUrls as unknown[]).filter(
+              (u): u is string => typeof u === "string",
+            )
+          : [],
+      });
+
+      const datePart = new Date().toISOString().slice(0, 10);
+      const fileName = `RealEstate_Scan_${datePart}.xlsx`;
+      reply.header(
+        "Content-Type",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      );
+      reply.header(
+        "Content-Disposition",
+        `attachment; filename="${fileName}"`,
+      );
+      return reply.status(200).send(buf);
     },
   );
 

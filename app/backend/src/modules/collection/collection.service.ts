@@ -23,6 +23,7 @@ import {
   type RawExtractedListing,
 } from "./adapter.interface.js";
 import { GenericHtmlAdapter } from "./generic-html.adapter.js";
+import { NhaTotAdapter } from "./nhatot.adapter.js";
 import {
   normalizeExtractedListing,
   type NormalizedCollectedProperty,
@@ -113,6 +114,7 @@ export class CollectionService {
     private readonly clock: () => Date = () => new Date(),
   ) {
     this.registry = new AdapterRegistry(new GenericHtmlAdapter());
+    this.registry.register(new NhaTotAdapter());
   }
 
   getAdapterRegistry(): AdapterRegistry {

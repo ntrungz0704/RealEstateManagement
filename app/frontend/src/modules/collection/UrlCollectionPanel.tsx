@@ -14,6 +14,7 @@ import {
 import {
   confirmCreateFromUrl,
   confirmLinkFromUrl,
+  exportScanToExcel,
   scanCollectionUrl,
   type ScanUrlResponse,
 } from "./collection.api";
@@ -585,6 +586,57 @@ export function UrlCollectionPanel() {
             </div>
 
             <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={submitting || !title.trim()}
+                onClick={async () => {
+                  if (!scanResult) return;
+                  try {
+                    const blob = await exportScanToExcel({
+                      sourceUrl: scanResult.finalUrl,
+                      sourceListingId: scanResult.normalized.sourceListingId,
+                      adapterName: scanResult.adapterName,
+                      title: title.trim(),
+                      transactionType,
+                      propertyTypeCode,
+                      priceVnd:
+                        priceVndInput.trim() === ""
+                          ? null
+                          : Math.round(Number(priceVndInput)),
+                      areaSqm:
+                        areaSqmInput.trim() === ""
+                          ? null
+                          : Number(areaSqmInput),
+                      province: province.trim() || null,
+                      district: district.trim() || null,
+                      ward: ward.trim() || null,
+                      fullAddress: fullAddress.trim() || null,
+                      notes: notes.trim() || null,
+                      imageUrls:
+                        selectedImageUrls.length > 0
+                          ? selectedImageUrls
+                          : scanResult.normalized.imageUrls,
+                    });
+                    const dlUrl = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = dlUrl;
+                    a.download = `RealEstate_Scan_${new Date().toISOString().slice(0, 10)}.xlsx`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    URL.revokeObjectURL(dlUrl);
+                  } catch (err) {
+                    setSubmitError(
+                      err instanceof Error
+                        ? err.message
+                        : "Không thể xuất file Excel.",
+                    );
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+              >
+                Xuất Excel (.xlsx)
+              </button>
               <button
                 type="button"
                 onClick={handleReset}
