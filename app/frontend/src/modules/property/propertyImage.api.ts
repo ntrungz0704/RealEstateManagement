@@ -128,6 +128,19 @@ export async function setPrimaryPropertyImage(
   );
 }
 
+export async function approvePropertyImageDisplay(
+  propertyId: string,
+  imageId: string,
+): Promise<void> {
+  await imageApiFetch(
+    `/api/v1/properties/${encodeURIComponent(propertyId)}/images/${encodeURIComponent(imageId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ displayPermission: "ALLOWED" }),
+    },
+  );
+}
+
 export async function removePropertyImageRef(
   propertyId: string,
   imageId: string,

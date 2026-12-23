@@ -490,14 +490,26 @@ export class PropertyImageService {
       displayOrder?: number;
       imageRole?: ImageRole;
       status?: ImageStatus;
+      displayPermission?: "ALLOWED" | "PERMISSION_REQUIRED" | "DENIED";
     },
   ): Promise<void> {
+    const now = new Date().toISOString();
     const updates: Partial<typeof propertyImages.$inferInsert> = {
-      updatedAt: new Date().toISOString(),
+      updatedAt: now,
     };
     if (patch.displayOrder !== undefined) updates.displayOrder = patch.displayOrder;
     if (patch.imageRole !== undefined) updates.imageRole = patch.imageRole;
     if (patch.status !== undefined) updates.status = patch.status;
+    if (patch.displayPermission !== undefined) {
+      updates.displayPermission = patch.displayPermission;
+      if (patch.displayPermission === "ALLOWED") {
+        updates.authorizationStatus = "AUTHORIZED";
+      } else if (patch.displayPermission === "DENIED") {
+        updates.authorizationStatus = "BLOCKED";
+      } else {
+        updates.authorizationStatus = "UNVERIFIED";
+      }
+    }
 
     await this.db
       .update(propertyImages)

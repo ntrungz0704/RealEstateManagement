@@ -11,6 +11,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import {
+  approvePropertyImageDisplay,
   IMAGE_ORIGIN_LABELS,
   IMAGE_ROLE_LABELS,
   listPropertyImages,
@@ -123,6 +124,18 @@ export function PropertyGallerySection({
                         ? "Ảnh không còn truy cập được"
                         : "Ảnh đang chờ xác minh quyền"}
                     </span>
+                    {!isBroken && !item.canDisplayImage && item.recordSource === "IMAGE_REF" && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await approvePropertyImageDisplay(propertyId, item.id);
+                          await loadImages();
+                        }}
+                        className="mt-1.5 rounded bg-blue-600 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-blue-700"
+                      >
+                        Cho phép hiển thị
+                      </button>
+                    )}
                     {item.sourceListingUrl && (
                       <a
                         href={item.sourceListingUrl}

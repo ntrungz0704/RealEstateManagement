@@ -36,6 +36,7 @@ const patchImageRefSchema = z.object({
   displayOrder: z.number().int().min(0).max(1000).optional(),
   imageRole: z.enum(IMAGE_ROLES).optional(),
   status: z.enum(IMAGE_STATUSES).optional(),
+  displayPermission: z.enum(["ALLOWED", "PERMISSION_REQUIRED", "DENIED"]).optional(),
 });
 
 export function registerPropertyImageRoutes(
