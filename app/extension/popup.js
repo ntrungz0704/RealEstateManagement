@@ -538,6 +538,8 @@ function pollL3State() {
           `Quét L3 xong: ${st.items.length} tin duy nhất (đã lọc trùng xuyên trang).`,
         );
         setState("Cần kiểm tra", "badge-review");
+      } else if (st.statusText) {
+        setState("Hoàn tất", "badge-done");
       }
       refreshScanMemoryStats();
     }
@@ -558,7 +560,9 @@ el("btnClearMem").addEventListener("click", (e) => {
   chrome.runtime.sendMessage({ type: "SCAN_MEMORY_CLEAR" }, () => {
     refreshScanMemoryStats();
     el("l3Progress").classList.remove("hidden");
-    el("l3Progress").textContent = "Đã xóa bộ nhớ — lần quét tới sẽ lấy lại từ đầu.";
+    el("l3Spinner").classList.add("hidden");
+    el("l3ProgressText").textContent = "Đã xóa bộ nhớ — lần quét tới sẽ lấy lại từ đầu.";
+    setState("Sẵn sàng", "badge-ready");
   });
 });
 
