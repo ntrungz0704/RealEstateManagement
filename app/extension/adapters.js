@@ -366,10 +366,115 @@ window.__REM_EXTRACT_LISTING__ = function extractListingFromCurrentPage() {
     };
   }
 
-  return {
-    supported: false,
-    error: `Website "${host}" chưa được hỗ trợ bởi Extension (hiện hỗ trợ: batdongsan.com.vn, nhatot.com, alonhadat.com.vn, mogi.vn, homedy.com, muaban.net).`,
+  // UNIVERSAL AUTO-PARSER (L1): Works on ANY public HTTPS real-estate website
+  // Combines JSON-LD (Schema.org) + OpenGraph + Semantic DOM + Vietnamese RE Heuristics
+  const extractUniversalL1 = () => {
+    let ldTitle = null;
+    let ldPrice = null;
+    let ldArea = null;
+    let ldAddress = null;
+    let ldDesc = null;
+    const ldImages = [];
+
+    document.querySelectorAll('script[type="application/ld+json"]').forEach((sc) => {
+      try {
+        const parsed = JSON.parse(sc.textContent || "");
+        const nodes = Array.isArray(parsed) ? parsed : parsed["@graph"] ? parsed["@graph"] : [parsed];
+        for (const node of nodes) {
+          if (!node || typeof node !== "object") continue;
+          if (!ldTitle && typeof node.name === "string" && node.name.length > 8) ldTitle = node.name.trim();
+          if (!ldDesc && typeof node.description === "string" && node.description.length > 20) ldDesc = node.description.trim();
+          if (node.offers?.price && !ldPrice) ldPrice = String(node.offers.price);
+          if (node.floorSize?.value && !ldArea) ldArea = `${node.floorSize.value} m²`;
+          if (typeof node.address === "string" && !ldAddress) ldAddress = node.address.trim();
+          else if (node.address && typeof node.address === "object" && !ldAddress) {
+            const parts = [node.address.streetAddress, node.address.addressLocality, node.address.addressRegion].filter(Boolean);
+            if (parts.length) ldAddress = parts.join(", ");
+          }
+          if (typeof node.image === "string") ldImages.push(node.image);
+          else if (Array.isArray(node.image)) {
+            node.image.forEach((im) => {
+              if (typeof im === "string") ldImages.push(im);
+              else if (im?.url) ldImages.push(im.url);
+            });
+          }
+        }
+      } catch {
+        // ignore invalid JSON-LD
+      }
+    });
+
+    const ogTitle = document.querySelector('meta[property="og:title"]')?.getAttribute("content")?.trim() ?? null;
+    const ogDesc = document.querySelector('meta[property="og:description"]')?.getAttribute("content")?.trim() ?? null;
+    const ogImg = document.querySelector('meta[property="og:image"]')?.getAttribute("content")?.trim() ?? null;
+    if (ogImg) ldImages.push(ogImg);
+
+    const title = document.querySelector("h1")?.textContent?.trim() || ldTitle || ogTitle || document.title || null;
+    const bodyText = (document.body?.innerText || "").slice(0, 25000);
+
+    const priceRaw =
+      ldPrice ||
+      bodyText.match(/\b\d+(?:[.,]\d+)?\s*(?:tỷ|tỉ|triệu|tr)(?:\s*\/\s*(?:tháng|m²|m2))?\b/i)?.[0] ||
+      null;
+    const areaRaw =
+      ldArea ||
+      bodyText.match(/\b\d+(?:[.,]\d+)?\s*(?:m²|m2|mét vuông)\b/i)?.[0] ||
+      null;
+    const addressRaw =
+      ldAddress ||
+      Array.from(document.querySelectorAll("span, div, p, li"))
+        .map((el) => (el.children.length <= 2 ? (el.textContent?.trim() ?? "") : ""))
+        .find((t) => t.length >= 12 && t.length <= 160 && /(?:Phường|Xã|Quận|Huyện|TP\.?\s*Hồ Chí Minh|Hà Nội|Đà Nẵng)/i.test(t) && t.includes(",")) ||
+      null;
+
+    const description = ldDesc || ogDesc || null;
+    const combined = `${window.location.pathname} ${title || ""}`.toLowerCase();
+    const transactionTypeRaw = /cho[- ]?thuê|thuê[- ]/i.test(combined) ? "Cho thuê" : "Bán";
+    const propertyTypeRaw = /căn hộ|chung cư|apartment/i.test(combined)
+      ? "APARTMENT"
+      : /biệt thự|villa/i.test(combined)
+        ? "VILLA"
+        : /shophouse/i.test(combined)
+          ? "SHOPHOUSE"
+          : /đất|dat-nen/i.test(combined)
+            ? "LAND"
+            : "TOWNHOUSE";
+
+    const domImgs = Array.from(document.querySelectorAll("img"))
+      .filter((img) => (img.naturalWidth === 0 || img.naturalWidth >= 180))
+      .map((img) => img.getAttribute("data-src") || img.getAttribute("src"));
+    const imageUrls = collectImages([...ldImages, ...domImgs]);
+
+    const idMatch = window.location.pathname.match(/(\d{5,12})(?:\.html?|\.htm|\/|$)/i);
+
+    return {
+      supported: true,
+      adapterId: "universal-auto-v1",
+      adapterName: `Universal Auto-Parser (${host})`,
+      sourceUrl: url,
+      extracted: {
+        sourceListingId: idMatch?.[1] ?? null,
+        title,
+        priceRaw,
+        areaRaw,
+        addressRaw,
+        provinceRaw: null,
+        districtRaw: null,
+        wardRaw: null,
+        transactionTypeRaw,
+        propertyTypeRaw,
+        description,
+        imageUrls,
+      },
+      warnings: [
+        !title ? "Thiếu tiêu đề" : null,
+        !priceRaw ? "Thiếu giá" : null,
+        !areaRaw ? "Thiếu diện tích" : null,
+      ].filter(Boolean),
+    };
   };
+
+  return extractUniversalL1();
 };
 
 /**
@@ -758,9 +863,124 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
     return { supported: true, adapterName: isHomedy ? "Homedy.com (L2)" : "Muaban.net (L2)", items, failedCards, limit };
   }
 
+  // UNIVERSAL AUTO-PARSER (L2/L3): Repeating DOM Card Pattern Detector
+  // Automatically discovers listing cards on ANY unknown real-estate website without hardcoded CSS classes!
+  const PRICE_RE = /\b\d+(?:[.,]\d+)?\s*(?:tỷ|tỉ|triệu|tr)(?:\s*\/\s*(?:tháng|m²|m2))?\b|thỏa thuận/i;
+  const AREA_RE = /\b\d+(?:[.,]\d+)?\s*(?:m²|m2|mét vuông)\b/i;
+  const ADDR_RE = /(?:Phường|P\.|Xã|Quận|Q\.|Huyện|TP\.|Thành phố|Hồ Chí Minh|Hà Nội|Đà Nẵng)/i;
+
+  const findCardContainer = (anchor) => {
+    let cur = anchor.parentElement;
+    for (let depth = 0; depth < 5 && cur && cur !== document.body; depth++) {
+      const txt = cur.textContent ?? "";
+      if (txt.length >= 25 && txt.length <= 1200 && (PRICE_RE.test(txt) || AREA_RE.test(txt))) {
+        return cur;
+      }
+      cur = cur.parentElement;
+    }
+    return null;
+  };
+
+  const clusterMap = new Map();
+  const seenNodes = new Set();
+  const anchors = Array.from(document.querySelectorAll("a[href]"));
+  for (const a of anchors) {
+    const href = normalizeHref(a.getAttribute("href"));
+    if (!href) continue;
+    try {
+      const u = new URL(href);
+      if (u.hostname !== window.location.hostname) continue;
+      if (u.pathname === "/" || u.pathname.length < 6) continue;
+    } catch {
+      continue;
+    }
+    const card = findCardContainer(a);
+    if (!card || seenNodes.has(card)) continue;
+    seenNodes.add(card);
+    const parent = card.parentElement;
+    const cls = Array.from(card.classList).slice(0, 2).sort().join(".");
+    const sig = `${parent ? parent.tagName : "ROOT"}>${card.tagName}.${cls}`;
+    if (!clusterMap.has(sig)) clusterMap.set(sig, []);
+    clusterMap.get(sig).push(card);
+  }
+
+  // Pick the largest repeating cluster of listing cards (count >= 2)
+  let bestCards = [];
+  for (const group of clusterMap.values()) {
+    if (group.length > bestCards.length) bestCards = group;
+  }
+
+  for (const card of bestCards) {
+    if (items.length >= limit) break;
+    try {
+      const linkEl =
+        card.querySelector("h2 a[href], h3 a[href], h4 a[href], a[title][href]") ??
+        Array.from(card.querySelectorAll("a[href]")).find((a) => (a.textContent?.trim().length ?? 0) >= 12);
+      const sourceUrl = normalizeHref(linkEl?.getAttribute("href"));
+      if (!sourceUrl) continue;
+      const cleanUrl = sourceUrl.split("?")[0];
+      if (seenKeys.has(cleanUrl)) continue;
+      const title =
+        card.querySelector("h2, h3, h4")?.textContent?.trim() ||
+        linkEl?.getAttribute("title")?.trim() ||
+        linkEl?.textContent?.trim() ||
+        "";
+      if (!title || title.length < 8) continue;
+      seenKeys.add(cleanUrl);
+
+      const cardText = card.textContent ?? "";
+      const priceText = cardText.match(PRICE_RE)?.[0] ?? null;
+      const areaText = cardText.match(AREA_RE)?.[0] ?? null;
+      const address =
+        Array.from(card.querySelectorAll("span, div, p"))
+          .map((el) => (el.children.length <= 1 ? (el.textContent?.trim() ?? "") : ""))
+          .find((t) => t.length >= 6 && t.length <= 120 && ADDR_RE.test(t) && t !== title) ??
+        null;
+      const { ward, district, province } = splitAddress(address, url);
+      const imgEl = card.querySelector("img");
+      const imgUrl = normalizeHref(imgEl?.getAttribute("data-src") || imgEl?.getAttribute("src"));
+      const idMatch = cleanUrl.match(/(\d{5,12})(?:\.html?|\.htm|\/|$)/i);
+      const combined = `${cleanUrl} ${title}`.toLowerCase();
+
+      items.push({
+        sourceListingId: idMatch?.[1] ?? null,
+        sourceUrl: cleanUrl,
+        sourceWebsite: host,
+        adapterName: `Universal Auto-Parser (${host})`,
+        title,
+        transactionType: /cho[- ]?thuê|thuê[- ]/i.test(combined) ? "RENT" : "SALE",
+        propertyTypeCode: /căn hộ|chung cư/i.test(combined)
+          ? "APARTMENT"
+          : /biệt thự/i.test(combined)
+            ? "VILLA"
+            : /shophouse/i.test(combined)
+              ? "SHOPHOUSE"
+              : /đất/i.test(combined)
+                ? "LAND"
+                : "TOWNHOUSE",
+        priceVnd: parsePriceVnd(priceText),
+        areaSqm: parseAreaSqm(areaText),
+        fullAddress: address,
+        ward,
+        district,
+        province,
+        notes: [priceText ? `Giá gốc: ${priceText}` : null, areaText ? `DT gốc: ${areaText}` : null]
+          .filter(Boolean)
+          .join(" | "),
+        imageUrls: imgUrl ? [imgUrl] : [],
+        rawExtracted: { priceText, areaText },
+      });
+    } catch {
+      failedCards += 1;
+    }
+  }
+
   return {
-    supported: false,
-    error: `Website "${host}" chưa hỗ trợ quét danh sách L2 (hiện hỗ trợ: batdongsan.com.vn, nhatot.com, alonhadat.com.vn, mogi.vn, homedy.com, muaban.net).`,
+    supported: true,
+    adapterName: `Universal Auto-Parser (${host})`,
+    items,
+    failedCards,
+    limit,
   };
 };
 

@@ -81,7 +81,7 @@ el("btnLogout").addEventListener("click", () => {
     }
     const u = new URL(tab.url);
     const host = u.hostname.toLowerCase().trim().replace(/\.+$/, "");
-    const supported =
+    const isDedicated =
       u.protocol === "https:" &&
       (host === "nhatot.com" ||
         host.endsWith(".nhatot.com") ||
@@ -96,9 +96,12 @@ el("btnLogout").addEventListener("click", () => {
         host.endsWith(".homedy.com") ||
         host === "muaban.net" ||
         host.endsWith(".muaban.net"));
-    el("siteInfo").textContent = supported
-      ? `Website được hỗ trợ: ${host} (6 sàn BĐS VN). Nhấn nút bên dưới để quét.`
-      : `Trang hiện tại (${host}) — bạn có thể chọn sẵn 1 trong 6 sàn BĐS bên dưới để quét ngay.`;
+    const supported = u.protocol === "https:";
+    el("siteInfo").textContent = isDedicated
+      ? `Nhận diện chuẩn: ${host} (Adapter chuyên biệt + Universal Auto-Parser).`
+      : supported
+        ? `Chế độ Tự động nhận diện (Universal Auto-Parser): ${host} — sẵn sàng tự bóc tách!`
+        : `Trang hiện tại (${host}) — hãy mở 1 website HTTPS hoặc chọn nhanh sàn BĐS bên dưới.`;
 
     if (supported && tab.id) {
       try {
