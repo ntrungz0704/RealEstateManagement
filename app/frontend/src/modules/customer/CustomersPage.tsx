@@ -437,11 +437,25 @@ export function CustomersPage() {
                   }
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 >
-                  {CUSTOMER_PIPELINE_STAGES.map((s) => (
-                    <option key={s} value={s}>
-                      {PIPELINE_STAGE_LABELS[s]}
-                    </option>
-                  ))}
+                  {CUSTOMER_PIPELINE_STAGES.map((s, idx) => {
+                    const editingRecord = editingId
+                      ? items.find((c) => c.id === editingId)
+                      : null;
+                    const currentIdx = editingRecord
+                      ? CUSTOMER_PIPELINE_STAGES.indexOf(editingRecord.pipelineStage)
+                      : -1;
+                    const isBackward =
+                      Boolean(editingRecord) &&
+                      currentIdx >= 0 &&
+                      s !== "LOST" &&
+                      idx < currentIdx;
+                    return (
+                      <option key={s} value={s} disabled={isBackward}>
+                        {PIPELINE_STAGE_LABELS[s]}
+                        {isBackward ? " (đã qua)" : ""}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
             </div>

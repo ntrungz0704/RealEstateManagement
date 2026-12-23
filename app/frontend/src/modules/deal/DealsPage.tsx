@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { listCustomers } from "../customer/customerApi";
+import { listProperties } from "../property/property.api";
 import {
   createDealApi,
   DEAL_STATUS_LABELS,
@@ -18,7 +20,9 @@ export function DealsPage() {
   const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState<DealStatus | "">("");
   const [showCreate, setShowCreate] = useState(false);
+  const [propertySearch, setPropertySearch] = useState("");
   const [propertyId, setPropertyId] = useState("");
+  const [selectedPropertyLabel, setSelectedPropertyLabel] = useState("");
   const [primaryCustomerId, setPrimaryCustomerId] = useState("");
   const [transactionType, setTransactionType] = useState<"SALE" | "RENT">(
     "SALE",
@@ -32,6 +36,23 @@ export function DealsPage() {
   const dealsQuery = useQuery({
     queryKey: ["deals", statusFilter],
     queryFn: () => listDealsApi({ status: statusFilter }),
+  });
+
+  const propertiesQuery = useQuery({
+    queryKey: ["properties", "deal-select", propertySearch],
+    queryFn: () =>
+      listProperties({
+        page: 1,
+        pageSize: 50,
+        ftsQuery: propertySearch.trim() || undefined,
+      }),
+    enabled: showCreate,
+  });
+
+  const customersQuery = useQuery({
+    queryKey: ["customers", "deal-select"],
+    queryFn: () => listCustomers({ page: 1, pageSize: 100 }),
+    enabled: showCreate,
   });
 
   const createMutation = useMutation({
@@ -135,29 +156,68 @@ export function DealsPage() {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div>
               <label className="mb-1 block text-sm font-medium">
-                ID Bất động sản *
+                Bất động sản *
               </label>
-              <input
-                type="text"
-                value={propertyId}
-                onChange={(e) => setPropertyId(e.target.value)}
-                placeholder="Nhập Property ID"
-                className="w-full rounded-md border border-border px-3 py-2 text-sm"
-                required
-              />
+              {propertyId && selectedPropertyLabel ? (
+                <div className="flex items-center justify-between gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
+                  <span className="truncate font-medium">{selectedPropertyLabel}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPropertyId("");
+                      setSelectedPropertyLabel("");
+                    }}
+                    className="shrink-0 text-xs font-semibold text-blue-700 hover:underline"
+                  >
+                    Đổi căn
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <input
+                    type="text"
+                    value={propertySearch}
+                    onChange={(e) => setPropertySearch(e.target.value)}
+                    placeholder="Gõ bất kỳ từ khóa: Tân Bình, BDS-5611, tên đường..."
+                    className="w-full rounded-md border border-border px-3 py-2 text-sm"
+                  />
+                  <div className="max-h-44 overflow-y-auto rounded-md border border-slate-200 bg-slate-50/50 divide-y divide-slate-100">
+                    {(propertiesQuery.data?.items ?? []).map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                          setPropertyId(p.id);
+                          setSelectedPropertyLabel(`${p.code} — ${p.title}`);
+                        }}
+                        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-blue-50"
+                      >
+                        <span className="truncate font-medium text-slate-800">
+                          <span className="font-semibold text-blue-700">{p.code}</span> — {p.title}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">
-                ID Khách hàng chính *
+                Khách hàng chính *
               </label>
-              <input
-                type="text"
+              <select
                 value={primaryCustomerId}
                 onChange={(e) => setPrimaryCustomerId(e.target.value)}
-                placeholder="Nhập Customer ID"
                 className="w-full rounded-md border border-border px-3 py-2 text-sm"
                 required
-              />
+              >
+                <option value="">-- Chọn khách hàng --</option>
+                {(customersQuery.data?.items ?? []).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.fullName} {c.phone ? `(${c.phone})` : ""}
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">
