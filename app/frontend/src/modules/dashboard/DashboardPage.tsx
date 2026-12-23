@@ -10,19 +10,36 @@ import {
 import { Link } from "react-router-dom";
 import { PageContainer } from "../../components/layout/PageContainer";
 import { PageHeader } from "../../components/layout/PageHeader";
+import { getFinanceSummaryApi, type CashflowSummary } from "../finance/finance.api";
 import { fetchDashboardSummary, type DashboardSummary } from "./dashboardApi";
 
 const AVAILABILITY_LABELS: Record<string, string> = {
   NEWLY_COLLECTED: "Mới thu thập",
+  FOR_SALE: "Đang bán",
+  FOR_RENT: "Cho thuê",
   AVAILABLE: "Đang bán / cho thuê",
   NEGOTIATING: "Đang thương lượng",
+  ON_HOLD: "Tạm giữ",
+  TRANSACTED: "Đã giao dịch",
   SOLD: "Đã bán",
   RENTED: "Đã cho thuê",
   UNAVAILABLE: "Tạm ngưng",
 };
 
+function formatVndCompact(vnd: number | undefined): string {
+  if (vnd === undefined || !Number.isFinite(vnd)) return "0 ₫";
+  if (Math.abs(vnd) >= 1_000_000_000) {
+    return `${(vnd / 1_000_000_000).toFixed(2).replace(/\.?0+$/, "")} tỷ`;
+  }
+  if (Math.abs(vnd) >= 1_000_000) {
+    return `${(vnd / 1_000_000).toFixed(1).replace(/\.0$/, "")} tr`;
+  }
+  return `${vnd.toLocaleString("vi-VN")} ₫`;
+}
+
 export function DashboardPage() {
   const [data, setData] = useState<DashboardSummary | null>(null);
+  const [finance, setFinance] = useState<CashflowSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,8 +47,12 @@ export function DashboardPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchDashboardSummary();
+      const [res, fin] = await Promise.all([
+        fetchDashboardSummary(),
+        getFinanceSummaryApi().catch(() => null),
+      ]);
       setData(res);
+      setFinance(fin);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể tải tổng quan.");
     } finally {
@@ -181,21 +202,40 @@ export function DashboardPage() {
                         Dòng tiền & Hoa hồng cá nhân
                       </h2>
                       <p className="text-xs text-slate-500">
-                        Sẵn sàng tích hợp WP-11C (không hiển thị số liệu giả)
+                        Đồng bộ trực tiếp từ module Tài chính & Hoa hồng
                       </p>
                     </div>
                   </div>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
+                  <Link
+                    to="/finance"
+                    className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-800 hover:bg-emerald-100"
+                  >
                     <TrendingUp className="h-3 w-3" />
-                    Chờ kích hoạt WP-11C
-                  </span>
+                    Mở Tài chính & Hoa hồng
+                  </Link>
                 </div>
                 <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   {[
-                    { label: "Tổng tiền thực nhận", tone: "text-emerald-700" },
-                    { label: "Tổng chi phí thực tế", tone: "text-rose-700" },
-                    { label: "Dòng tiền ròng", tone: "text-slate-900" },
-                    { label: "Hoa hồng còn phải thu", tone: "text-amber-700" },
+                    {
+                      label: "Tổng tiền thực nhận",
+                      value: formatVndCompact(finance?.totalIncomeVnd),
+                      tone: "text-emerald-700",
+                    },
+                    {
+                      label: "Tổng chi phí thực tế",
+                      value: formatVndCompact(finance?.totalExpenseVnd),
+                      tone: "text-rose-700",
+                    },
+                    {
+                      label: "Dòng tiền ròng",
+                      value: formatVndCompact(finance?.netCashflowVnd),
+                      tone: "text-slate-900",
+                    },
+                    {
+                      label: "Hoa hồng còn phải thu",
+                      value: formatVndCompact(finance?.pendingCommissionVnd),
+                      tone: "text-amber-700",
+                    },
                   ].map((item) => (
                     <div
                       key={item.label}
@@ -205,7 +245,7 @@ export function DashboardPage() {
                         {item.label}
                       </p>
                       <p className={`mt-1 text-lg font-semibold ${item.tone}`}>
-                        —
+                        {item.value}
                       </p>
                     </div>
                   ))}
