@@ -1,11 +1,12 @@
 async function imageApiFetch<T>(url: string, init?: RequestInit): Promise<T> {
+  const hasBody = init?.body !== undefined && !(init.body instanceof FormData);
   const res = await fetch(url, {
     credentials: "include",
+    ...init,
     headers: {
-      "Content-Type": "application/json",
+      ...(hasBody ? { "Content-Type": "application/json" } : {}),
       ...(init?.headers ?? {}),
     },
-    ...init,
   });
   if (!res.ok) {
     throw new Error(`HTTP ${res.status}`);

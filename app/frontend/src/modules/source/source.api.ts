@@ -40,11 +40,12 @@ export type UpdateSourcePayload = Partial<CreateSourcePayload>;
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const hasBody = init?.body !== undefined && !(init.body instanceof FormData);
   const res = await fetch(`${API_BASE}${url}`, {
     ...init,
     credentials: "include",
     headers: {
-      "Content-Type": "application/json",
+      ...(hasBody ? { "Content-Type": "application/json" } : {}),
       ...(init?.headers ?? {}),
     },
   });

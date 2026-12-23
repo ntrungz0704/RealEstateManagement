@@ -102,10 +102,14 @@ export interface CustomerListResponse {
 }
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const hasBody = init?.body !== undefined && !(init.body instanceof FormData);
   const res = await fetch(url, {
     credentials: "include",
-    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
     ...init,
+    headers: {
+      ...(hasBody ? { "Content-Type": "application/json" } : {}),
+      ...(init?.headers ?? {}),
+    },
   });
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as {
