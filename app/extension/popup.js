@@ -574,13 +574,10 @@ el("btnStartL3").addEventListener("click", async () => {
   }
 
   const startUrl = el("l3CategorySelect").value || null;
-  const maxPages = startUrl
-    ? 5
-    : Math.min(Math.max(Number(el("l3MaxPages").value) || 5, 1), 10);
   const deltaOnly = Boolean(el("chkDeltaOnly")?.checked);
 
   chrome.runtime.sendMessage(
-    { type: "L3_START", tabId: tab.id, maxPages, startUrl, deltaOnly },
+    { type: "L3_START", tabId: tab.id, startUrl, deltaOnly },
     (res) => {
       if (!res?.ok) {
         showError(res?.error ?? "Không thể bắt đầu quét L3.");

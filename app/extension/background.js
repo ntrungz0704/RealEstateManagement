@@ -314,12 +314,11 @@ function waitTabComplete(tabId, timeoutMs = 15000) {
   });
 }
 
-async function runL3BackgroundJob(tabId, maxPagesInput, startUrl, deltaOnly = true) {
-  const maxPages = Math.min(Math.max(Number(maxPagesInput) || 3, 1), 10);
+async function runL3BackgroundJob(tabId, _maxPagesInput, startUrl, deltaOnly = true) {
   l3Job.running = true;
   l3Job.stopRequested = false;
   l3Job.currentPage = 0;
-  l3Job.maxPages = maxPages;
+  l3Job.maxPages = 0;
   l3Job.items = [];
   const seenKeys = new Set();
   const scanMemory = await loadScanMemory();
@@ -336,10 +335,9 @@ async function runL3BackgroundJob(tabId, maxPagesInput, startUrl, deltaOnly = tr
     let lastErrorText = "";
     let autoRedirected = false;
 
-    for (let page = 1; page <= maxPages; page++) {
-      if (l3Job.stopRequested) break;
+    for (let page = 1; !l3Job.stopRequested; page++) {
       l3Job.currentPage = page;
-      l3Job.statusText = `Đang quét trang ${page}/${maxPages} — Đã gom ${l3Job.items.length} tin (chạy ngầm, có thể đóng popup)...`;
+      l3Job.statusText = `Đang quét trang ${page} — Đã gom ${l3Job.items.length} tin (chạy ngầm, bấm Dừng để xuất ngay)...`;
 
       await chrome.scripting.executeScript({
         target: { tabId },
@@ -401,7 +399,7 @@ async function runL3BackgroundJob(tabId, maxPagesInput, startUrl, deltaOnly = tr
         added += 1;
       }
 
-      if (added === 0 || page === maxPages || l3Job.stopRequested) break;
+      if (added === 0 || l3Job.stopRequested) break;
 
       const [{ result: nextUrl }] = await chrome.scripting.executeScript({
         target: { tabId },
@@ -409,7 +407,7 @@ async function runL3BackgroundJob(tabId, maxPagesInput, startUrl, deltaOnly = tr
       });
       if (!nextUrl) break;
 
-      l3Job.statusText = `Xong trang ${page}/${maxPages} (tổng ${l3Job.items.length} tin). Chờ 2.5s rồi sang trang ${page + 1}...`;
+      l3Job.statusText = `Xong trang ${page} (tổng ${l3Job.items.length} tin). Chờ 2.5s rồi sang trang ${page + 1}...`;
       await new Promise((r) => setTimeout(r, 2500));
       if (l3Job.stopRequested) break;
 
@@ -424,7 +422,7 @@ async function runL3BackgroundJob(tabId, maxPagesInput, startUrl, deltaOnly = tr
       ]
         .filter(Boolean)
         .join(", ");
-      l3Job.statusText = `Hoàn tất: ${l3Job.items.length} tin (${l3Job.currentPage}/${maxPages} trang${extra ? ` • ${extra}` : ""}). Bấm "Xuất Excel (.xlsx)" bên dưới!`;
+      l3Job.statusText = `Hoàn tất: ${l3Job.items.length} tin (${l3Job.currentPage} trang${extra ? ` • ${extra}` : ""}). Bấm "Xuất Excel (.xlsx)" bên dưới!`;
     } else if (skippedUnchanged > 0) {
       l3Job.statusText = `Đã dừng tự động: toàn bộ ${skippedUnchanged} tin trên trang đều đã quét trước đó và chưa có thay đổi mới!`;
     } else {
