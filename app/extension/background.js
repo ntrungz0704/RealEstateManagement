@@ -281,6 +281,9 @@ async function runL3BackgroundJob(tabId, maxPagesInput, startUrl) {
       await waitTabComplete(tabId);
     }
 
+    let lastErrorText = "";
+    let autoRedirected = false;
+
     for (let page = 1; page <= maxPages; page++) {
       if (l3Job.stopRequested) break;
       l3Job.currentPage = page;
@@ -290,13 +293,35 @@ async function runL3BackgroundJob(tabId, maxPagesInput, startUrl) {
         target: { tabId },
         files: ["adapters.js"],
       });
-      const [{ result }] = await chrome.scripting.executeScript({
+      let [{ result }] = await chrome.scripting.executeScript({
         target: { tabId },
         func: () => window.__REM_EXTRACT_LISTING_PAGE__(40),
       });
 
+      // Auto-discover listing hub if user clicked Scan on a homepage / news portal (e.g., cafeland.vn -> nhadat.cafeland.vn)
+      if (page === 1 && !autoRedirected && (!result || !result.supported || (result.items?.length ?? 0) === 0)) {
+        const [{ result: hubUrl }] = await chrome.scripting.executeScript({
+          target: { tabId },
+          func: () => window.__REM_FIND_LISTING_HUB_URL__(),
+        });
+        if (hubUrl) {
+          autoRedirected = true;
+          l3Job.statusText = `Phát hiện trang chủ/tin tức — tự chuyển sang mục Nhà Đất (${hubUrl})...`;
+          await chrome.tabs.update(tabId, { url: hubUrl });
+          await waitTabComplete(tabId);
+          await chrome.scripting.executeScript({
+            target: { tabId },
+            files: ["adapters.js"],
+          });
+          [{ result }] = await chrome.scripting.executeScript({
+            target: { tabId },
+            func: () => window.__REM_EXTRACT_LISTING_PAGE__(40),
+          });
+        }
+      }
+
       if (!result || !result.supported) {
-        l3Job.statusText = result?.error ?? "Trang không hỗ trợ quét L3.";
+        lastErrorText = result?.error ?? "Trang không hỗ trợ quét L3.";
         break;
       }
 
@@ -326,7 +351,11 @@ async function runL3BackgroundJob(tabId, maxPagesInput, startUrl) {
       await chrome.tabs.update(tabId, { url: nextUrl });
       await waitTabComplete(tabId);
     }
-    l3Job.statusText = `Hoàn tất L3: ${l3Job.items.length} tin duy nhất (${l3Job.currentPage}/${maxPages} trang). Bấm "Xuất Excel (.xlsx)" bên dưới!`;
+    if (l3Job.items.length > 0) {
+      l3Job.statusText = `Hoàn tất: ${l3Job.items.length} tin duy nhất (${l3Job.currentPage}/${maxPages} trang). Bấm "Xuất Excel (.xlsx)" bên dưới!`;
+    } else {
+      l3Job.statusText = lastErrorText || "Không tìm thấy tin rao BĐS nào trên trang này. Hãy mở trang danh sách mua bán BĐS rồi bấm Quét lại.";
+    }
   } catch (err) {
     l3Job.statusText = `Lỗi L3: ${err instanceof Error ? err.message : "Không thể tiếp tục"}`;
   } finally {

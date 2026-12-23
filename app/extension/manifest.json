@@ -12,13 +12,7 @@
   "host_permissions": [
     "http://127.0.0.1:3001/*",
     "http://localhost:3001/*",
-    "https://*.batdongsan.com.vn/*",
-    "https://*.nhatot.com/*",
-    "https://nha.chotot.com/*",
-    "https://*.alonhadat.com.vn/*",
-    "https://*.mogi.vn/*",
-    "https://*.homedy.com/*",
-    "https://*.muaban.net/*"
+    "https://*/*"
   ],
   "background": {
     "service_worker": "background.js"

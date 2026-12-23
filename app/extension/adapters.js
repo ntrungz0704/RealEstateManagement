@@ -1100,3 +1100,38 @@ window.__REM_DETECT_PAGINATION__ = function detectPaginationInfo() {
     cardsOnPage,
   };
 };
+
+/**
+ * Auto-discover the real-estate listing section URL when user starts scanning from a homepage/news portal
+ * (e.g., cafeland.vn -> nhadat.cafeland.vn/nha-dat-ban/, batdongsan.com.vn -> /nha-dat-ban).
+ */
+window.__REM_FIND_LISTING_HUB_URL__ = function findListingHubUrl() {
+  const cur = new URL(window.location.href);
+  const anchors = Array.from(document.querySelectorAll("header a[href], nav a[href], a[href]"));
+  const scored = [];
+  for (const a of anchors) {
+    const rawHref = a.getAttribute("href");
+    if (!rawHref || rawHref.startsWith("#") || rawHref.startsWith("javascript:")) continue;
+    let u;
+    try {
+      u = new URL(rawHref, cur);
+    } catch {
+      continue;
+    }
+    if (u.protocol !== "https:" || u.href === cur.href) continue;
+    // Must stay on same root domain (e.g., cafeland.vn -> nhadat.cafeland.vn)
+    const rootDomain = cur.hostname.split(".").slice(-2).join(".");
+    if (!u.hostname.endsWith(rootDomain)) continue;
+
+    const text = (a.textContent ?? "").trim().toLowerCase();
+    const full = `${u.hostname}${u.pathname}`.toLowerCase();
+    let score = 0;
+    if (/^(nhà đất bán|bán nhà đất|mua bán nhà đất|mua bán bđs)$/.test(text)) score += 10;
+    else if (/^(nhà đất|mua bán|bất động sản|tin rao)$/.test(text)) score += 7;
+    if (/\/(nha-dat-ban|mua-ban-nha-dat|ban-nha-dat)/.test(full)) score += 8;
+    if (u.hostname.startsWith("nhadat.")) score += 6;
+    if (score > 0) scored.push({ url: u.href, score });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return scored[0]?.url ?? null;
+};
