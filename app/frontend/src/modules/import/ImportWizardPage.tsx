@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { PageContainer } from "../../components/layout/PageContainer";
 import { PageHeader } from "../../components/layout/PageHeader";
+import { createSource } from "../source/source.api";
 import {
   downloadErrorReportApi,
   executeImportApi,
@@ -135,6 +136,29 @@ export function ImportWizardPage() {
       }
       return cleaned;
     });
+  };
+
+  const queryClient = useQueryClient();
+  const [creatingQuickSource, setCreatingQuickSource] = useState(false);
+
+  const handleQuickCreateUrlSource = async () => {
+    setErrorMsg(null);
+    setCreatingQuickSource(true);
+    try {
+      const created = await createSource({
+        name: "Thu thập từ URL / Extension",
+        sourceType: "WEBSITE",
+        trustScore: 70,
+        isActive: true,
+        notes: "Nguồn thu thập tự động từ trình duyệt / Extension.",
+      });
+      await queryClient.invalidateQueries({ queryKey: ["sources", "import-select"] });
+      setSelectedSourceId(created.id);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Không thể tạo nguồn hàng mới.");
+    } finally {
+      setCreatingQuickSource(false);
+    }
   };
 
   const handleParse = async () => {
@@ -287,21 +311,31 @@ export function ImportWizardPage() {
               >
                 Nguồn hàng (*)
               </label>
-              <select
-                id="import-source-select"
-                value={selectedSourceId}
-                onChange={(e) => setSelectedSourceId(e.target.value)}
-                className="w-full max-w-md rounded-md border border-slate-300 px-3 py-2 text-sm"
-              >
-                <option value="">-- Chọn nguồn hàng --</option>
-                {sourcesQuery.data?.items
-                  .filter((s) => s.isActive !== false)
-                  .map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} ({s.sourceType})
-                    </option>
-                  ))}
-              </select>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  id="import-source-select"
+                  value={selectedSourceId}
+                  onChange={(e) => setSelectedSourceId(e.target.value)}
+                  className="w-full max-w-md rounded-md border border-slate-300 px-3 py-2 text-sm"
+                >
+                  <option value="">-- Chọn nguồn hàng --</option>
+                  {sourcesQuery.data?.items
+                    .filter((s) => s.isActive !== false)
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({s.sourceType})
+                      </option>
+                    ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleQuickCreateUrlSource}
+                  disabled={creatingQuickSource}
+                  className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-medium text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+                >
+                  {creatingQuickSource ? "Đang tạo..." : "+ Tạo nhanh nguồn URL / Extension"}
+                </button>
+              </div>
             </div>
 
             <div>
