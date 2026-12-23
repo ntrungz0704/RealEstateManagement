@@ -394,37 +394,29 @@ el("btnExtractBatch").addEventListener("click", async () => {
   }
 });
 
-function downloadCsvFallback(items) {
-  const esc = (v) => {
-    let s = v == null ? "" : String(v);
-    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
-    return `"${s.replace(/"/g, '""')}"`;
-  };
+function downloadXlsxLocal(items) {
   const headers = [
     "Tiêu đề", "Loại giao dịch", "Loại hình", "Giá bán", "Diện tích",
     "Địa chỉ", "Phường/Xã", "Quận/Huyện", "Tỉnh/Thành", "Ghi chú",
     "Link nguồn", "Link ảnh", "Mã nguồn",
   ];
-  const lines = [headers.map(esc).join(",")];
-  for (const it of items) {
-    lines.push([
-      it.title,
-      it.transactionType === "RENT" ? "Cho thuê" : it.transactionType === "SALE" ? "Bán" : "",
-      it.propertyTypeCode ?? "",
-      it.priceVnd ?? "",
-      it.areaSqm ?? "",
-      it.fullAddress ?? "",
-      it.ward ?? "",
-      it.district ?? "",
-      it.province ?? "",
-      it.notes ?? "",
-      it.sourceUrl ?? "",
-      (it.imageUrls ?? []).join(" | "),
-      it.sourceListingId ?? "",
-    ].map(esc).join(","));
-  }
-  const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
-  const fileName = `RealEstate_AutoScan_${new Date().toISOString().slice(0, 10)}_${items.length}tin.csv`;
+  const rows = items.map((it) => [
+    it.title ?? "",
+    it.transactionType === "RENT" ? "Cho thuê" : it.transactionType === "SALE" ? "Bán" : "",
+    it.propertyTypeCode ?? "",
+    typeof it.priceVnd === "number" ? it.priceVnd : "",
+    typeof it.areaSqm === "number" ? it.areaSqm : "",
+    it.fullAddress ?? "",
+    it.ward ?? "",
+    it.district ?? "",
+    it.province ?? "",
+    it.notes ?? "",
+    it.sourceUrl ?? "",
+    (it.imageUrls ?? []).join(" | "),
+    it.sourceListingId ?? "",
+  ]);
+  const blob = window.__REM_BUILD_XLSX_BLOB__(headers, rows, "DanhSachBDS");
+  const fileName = `RealEstate_AutoScan_${new Date().toISOString().slice(0, 10)}_${items.length}tin.xlsx`;
   const dlUrl = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = dlUrl;
@@ -445,16 +437,15 @@ el("btnExportBatch").addEventListener("click", () => {
     showError("Vui lòng chọn ít nhất 1 tin để xuất file.");
     return;
   }
-  setState("Đang xuất file", "badge-working");
+  setState("Đang xuất Excel", "badge-working");
   chrome.runtime.sendMessage(
     { type: "EXTENSION_EXPORT_BATCH_XLSX", items: checked },
     (res) => {
       if (!res?.ok || !res.base64) {
-        // Export directly in browser as UTF-8 CSV (opens natively in Excel & /collection/import without login!)
-        const csvName = downloadCsvFallback(checked);
-        setState("Đã xuất", "badge-done");
+        const xlsxName = downloadXlsxLocal(checked);
+        setState("Đã xuất Excel", "badge-done");
         el("resultBox").textContent =
-          `Đã xuất thành công ${checked.length} tin ra file ${csvName} (không cần đăng nhập)! Bạn nạp thẳng vào /collection/import.`;
+          `Đã xuất thành công ${checked.length} tin ra file Excel ${xlsxName} (không cần đăng nhập)! Bạn nạp thẳng vào /collection/import.`;
         el("resultBox").classList.remove("hidden");
         return;
       }

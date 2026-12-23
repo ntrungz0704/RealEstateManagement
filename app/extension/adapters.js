@@ -869,7 +869,7 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
   const ADDR_RE = /(?:Phường|P\.|Xã|Quận|Q\.|Huyện|TP\.|Thành phố|Hồ Chí Minh|Hà Nội|Đà Nẵng|Bình Dương|Đồng Nai)/i;
   const LISTING_URL_RE = /\/(ban-|cho-thue-|mua-ban-|nha-dat-|can-ho-|nha-pho-|dat-nen-|biet-thu-|nha-rieng-)/i;
   const NON_LISTING_URL_RE = /\/(tin-tuc|news|bai-viet|blog|wiki|phan-tich|xu-huong|kien-thuc|su-kien|video|e-magazine|chu-de|tac-gia|tag|du-an-noi-bat)\//i;
-  const NON_LISTING_TITLE_RE = /cổ phiếu|giá vàng|chứng khoán|lấy ý kiến|quy hoạch|dự báo|chính sách|đấu giá|tọa đàm|hội thảo|định hướng|giao hơn \d|tuyến metro|sjc|usd/i;
+  const NON_LISTING_TITLE_RE = /cổ phiếu|giá vàng|chứng khoán|lấy ý kiến|quy hoạch|dự báo|chính sách|đấu giá|tọa đàm|hội thảo|định hướng|giao hơn \d|metro|sjc|usd|chuyển động mới|thay đổi ra sao|\?$/i;
 
   const scoreRealEstateCard = (txt, href) => {
     let score = 0;
