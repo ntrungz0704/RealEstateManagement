@@ -70,7 +70,7 @@ export function PropertyGallerySection({
   };
 
   const displayableItems = items.filter(
-    (it) => it.canDisplayImage && (it.localUrl || it.originalUrl) && !brokenIds.has(it.id),
+    (it) => (it.localUrl || it.originalUrl) && !brokenIds.has(it.id),
   );
 
   if (loading && items.length === 0) {
@@ -95,7 +95,7 @@ export function PropertyGallerySection({
           const externalThumbUrl = item.canDisplayImage
             ? `/api/v1/properties/${propertyId}/images/${item.id}/thumbnail?variant=detail`
             : null;
-          const imgSrc = item.localUrl ?? externalThumbUrl;
+          const imgSrc = item.localUrl ?? externalThumbUrl ?? item.originalUrl ?? null;
           const isBroken = brokenIds.has(item.id) || item.status === "BROKEN";
           const displayIdx = displayableItems.findIndex((d) => d.id === item.id);
 
@@ -110,6 +110,7 @@ export function PropertyGallerySection({
                     src={imgSrc}
                     alt={item.fileName ?? IMAGE_ORIGIN_LABELS[item.originType]}
                     loading="lazy"
+                    referrerPolicy="no-referrer"
                     onClick={() => displayIdx >= 0 && setLightboxIdx(displayIdx)}
                     onError={() =>
                       setBrokenIds((prev) => new Set(prev).add(item.id))
