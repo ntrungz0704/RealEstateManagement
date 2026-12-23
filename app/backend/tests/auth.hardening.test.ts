@@ -203,7 +203,7 @@ describe("PBI-001 Authentication Hardening (R-01 through R-05)", () => {
     const disallowedOrigin = await built.app.inject({
       method: "GET",
       url: "/api/v1/auth/status",
-      headers: { origin: "http://localhost:5173" },
+      headers: { origin: "http://evil.example.com" },
     });
     expect(
       disallowedOrigin.headers["access-control-allow-origin"],

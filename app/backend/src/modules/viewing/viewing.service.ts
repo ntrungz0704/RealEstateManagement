@@ -266,6 +266,21 @@ export class ViewingService {
   ): Promise<PropertyViewingRow> {
     const existing = await this.getViewingById(id);
 
+    if (input.outcome !== undefined && input.outcome !== existing.outcome) {
+      const order: readonly string[] = ["CONSIDERING", "INTERESTED", "OFFERED", "NOT_SUITABLE"];
+      const curIdx = order.indexOf(existing.outcome);
+      const nextIdx = order.indexOf(input.outcome);
+      const isTerminal = existing.outcome === "OFFERED" || existing.outcome === "NOT_SUITABLE";
+      const isAllowed = !isTerminal && (input.outcome === "NOT_SUITABLE" || nextIdx === curIdx + 1);
+      if (!isAllowed) {
+        throw new ViewingError(
+          "INVALID_OUTCOME_TRANSITION",
+          400,
+          "Chỉ được chuyển trạng thái xem nhà từng bước một (không lùi, không nhảy vượt cấp).",
+        );
+      }
+    }
+
     if (input.appointmentId) {
       await this.validateAppointmentLinkage(
         input.appointmentId,

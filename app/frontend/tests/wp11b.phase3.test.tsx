@@ -23,19 +23,37 @@ describe("WP-11B Phase 3 — Deal & Property Viewing Frontend", () => {
   });
 
   it("renders DealsPage list, creates a Deal, and displays non-blocking warnings", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch");
-    fetchMock
-      .mockResolvedValueOnce(
-        new Response(
+    let dealsGetCount = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url.includes("/api/v1/properties")) {
+        return new Response(
           JSON.stringify({
             ok: true,
-            data: { items: [], total: 0, page: 1, pageSize: 20 },
+            data: {
+              items: [{ id: "prop-1", code: "BDS-0001", title: "Nhà phố Q1" }],
+              total: 1,
+              page: 1,
+              pageSize: 50,
+            },
           }),
           { status: 200 },
-        ),
-      )
-      .mockResolvedValueOnce(
-        new Response(
+        );
+      }
+      if (url.includes("/api/v1/customers")) {
+        return new Response(
+          JSON.stringify({
+            items: [{ id: "cust-1", fullName: "Nguyễn Văn A", phone: "0909123456" }],
+            total: 1,
+            page: 1,
+            pageSize: 100,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/v1/deals") && method === "POST") {
+        return new Response(
           JSON.stringify({
             ok: true,
             data: {
@@ -71,56 +89,60 @@ describe("WP-11B Phase 3 — Deal & Property Viewing Frontend", () => {
             },
           }),
           { status: 201 },
-        ),
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            ok: true,
-            data: {
-              items: [
-                {
-                  id: "d-1",
-                  code: "DEAL-0001",
-                  propertyId: "prop-1",
-                  primaryCustomerId: "cust-1",
-                  coBuyerNotes: null,
-                  transactionType: "SALE",
-                  status: "NEGOTIATING",
-                  askingPriceVnd: 5000000000,
-                  agreedPriceVnd: 4900000000,
-                  depositAmountVnd: null,
-                  depositDate: null,
-                  contractDate: null,
-                  openedAt: "2026-12-20T00:00:00.000Z",
-                  completedAt: null,
-                  closedAt: null,
-                  failureReason: null,
-                  failureNote: null,
-                  notes: null,
-                  createdAt: "2026-12-20T00:00:00.000Z",
-                  updatedAt: "2026-12-20T00:00:00.000Z",
-                },
-              ],
-              total: 1,
-              page: 1,
-              pageSize: 20,
-            },
-          }),
+        );
+      }
+      dealsGetCount += 1;
+      if (dealsGetCount === 1) {
+        return new Response(
+          JSON.stringify({ ok: true, data: { items: [], total: 0, page: 1, pageSize: 20 } }),
           { status: 200 },
-        ),
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          data: {
+            items: [
+              {
+                id: "d-1",
+                code: "DEAL-0001",
+                propertyId: "prop-1",
+                primaryCustomerId: "cust-1",
+                coBuyerNotes: null,
+                transactionType: "SALE",
+                status: "NEGOTIATING",
+                askingPriceVnd: 5000000000,
+                agreedPriceVnd: 4900000000,
+                depositAmountVnd: null,
+                depositDate: null,
+                contractDate: null,
+                openedAt: "2026-12-20T00:00:00.000Z",
+                completedAt: null,
+                closedAt: null,
+                failureReason: null,
+                failureNote: null,
+                notes: null,
+                createdAt: "2026-12-20T00:00:00.000Z",
+                updatedAt: "2026-12-20T00:00:00.000Z",
+              },
+            ],
+            total: 1,
+            page: 1,
+            pageSize: 20,
+          },
+        }),
+        { status: 200 },
       );
+    });
 
     wrap(<DealsPage />);
     expect(await screen.findByText(/Chưa có giao dịch nào/i)).toBeTruthy();
 
     fireEvent.click(screen.getByText("+ Tạo giao dịch mới"));
-    fireEvent.change(screen.getByPlaceholderText("Nhập Property ID"), {
-      target: { value: "prop-1" },
-    });
-    fireEvent.change(screen.getByPlaceholderText("Nhập Customer ID"), {
-      target: { value: "cust-1" },
-    });
+    fireEvent.click(await screen.findByText(/BDS-0001/));
+    await screen.findByText(/Nguyễn Văn A/);
+    const selects = screen.getAllByRole("combobox");
+    fireEvent.change(selects[0]!, { target: { value: "cust-1" } });
     fireEvent.click(screen.getByText("Lưu giao dịch"));
 
     expect(
