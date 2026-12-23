@@ -161,6 +161,14 @@ export function normalizePropertyTypeCode(
   const byName = catalog.find((c) => normText(c.displayName) === lower);
   if (byName) return { value: byName.code };
 
+  // Common aliases (e.g. LAND / LAND_PLOT / Đất nền -> matching catalog entry)
+  if (lower === "land" || lower === "land_plot" || lower.includes("dat")) {
+    const landType = catalog.find(
+      (c) => /land|dat/i.test(c.code) || normText(c.displayName).includes("dat"),
+    );
+    if (landType) return { value: landType.code };
+  }
+
   return {
     value: "TOWNHOUSE",
     error: `Loại hình BĐS không hợp lệ: "${raw}".`,
