@@ -863,17 +863,28 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
     return { supported: true, adapterName: isHomedy ? "Homedy.com (L2)" : "Muaban.net (L2)", items, failedCards, limit };
   }
 
-  // UNIVERSAL AUTO-PARSER (L2/L3): Repeating DOM Card Pattern Detector
-  // Automatically discovers listing cards on ANY unknown real-estate website without hardcoded CSS classes!
-  const PRICE_RE = /\b\d+(?:[.,]\d+)?\s*(?:tỷ|tỉ|triệu|tr)(?:\s*\/\s*(?:tháng|m²|m2))?\b|thỏa thuận/i;
+  // UNIVERSAL AUTO-PARSER (L2/L3): Repeating DOM Card Pattern Detector with Strict Real-Estate Filtering
+  const PRICE_RE = /\b\d+(?:[.,]\d+)?\s*(?:tỷ|tỉ|triệu\/tháng|triệu\/m[²2]|tr\/tháng|tr\/m[²2]|triệu\b)(?!\s*(?:cổ phiếu|đồng\/lượng|lượng|USD|người|khách|lượt))|giá\s*thỏa\s*thuận/i;
   const AREA_RE = /\b\d+(?:[.,]\d+)?\s*(?:m²|m2|mét vuông)\b/i;
-  const ADDR_RE = /(?:Phường|P\.|Xã|Quận|Q\.|Huyện|TP\.|Thành phố|Hồ Chí Minh|Hà Nội|Đà Nẵng)/i;
+  const ADDR_RE = /(?:Phường|P\.|Xã|Quận|Q\.|Huyện|TP\.|Thành phố|Hồ Chí Minh|Hà Nội|Đà Nẵng|Bình Dương|Đồng Nai)/i;
+  const LISTING_URL_RE = /\/(ban-|cho-thue-|mua-ban-|nha-dat-|can-ho-|nha-pho-|dat-nen-|biet-thu-|nha-rieng-)/i;
+  const NON_LISTING_URL_RE = /\/(tin-tuc|news|bai-viet|blog|wiki|phan-tich|xu-huong|kien-thuc|su-kien|video|e-magazine|chu-de|tac-gia|tag|du-an-noi-bat)\//i;
+  const NON_LISTING_TITLE_RE = /cổ phiếu|giá vàng|chứng khoán|lấy ý kiến|quy hoạch|dự báo|chính sách|đấu giá|tọa đàm|hội thảo|định hướng|giao hơn \d|tuyến metro|sjc|usd/i;
 
-  const findCardContainer = (anchor) => {
+  const scoreRealEstateCard = (txt, href) => {
+    let score = 0;
+    if (PRICE_RE.test(txt)) score += 1;
+    if (AREA_RE.test(txt)) score += 1;
+    if (ADDR_RE.test(txt)) score += 1;
+    if (LISTING_URL_RE.test(href)) score += 1;
+    return score;
+  };
+
+  const findCardContainer = (anchor, href) => {
     let cur = anchor.parentElement;
     for (let depth = 0; depth < 5 && cur && cur !== document.body; depth++) {
       const txt = cur.textContent ?? "";
-      if (txt.length >= 25 && txt.length <= 1200 && (PRICE_RE.test(txt) || AREA_RE.test(txt))) {
+      if (txt.length >= 25 && txt.length <= 1200 && scoreRealEstateCard(txt, href) >= 2) {
         return cur;
       }
       cur = cur.parentElement;
@@ -886,7 +897,7 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
   const anchors = Array.from(document.querySelectorAll("a[href]"));
   for (const a of anchors) {
     const href = normalizeHref(a.getAttribute("href"));
-    if (!href) continue;
+    if (!href || NON_LISTING_URL_RE.test(href)) continue;
     try {
       const u = new URL(href);
       if (u.hostname !== window.location.hostname) continue;
@@ -894,7 +905,7 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
     } catch {
       continue;
     }
-    const card = findCardContainer(a);
+    const card = findCardContainer(a, href);
     if (!card || seenNodes.has(card)) continue;
     seenNodes.add(card);
     const parent = card.parentElement;
@@ -904,10 +915,10 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
     clusterMap.get(sig).push(card);
   }
 
-  // Pick the largest repeating cluster of listing cards (count >= 2)
+  // Pick the largest repeating cluster of real-estate listing cards (count >= 2)
   let bestCards = [];
   for (const group of clusterMap.values()) {
-    if (group.length > bestCards.length) bestCards = group;
+    if (group.length >= 2 && group.length > bestCards.length) bestCards = group;
   }
 
   for (const card of bestCards) {
@@ -917,7 +928,7 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
         card.querySelector("h2 a[href], h3 a[href], h4 a[href], a[title][href]") ??
         Array.from(card.querySelectorAll("a[href]")).find((a) => (a.textContent?.trim().length ?? 0) >= 12);
       const sourceUrl = normalizeHref(linkEl?.getAttribute("href"));
-      if (!sourceUrl) continue;
+      if (!sourceUrl || NON_LISTING_URL_RE.test(sourceUrl)) continue;
       const cleanUrl = sourceUrl.split("?")[0];
       if (seenKeys.has(cleanUrl)) continue;
       const title =
@@ -925,10 +936,11 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
         linkEl?.getAttribute("title")?.trim() ||
         linkEl?.textContent?.trim() ||
         "";
-      if (!title || title.length < 8) continue;
-      seenKeys.add(cleanUrl);
+      if (!title || title.length < 8 || NON_LISTING_TITLE_RE.test(title)) continue;
 
       const cardText = card.textContent ?? "";
+      if (scoreRealEstateCard(cardText, cleanUrl) < 2) continue;
+      seenKeys.add(cleanUrl);
       const priceText = cardText.match(PRICE_RE)?.[0] ?? null;
       const areaText = cardText.match(AREA_RE)?.[0] ?? null;
       const address =
@@ -973,6 +985,13 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
     } catch {
       failedCards += 1;
     }
+  }
+
+  if (items.length === 0) {
+    return {
+      supported: false,
+      error: `Trang "${host}" hiện tại là trang tin tức/trang chủ, không chứa danh sách tin rao BĐS. Hãy bấm vào mục "Nhà Đất / Mua Bán" trên web rồi bấm Quét lại!`,
+    };
   }
 
   return {
