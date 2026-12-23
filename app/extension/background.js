@@ -334,6 +334,7 @@ async function runL3BackgroundJob(tabId, _maxPagesInput, startUrl, deltaOnly = t
 
     let lastErrorText = "";
     let autoRedirected = false;
+    let consecutiveAllOldPages = 0;
 
     for (let page = 1; !l3Job.stopRequested; page++) {
       l3Job.currentPage = page;
@@ -399,7 +400,13 @@ async function runL3BackgroundJob(tabId, _maxPagesInput, startUrl, deltaOnly = t
         added += 1;
       }
 
-      if (added === 0 || l3Job.stopRequested) break;
+      if ((result.items?.length ?? 0) === 0 || l3Job.stopRequested) break;
+      if (added === 0) {
+        consecutiveAllOldPages += 1;
+        if (deltaOnly && consecutiveAllOldPages >= 3) break;
+      } else {
+        consecutiveAllOldPages = 0;
+      }
 
       const [{ result: nextUrl }] = await chrome.scripting.executeScript({
         target: { tabId },

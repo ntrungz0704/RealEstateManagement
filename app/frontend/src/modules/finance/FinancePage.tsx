@@ -188,17 +188,6 @@ export function FinancePage() {
   return (
     <PageContainer>
       <div className="space-y-5">
-        <div
-          role="status"
-          className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900"
-        >
-          <strong className="font-semibold">
-            NOT ACCEPTED — PENDING WP-11C OWNER ACCEPTANCE:
-          </strong>{" "}
-          Module Tài chính & Hoa hồng đang ở trạng thái kiểm thử có kiểm soát,
-          chưa được Project Owner nghiệm thu chính thức cho vận hành sản xuất.
-        </div>
-
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-xl font-bold tracking-tight text-slate-900">
