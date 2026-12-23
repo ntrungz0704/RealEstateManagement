@@ -148,7 +148,7 @@ export function ImportWizardPage() {
       const created = await createSource({
         name: "Thu thập từ URL / Extension",
         sourceType: "WEBSITE",
-        trustScore: 70,
+        trustScore: 3,
         isActive: true,
         notes: "Nguồn thu thập tự động từ trình duyệt / Extension.",
       });
