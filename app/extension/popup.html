@@ -93,6 +93,14 @@
         </optgroup>
       </select>
       <input id="l3MaxPages" type="hidden" value="10" />
+      <label style="display:flex; align-items:center; gap:6px; margin:4px 0 6px; font-weight:500; cursor:pointer;">
+        <input id="chkDeltaOnly" type="checkbox" checked style="width:auto; margin:0;" />
+        <span>Chỉ lấy tin MỚI & tin CẬP NHẬT (tự dừng khi gặp tin cũ)</span>
+      </label>
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; font-size:11px; color:#64748b;">
+        <span id="scanMemStats">Bộ nhớ: 0 tin đã quét</span>
+        <a id="btnClearMem" href="#" style="color:#b91c1c; text-decoration:none; font-weight:600;">Xóa bộ nhớ</a>
+      </div>
       <button id="btnStartL3" class="btn-primary" style="margin:0; padding:8px;">Bắt đầu quét tự động</button>
       <button id="btnStopL3" class="btn-outline hidden" style="color:#b91c1c; border-color:#fecaca;">Dừng & Xuất dữ liệu đã quét</button>
       <div id="l3Progress" class="meta hidden" style="margin-top:6px; margin-bottom:0; color:#1d4ed8; font-weight:600;"></div>

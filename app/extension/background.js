@@ -4,6 +4,35 @@ const ALLOWED_BACKEND_ORIGINS = new Set([
   "http://127.0.0.1:3001",
 ]);
 const SESSION_KEY = "rem_ext_session";
+const SCAN_MEMORY_KEY = "rem_scan_memory_v1";
+
+async function loadScanMemory() {
+  if (!chrome.storage?.local) return {};
+  const data = await chrome.storage.local.get(SCAN_MEMORY_KEY);
+  return data?.[SCAN_MEMORY_KEY] && typeof data[SCAN_MEMORY_KEY] === "object"
+    ? data[SCAN_MEMORY_KEY]
+    : {};
+}
+
+async function saveScanMemory(mem) {
+  if (!chrome.storage?.local) return;
+  // Keep latest 50,000 entries to stay well within storage limits
+  const entries = Object.entries(mem);
+  const trimmed =
+    entries.length > 50000
+      ? Object.fromEntries(entries.slice(entries.length - 50000))
+      : mem;
+  await chrome.storage.local.set({ [SCAN_MEMORY_KEY]: trimmed });
+}
+
+function computeListingFingerprint(item) {
+  return [
+    (item.title ?? "").trim().toLowerCase(),
+    item.priceVnd ?? "",
+    item.areaSqm ?? "",
+    (item.fullAddress ?? "").trim().toLowerCase(),
+  ].join("|");
+}
 
 const l3Job = {
   running: false,
@@ -233,12 +262,32 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === "SCAN_MEMORY_STATS") {
+    loadScanMemory()
+      .then((mem) => sendResponse({ ok: true, count: Object.keys(mem).length }))
+      .catch(() => sendResponse({ ok: true, count: 0 }));
+    return true;
+  }
+
+  if (message.type === "SCAN_MEMORY_CLEAR") {
+    chrome.storage.local
+      .remove(SCAN_MEMORY_KEY)
+      .then(() => sendResponse({ ok: true }))
+      .catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+
   if (message.type === "L3_START") {
     if (l3Job.running) {
       sendResponse({ ok: false, error: "Đang có tiến trình quét chạy." });
       return true;
     }
-    void runL3BackgroundJob(message.tabId, message.maxPages, message.startUrl);
+    void runL3BackgroundJob(
+      message.tabId,
+      message.maxPages,
+      message.startUrl,
+      message.deltaOnly !== false,
+    );
     sendResponse({ ok: true });
     return true;
   }
@@ -265,7 +314,7 @@ function waitTabComplete(tabId, timeoutMs = 15000) {
   });
 }
 
-async function runL3BackgroundJob(tabId, maxPagesInput, startUrl) {
+async function runL3BackgroundJob(tabId, maxPagesInput, startUrl, deltaOnly = true) {
   const maxPages = Math.min(Math.max(Number(maxPagesInput) || 3, 1), 10);
   l3Job.running = true;
   l3Job.stopRequested = false;
@@ -273,6 +322,9 @@ async function runL3BackgroundJob(tabId, maxPagesInput, startUrl) {
   l3Job.maxPages = maxPages;
   l3Job.items = [];
   const seenKeys = new Set();
+  const scanMemory = await loadScanMemory();
+  let skippedUnchanged = 0;
+  let updatedCount = 0;
 
   try {
     if (typeof startUrl === "string" && startUrl.startsWith("https://")) {
@@ -332,6 +384,19 @@ async function runL3BackgroundJob(tabId, maxPagesInput, startUrl) {
           : item.sourceUrl;
         if (seenKeys.has(key)) continue;
         seenKeys.add(key);
+
+        const fp = computeListingFingerprint(item);
+        const prev = scanMemory[key];
+        if (deltaOnly && prev && prev.fp === fp) {
+          skippedUnchanged += 1;
+          continue;
+        }
+        const isUpdated = Boolean(prev && prev.fp !== fp);
+        if (isUpdated) {
+          updatedCount += 1;
+          item.notes = `[CẬP NHẬT] ${item.notes ?? ""}`.trim();
+        }
+        scanMemory[key] = { fp, at: Date.now() };
         l3Job.items.push(item);
         added += 1;
       }
@@ -351,8 +416,17 @@ async function runL3BackgroundJob(tabId, maxPagesInput, startUrl) {
       await chrome.tabs.update(tabId, { url: nextUrl });
       await waitTabComplete(tabId);
     }
+    await saveScanMemory(scanMemory);
     if (l3Job.items.length > 0) {
-      l3Job.statusText = `Hoàn tất: ${l3Job.items.length} tin duy nhất (${l3Job.currentPage}/${maxPages} trang). Bấm "Xuất Excel (.xlsx)" bên dưới!`;
+      const extra = [
+        updatedCount > 0 ? `${updatedCount} tin cập nhật` : null,
+        skippedUnchanged > 0 ? `bỏ qua ${skippedUnchanged} tin cũ chưa đổi` : null,
+      ]
+        .filter(Boolean)
+        .join(", ");
+      l3Job.statusText = `Hoàn tất: ${l3Job.items.length} tin (${l3Job.currentPage}/${maxPages} trang${extra ? ` • ${extra}` : ""}). Bấm "Xuất Excel (.xlsx)" bên dưới!`;
+    } else if (skippedUnchanged > 0) {
+      l3Job.statusText = `Đã dừng tự động: toàn bộ ${skippedUnchanged} tin trên trang đều đã quét trước đó và chưa có thay đổi mới!`;
     } else {
       l3Job.statusText = lastErrorText || "Không tìm thấy tin rao BĐS nào trên trang này. Hãy mở trang danh sách mua bán BĐS rồi bấm Quét lại.";
     }

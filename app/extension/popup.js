@@ -535,6 +535,24 @@ function pollL3State() {
   });
 }
 
+function refreshScanMemoryStats() {
+  chrome.runtime.sendMessage({ type: "SCAN_MEMORY_STATS" }, (res) => {
+    const count = res?.count ?? 0;
+    const node = el("scanMemStats");
+    if (node) node.textContent = `Bộ nhớ: ${count.toLocaleString("vi-VN")} tin đã quét`;
+  });
+}
+refreshScanMemoryStats();
+
+el("btnClearMem").addEventListener("click", (e) => {
+  e.preventDefault();
+  chrome.runtime.sendMessage({ type: "SCAN_MEMORY_CLEAR" }, () => {
+    refreshScanMemoryStats();
+    el("l3Progress").classList.remove("hidden");
+    el("l3Progress").textContent = "Đã xóa bộ nhớ — lần quét tới sẽ lấy lại từ đầu.";
+  });
+});
+
 // Check if L3 job is already running or finished when reopening popup
 pollL3State();
 
@@ -556,9 +574,10 @@ el("btnStartL3").addEventListener("click", async () => {
   }
 
   const startUrl = el("l3CategorySelect").value || null;
+  const deltaOnly = Boolean(el("chkDeltaOnly")?.checked);
 
   chrome.runtime.sendMessage(
-    { type: "L3_START", tabId: tab.id, maxPages, startUrl },
+    { type: "L3_START", tabId: tab.id, maxPages, startUrl, deltaOnly },
     (res) => {
       if (!res?.ok) {
         showError(res?.error ?? "Không thể bắt đầu quét L3.");
