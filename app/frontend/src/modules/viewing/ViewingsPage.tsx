@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { listCustomers } from "../customer/customerApi";
+import { listDealsApi } from "../deal/deal.api";
+import { listAppointments } from "../followup/followupApi";
 import { listProperties } from "../property/property.api";
 import {
   createViewingApi,
@@ -16,6 +18,7 @@ export function ViewingsPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [propertySearch, setPropertySearch] = useState("");
   const [propertyId, setPropertyId] = useState("");
+  const [selectedPropertyLabel, setSelectedPropertyLabel] = useState("");
   const [customerId, setCustomerId] = useState("");
   const [appointmentId, setAppointmentId] = useState("");
   const [dealId, setDealId] = useState("");
@@ -43,6 +46,18 @@ export function ViewingsPage() {
   const customersQuery = useQuery({
     queryKey: ["customers", "viewing-select"],
     queryFn: () => listCustomers({ page: 1, pageSize: 100 }),
+    enabled: showCreate,
+  });
+
+  const appointmentsQuery = useQuery({
+    queryKey: ["appointments", "viewing-select", customerId],
+    queryFn: () => listAppointments({ customerId }),
+    enabled: showCreate && Boolean(customerId),
+  });
+
+  const dealsQuery = useQuery({
+    queryKey: ["deals", "viewing-select"],
+    queryFn: () => listDealsApi({ page: 1, pageSize: 100 }),
     enabled: showCreate,
   });
 
@@ -136,30 +151,54 @@ export function ViewingsPage() {
               <label className="mb-1 block text-sm font-medium">
                 Bất động sản *
               </label>
-              <input
-                type="text"
-                value={propertySearch}
-                onChange={(e) => setPropertySearch(e.target.value)}
-                placeholder="Gõ bất kỳ từ khóa: Tân Bình, BDS-5611, tên đường, dự án..."
-                className="mb-1.5 w-full rounded-md border border-border px-3 py-1.5 text-xs"
-              />
-              <select
-                value={propertyId}
-                onChange={(e) => setPropertyId(e.target.value)}
-                className="w-full rounded-md border border-border px-3 py-2 text-sm"
-                required
-              >
-                <option value="">
-                  {propertiesQuery.isFetching
-                    ? "Đang tìm kiếm..."
-                    : `-- Chọn bất động sản (${propertiesQuery.data?.items.length ?? 0} căn hiển thị) --`}
-                </option>
-                {(propertiesQuery.data?.items ?? []).map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.code} — {p.title}
-                  </option>
-                ))}
-              </select>
+              {propertyId && selectedPropertyLabel ? (
+                <div className="flex items-center justify-between gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
+                  <span className="truncate font-medium">{selectedPropertyLabel}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPropertyId("");
+                      setSelectedPropertyLabel("");
+                    }}
+                    className="shrink-0 text-xs font-semibold text-blue-700 hover:underline"
+                  >
+                    Đổi căn
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <input
+                    type="text"
+                    value={propertySearch}
+                    onChange={(e) => setPropertySearch(e.target.value)}
+                    placeholder="Gõ bất kỳ từ khóa: Tân Bình, BDS-5611, tên đường, dự án..."
+                    className="w-full rounded-md border border-border px-3 py-2 text-sm"
+                  />
+                  <div className="max-h-48 overflow-y-auto rounded-md border border-slate-200 bg-slate-50/50 divide-y divide-slate-100">
+                    {propertiesQuery.isFetching ? (
+                      <div className="p-2.5 text-xs text-slate-500">Đang tìm kiếm...</div>
+                    ) : (propertiesQuery.data?.items ?? []).length === 0 ? (
+                      <div className="p-2.5 text-xs text-slate-500">Không tìm thấy BĐS phù hợp.</div>
+                    ) : (
+                      (propertiesQuery.data?.items ?? []).map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => {
+                            setPropertyId(p.id);
+                            setSelectedPropertyLabel(`${p.code} — ${p.title}`);
+                          }}
+                          className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-blue-50"
+                        >
+                          <span className="truncate font-medium text-slate-800">
+                            <span className="font-semibold text-blue-700">{p.code}</span> — {p.title}
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">
@@ -212,25 +251,52 @@ export function ViewingsPage() {
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">
-                ID Lịch hẹn (tùy chọn — không gắn lịch Hủy/Không đến)
+                Lịch hẹn liên kết (tùy chọn)
               </label>
-              <input
-                type="text"
+              <select
                 value={appointmentId}
                 onChange={(e) => setAppointmentId(e.target.value)}
                 className="w-full rounded-md border border-border px-3 py-2 text-sm"
-              />
+                disabled={!customerId}
+              >
+                <option value="">
+                  {!customerId
+                    ? "-- Chọn khách hàng trước (hoặc để trống) --"
+                    : (appointmentsQuery.data?.items ?? []).filter(
+                          (a) => a.status !== "CANCELLED" && a.status !== "NO_SHOW",
+                        ).length === 0
+                      ? "-- Khách chưa có lịch hẹn (để trống) --"
+                      : "-- Không gắn lịch hẹn --"}
+                </option>
+                {(appointmentsQuery.data?.items ?? [])
+                  .filter((a) => a.status !== "CANCELLED" && a.status !== "NO_SHOW")
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {new Date(a.scheduledAt).toLocaleString("vi-VN")} — {a.notes || "Lịch hẹn"}
+                    </option>
+                  ))}
+              </select>
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">
-                ID Giao dịch / Deal (tùy chọn)
+                Giao dịch / Deal liên kết (tùy chọn)
               </label>
-              <input
-                type="text"
+              <select
                 value={dealId}
                 onChange={(e) => setDealId(e.target.value)}
                 className="w-full rounded-md border border-border px-3 py-2 text-sm"
-              />
+              >
+                <option value="">
+                  {(dealsQuery.data?.items ?? []).length === 0
+                    ? "-- Chưa có giao dịch nào (để trống) --"
+                    : "-- Không gắn giao dịch --"}
+                </option>
+                {(dealsQuery.data?.items ?? []).map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.code} — {d.status}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
           <div>
