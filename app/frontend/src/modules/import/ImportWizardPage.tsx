@@ -221,6 +221,8 @@ export function ImportWizardPage() {
       );
       setExecution(res);
       setStep(4);
+      void queryClient.invalidateQueries({ queryKey: ["properties"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Lỗi thực thi import.");
     } finally {
