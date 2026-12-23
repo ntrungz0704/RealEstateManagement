@@ -87,10 +87,18 @@ el("btnLogout").addEventListener("click", () => {
         host.endsWith(".nhatot.com") ||
         host === "nha.chotot.com" ||
         host === "batdongsan.com.vn" ||
-        host.endsWith(".batdongsan.com.vn"));
+        host.endsWith(".batdongsan.com.vn") ||
+        host === "alonhadat.com.vn" ||
+        host.endsWith(".alonhadat.com.vn") ||
+        host === "mogi.vn" ||
+        host.endsWith(".mogi.vn") ||
+        host === "homedy.com" ||
+        host.endsWith(".homedy.com") ||
+        host === "muaban.net" ||
+        host.endsWith(".muaban.net"));
     el("siteInfo").textContent = supported
-      ? `Website được hỗ trợ: ${host}. Nhấn nút bên dưới để trích xuất.`
-      : `Trang hiện tại (${host}) chưa nằm trong danh sách hỗ trợ (nhatot.com, batdongsan.com.vn).`;
+      ? `Website được hỗ trợ: ${host} (6 sàn BĐS VN). Nhấn nút bên dưới để quét.`
+      : `Trang hiện tại (${host}) — bạn có thể chọn sẵn 1 trong 6 sàn BĐS bên dưới để quét ngay.`;
 
     if (supported && tab.id) {
       try {

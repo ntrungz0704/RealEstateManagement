@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "RealEstate CRM — Local Listing Collector",
   "version": "1.0.0",
-  "description": "Thu thập tin đăng bất động sản công khai (Nhà Tốt, Chợ Tốt Nhà, Batdongsan.com.vn) theo lệnh người dùng và gửi về RealEstateManagement cục bộ.",
+  "description": "Thu thập tin đăng bất động sản công khai (Batdongsan.com.vn, Nhà Tốt, Alonhadat, Mogi, Homedy, Muaban.net) theo lệnh người dùng và xuất về RealEstateManagement.",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -14,7 +14,11 @@
     "http://localhost:3001/*",
     "https://*.batdongsan.com.vn/*",
     "https://*.nhatot.com/*",
-    "https://nha.chotot.com/*"
+    "https://nha.chotot.com/*",
+    "https://*.alonhadat.com.vn/*",
+    "https://*.mogi.vn/*",
+    "https://*.homedy.com/*",
+    "https://*.muaban.net/*"
   ],
   "background": {
     "service_worker": "background.js"
