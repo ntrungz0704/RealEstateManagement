@@ -531,6 +531,7 @@ function pollL3State() {
         );
         setState("Cần kiểm tra", "badge-review");
       }
+      refreshScanMemoryStats();
     }
   });
 }
@@ -566,7 +567,6 @@ el("btnStartL3").addEventListener("click", async () => {
   el("confirmBox").classList.add("hidden");
   el("batchBox").classList.add("hidden");
 
-  const maxPages = Math.min(Math.max(Number(el("l3MaxPages").value) || 3, 1), 10);
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id) {
     showError("Không xác định được tab hiện tại.");
@@ -574,6 +574,9 @@ el("btnStartL3").addEventListener("click", async () => {
   }
 
   const startUrl = el("l3CategorySelect").value || null;
+  const maxPages = startUrl
+    ? 5
+    : Math.min(Math.max(Number(el("l3MaxPages").value) || 5, 1), 10);
   const deltaOnly = Boolean(el("chkDeltaOnly")?.checked);
 
   chrome.runtime.sendMessage(
