@@ -22,6 +22,11 @@ export function ViewingsPage() {
   const [customerId, setCustomerId] = useState("");
   const [appointmentId, setAppointmentId] = useState("");
   const [dealId, setDealId] = useState("");
+  const [viewedAtLocal, setViewedAtLocal] = useState(() => {
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  });
   const [outcome, setOutcome] = useState<ViewingOutcome>("CONSIDERING");
   const [interestLevel, setInterestLevel] = useState("");
   const [notes, setNotes] = useState("");
@@ -94,12 +99,15 @@ export function ViewingsPage() {
     }
     const parsedLevel =
       interestLevel.trim() === "" ? null : Number(interestLevel);
+    const viewedAtIso = viewedAtLocal
+      ? new Date(viewedAtLocal).toISOString()
+      : new Date().toISOString();
     createMutation.mutate({
       propertyId: propertyId.trim(),
       customerId: customerId.trim(),
       appointmentId: appointmentId.trim() || null,
       dealId: dealId.trim() || null,
-      viewedAt: new Date().toISOString(),
+      viewedAt: viewedAtIso,
       outcome,
       interestLevel: parsedLevel,
       notes: notes.trim() || null,
@@ -217,6 +225,18 @@ export function ViewingsPage() {
                   </option>
                 ))}
               </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium">
+                Ngày & giờ hẹn / xem nhà *
+              </label>
+              <input
+                type="datetime-local"
+                value={viewedAtLocal}
+                onChange={(e) => setViewedAtLocal(e.target.value)}
+                className="w-full rounded-md border border-border px-3 py-2 text-sm"
+                required
+              />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">
