@@ -9,7 +9,9 @@ import {
   createViewingApi,
   listViewingsApi,
   softDeleteViewingApi,
+  updateViewingApi,
   VIEWING_OUTCOME_LABELS,
+  type PropertyViewingRecord,
   type ViewingOutcome,
 } from "./viewing.api";
 
@@ -32,6 +34,10 @@ export function ViewingsPage() {
   const [interestLevel, setInterestLevel] = useState("");
   const [notes, setNotes] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+  const [editingViewing, setEditingViewing] = useState<PropertyViewingRecord | null>(null);
+  const [editOutcome, setEditOutcome] = useState<ViewingOutcome>("CONSIDERING");
+  const [editInterest, setEditInterest] = useState("");
+  const [editNotes, setEditNotes] = useState("");
 
   const viewingsQuery = useQuery({
     queryKey: ["viewings", outcomeFilter],
@@ -88,6 +94,24 @@ export function ViewingsPage() {
   const deleteMutation = useMutation({
     mutationFn: softDeleteViewingApi,
     onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["viewings"] });
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({
+      id,
+      outcome: nextOutcome,
+      interestLevel: nextInterest,
+      notes: nextNotes,
+    }: {
+      id: string;
+      outcome: ViewingOutcome;
+      interestLevel: number | null;
+      notes: string | null;
+    }) => updateViewingApi(id, { outcome: nextOutcome, interestLevel: nextInterest, notes: nextNotes }),
+    onSuccess: () => {
+      setEditingViewing(null);
       void queryClient.invalidateQueries({ queryKey: ["viewings"] });
     },
   });
@@ -430,14 +454,28 @@ export function ViewingsPage() {
                         {new Date(v.viewedAt).toLocaleString("vi-VN")}
                       </td>
                       <td className="sticky right-0 whitespace-nowrap bg-white px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          disabled={deleteMutation.isPending}
-                          onClick={() => deleteMutation.mutate(v.id)}
-                          className="min-h-[32px] rounded-md border border-red-200 px-2.5 py-1 text-xs text-red-700 hover:bg-red-50"
-                        >
-                          Lưu trữ
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingViewing(v);
+                              setEditOutcome(v.outcome);
+                              setEditInterest(v.interestLevel != null ? String(v.interestLevel) : "");
+                              setEditNotes(v.notes ?? "");
+                            }}
+                            className="min-h-[32px] rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100"
+                          >
+                            Cập nhật
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deleteMutation.isPending}
+                            onClick={() => deleteMutation.mutate(v.id)}
+                            className="min-h-[32px] rounded-md border border-red-200 px-2.5 py-1 text-xs text-red-700 hover:bg-red-50"
+                          >
+                            Lưu trữ
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -446,6 +484,93 @@ export function ViewingsPage() {
             </div>
           )}
         </>
+      )}
+
+      {editingViewing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-5 shadow-xl space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-base font-semibold text-slate-900">
+                  Cập nhật kết quả buổi xem nhà
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {editingViewing.propertyCode ? `${editingViewing.propertyCode} — ${editingViewing.propertyTitle ?? ""}` : editingViewing.propertyId} • Khách: {editingViewing.customerName ?? editingViewing.customerId}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingViewing(null)}
+                className="text-xs text-slate-500 hover:text-slate-800"
+              >
+                Đóng
+              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">Kết quả xem nhà</label>
+                <select
+                  value={editOutcome}
+                  onChange={(e) => setEditOutcome(e.target.value as ViewingOutcome)}
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                >
+                  {(Object.keys(VIEWING_OUTCOME_LABELS) as ViewingOutcome[]).map((o) => (
+                    <option key={o} value={o}>
+                      {VIEWING_OUTCOME_LABELS[o]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">Mức độ quan tâm (1–5)</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={5}
+                  value={editInterest}
+                  onChange={(e) => setEditInterest(e.target.value)}
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                Ghi chú sau buổi xem (nhận xét, mong muốn thêm của khách...)
+              </label>
+              <textarea
+                rows={4}
+                value={editNotes}
+                onChange={(e) => setEditNotes(e.target.value)}
+                placeholder="VD: Khách thích hướng nhà, muốn thương lượng thêm 200tr, hẹn cuối tuần dẫn vợ đi xem lại..."
+                className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditingViewing(null)}
+                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={updateMutation.isPending}
+                onClick={() =>
+                  updateMutation.mutate({
+                    id: editingViewing.id,
+                    outcome: editOutcome,
+                    interestLevel: editInterest.trim() ? Number(editInterest) : null,
+                    notes: editNotes.trim() || null,
+                  })
+                }
+                className="rounded-md bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                {updateMutation.isPending ? "Đang lưu..." : "Lưu cập nhật"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

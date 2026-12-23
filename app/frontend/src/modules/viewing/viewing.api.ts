@@ -90,6 +90,31 @@ export async function createViewingApi(input: {
   return parseJson(res);
 }
 
+export async function updateViewingApi(
+  id: string,
+  input: {
+    outcome?: ViewingOutcome;
+    interestLevel?: number | null;
+    notes?: string | null;
+  },
+): Promise<PropertyViewingRecord> {
+  const res = await fetch(`/api/v1/viewings/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  const body = (await res.json()) as {
+    ok?: boolean;
+    data?: PropertyViewingRecord;
+    error?: { message?: string };
+  };
+  if (!res.ok || !body.ok || !body.data) {
+    throw new Error(body.error?.message ?? "Không thể cập nhật lượt xem.");
+  }
+  return body.data;
+}
+
 export async function softDeleteViewingApi(id: string): Promise<void> {
   const res = await fetch(`/api/v1/viewings/${encodeURIComponent(id)}`, {
     method: "DELETE",
