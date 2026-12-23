@@ -103,13 +103,12 @@ export function classifyPropertyFacts(
       : null;
   const locShort = formatLocationShort(prop);
 
+  const legalMatch = prop.notes.match(
+    /(sổ đỏ\s*\/\s*sổ hồng|sổ hồng lâu dài|sổ hồng riêng|sổ đỏ|sổ hồng|giấy chứng nhận|hợp đồng mua bán|vi bằng)/i,
+  );
   const recordedLegal =
     prop.legalInfo?.trim() ||
-    (/(sổ đỏ|sổ hồng|giấy chứng nhận|vi bằng|hợp đồng mua bán)/i.test(
-      prop.notes,
-    )
-      ? prop.notes.trim()
-      : null);
+    (legalMatch ? legalMatch[1]!.replace(/\s+/g, " ").trim() : null);
 
   const legalClassification: PropertyFactClassification = isLegalVerified
     ? "VERIFIED"
