@@ -397,19 +397,24 @@ el("btnExtractBatch").addEventListener("click", async () => {
 function downloadXlsxLocal(items) {
   const headers = [
     "Tiêu đề", "Loại giao dịch", "Loại hình", "Giá bán", "Diện tích",
-    "Địa chỉ", "Phường/Xã", "Quận/Huyện", "Tỉnh/Thành", "Ghi chú",
-    "Link nguồn", "Link ảnh", "Mã nguồn",
+    "Địa chỉ", "Phường/Xã", "Quận/Huyện", "Tỉnh/Thành",
+    "Mặt tiền (m)", "Số tầng", "Pháp lý", "Đầu chủ",
+    "Ghi chú", "Link nguồn", "Link ảnh", "Mã nguồn",
   ];
   const rows = items.map((it) => [
     it.title ?? "",
     it.transactionType === "RENT" ? "Cho thuê" : it.transactionType === "SALE" ? "Bán" : "",
-    it.propertyTypeCode ?? "",
+    it.propertyTypeCode === "LAND" ? "LAND_PLOT" : (it.propertyTypeCode ?? ""),
     typeof it.priceVnd === "number" ? it.priceVnd : "",
     typeof it.areaSqm === "number" ? it.areaSqm : "",
     it.fullAddress ?? "",
     it.ward ?? "",
     it.district ?? "",
     it.province ?? "",
+    typeof it.frontageM === "number" ? it.frontageM : "",
+    typeof it.floors === "number" ? it.floors : "",
+    it.legalStatus ?? "",
+    it.contactName ?? "",
     it.notes ?? "",
     it.sourceUrl ?? "",
     (it.imageUrls ?? []).join(" | "),
@@ -508,7 +513,8 @@ function pollL3State() {
       el("btnStartL3").disabled = true;
       el("btnStopL3").classList.remove("hidden");
       el("l3Progress").classList.remove("hidden");
-      el("l3Progress").textContent = st.statusText;
+      el("l3Spinner").classList.remove("hidden");
+      el("l3ProgressText").textContent = st.statusText;
       setState("Đang quét L3", "badge-working");
       if (!l3PollTimer) {
         l3PollTimer = setInterval(pollL3State, 1000);
@@ -520,9 +526,10 @@ function pollL3State() {
       }
       el("btnStartL3").disabled = false;
       el("btnStopL3").classList.add("hidden");
+      el("l3Spinner").classList.add("hidden");
       if (st.statusText) {
         el("l3Progress").classList.remove("hidden");
-        el("l3Progress").textContent = st.statusText;
+        el("l3ProgressText").textContent = st.statusText;
       }
       if (st.items && st.items.length > 0) {
         renderBatchList(

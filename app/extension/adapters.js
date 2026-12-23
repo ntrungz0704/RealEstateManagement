@@ -620,8 +620,18 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
             : pathLower.includes("biet-thu")
               ? "VILLA"
               : pathLower.includes("dat")
-                ? "LAND"
+                ? "LAND_PLOT"
                 : null;
+        const snippet = `${title} ${cardText}`;
+        const frontageM =
+          snippet.match(/mặt tiền\s*(\d+(?:[.,]\d+)?)\s*m/i)?.[1] ??
+          snippet.match(/\((\d+(?:[.,]\d+)?)\s*m?\s*[x×]\s*\d+/i)?.[1] ??
+          null;
+        const floorsM = snippet.match(/(\d+)\s*tầng/i)?.[1] ?? null;
+        const legalM = snippet.match(/sổ hồng riêng|sổ hồng sẵn|sổ hồng|sổ đỏ|hợp đồng mua bán|hđmb/i)?.[0] ?? null;
+        const sellerName =
+          card.querySelector(".re__card-published-info-agent-profile-name, [class*='agent-name']")?.textContent?.trim() ??
+          null;
 
         items.push({
           sourceListingId: listingId,
@@ -637,7 +647,17 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
           ward,
           district,
           province,
-          notes: [priceText ? `Giá gốc: ${priceText}` : null, areaText ? `DT gốc: ${areaText}` : null]
+          frontageM: frontageM ? Number(frontageM.replace(",", ".")) : null,
+          floors: floorsM ? Number(floorsM) : null,
+          legalStatus: legalM,
+          contactName: sellerName,
+          notes: [
+            legalM ? `Pháp lý (nguồn): ${legalM}` : null,
+            frontageM ? `Mặt tiền: ${frontageM}m` : null,
+            floorsM ? `Số tầng: ${floorsM}` : null,
+            priceText ? `Giá gốc: ${priceText}` : null,
+            areaText ? `DT gốc: ${areaText}` : null,
+          ]
             .filter(Boolean)
             .join(" | "),
           imageUrls: imgUrl ? [imgUrl] : [],

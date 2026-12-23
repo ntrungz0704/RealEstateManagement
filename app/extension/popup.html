@@ -30,6 +30,8 @@
       .err { background: #fee2e2; color: #991b1b; padding: 8px; border-radius: 6px; font-size: 12px; margin-top: 8px; }
       .ok { background: #d1fae5; color: #065f46; padding: 8px; border-radius: 6px; font-size: 12px; margin-top: 8px; }
       .hidden { display: none; }
+      @keyframes remSpin { to { transform: rotate(360deg); } }
+      .spinner { display: inline-block; width: 13px; height: 13px; border: 2px solid #bfdbfe; border-top-color: #1d4ed8; border-radius: 50%; animation: remSpin 0.7s linear infinite; vertical-align: -2px; margin-right: 6px; }
     </style>
   </head>
   <body>
@@ -103,7 +105,7 @@
       </div>
       <button id="btnStartL3" class="btn-primary" style="margin:0; padding:8px;">Bắt đầu quét tự động</button>
       <button id="btnStopL3" class="btn-outline hidden" style="color:#b91c1c; border-color:#fecaca;">Dừng & Xuất dữ liệu đã quét</button>
-      <div id="l3Progress" class="meta hidden" style="margin-top:6px; margin-bottom:0; color:#1d4ed8; font-weight:600;"></div>
+      <div id="l3Progress" class="meta hidden" style="margin-top:6px; margin-bottom:0; color:#1d4ed8; font-weight:600; display:flex; align-items:center;"><span id="l3Spinner" class="spinner hidden"></span><span id="l3ProgressText"></span></div>
     </div>
 
     <button id="btnExtract" class="btn-outline" style="margin-top:6px; font-size:12px;">Hoặc: Trích xuất nhanh 1 tin chi tiết đang mở</button>
