@@ -223,24 +223,24 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         items: l3Job.running ? [] : l3Job.items,
       },
     });
-    return false;
+    return true;
   }
 
   if (message.type === "L3_STOP") {
     l3Job.stopRequested = true;
     l3Job.statusText = "Đang dừng theo yêu cầu người dùng...";
     sendResponse({ ok: true });
-    return false;
+    return true;
   }
 
   if (message.type === "L3_START") {
     if (l3Job.running) {
       sendResponse({ ok: false, error: "Đang có tiến trình quét chạy." });
-      return false;
+      return true;
     }
-    runL3BackgroundJob(message.tabId, message.maxPages, message.startUrl);
+    void runL3BackgroundJob(message.tabId, message.maxPages, message.startUrl);
     sendResponse({ ok: true });
-    return false;
+    return true;
   }
 
   return false;

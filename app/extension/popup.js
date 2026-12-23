@@ -108,7 +108,8 @@ el("btnLogout").addEventListener("click", () => {
           const safeMax = Math.min(remaining, 10);
           el("l3MaxPages").max = String(safeMax);
           el("l3MaxPages").value = String(Math.min(3, safeMax));
-          if (pg.cardsOnPage === 0 && host.includes("batdongsan.com.vn")) {
+          const isHomePage = u.pathname === "/" || u.pathname === "";
+          if (isHomePage && host.includes("batdongsan.com.vn")) {
             el("l3CategorySelect").classList.remove("hidden");
             el("l3MaxPages").max = "10";
             el("l3MaxPages").value = "3";
