@@ -398,7 +398,7 @@ function downloadXlsxLocal(items) {
   const headers = [
     "Tiêu đề", "Loại giao dịch", "Loại hình", "Giá bán", "Diện tích",
     "Địa chỉ", "Phường/Xã", "Quận/Huyện", "Tỉnh/Thành",
-    "Mặt tiền (m)", "Số tầng", "Pháp lý", "Đầu chủ",
+    "Mặt tiền (m)", "Số tầng", "Pháp lý", "Đầu chủ", "SĐT Đầu chủ",
     "Ghi chú", "Link nguồn", "Link ảnh", "Mã nguồn",
   ];
   const rows = items.map((it) => [
@@ -415,6 +415,7 @@ function downloadXlsxLocal(items) {
     typeof it.floors === "number" ? it.floors : "",
     it.legalStatus ?? "",
     it.contactName ?? "",
+    it.contactPhone ?? "",
     it.notes ?? "",
     it.sourceUrl ?? "",
     (it.imageUrls ?? []).join(" | "),

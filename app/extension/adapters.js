@@ -652,6 +652,13 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
         const sellerName =
           card.querySelector(".re__card-published-info-agent-profile-name, [class*='agent-name']")?.textContent?.trim() ??
           null;
+        const rawPhoneAttr =
+          card.querySelector("[raw], .js__card-phone, [class*='phone']")?.getAttribute("raw") ??
+          card.querySelector(".js__card-phone, [class*='phone']")?.textContent ??
+          "";
+        const phoneMatch =
+          `${rawPhoneAttr} ${snippet}`.match(/\b(0(?:3|5|7|8|9)\d[\s.-]?\d{3}[\s.-]?\d{3,4})\b/);
+        const sellerPhone = phoneMatch ? phoneMatch[1].replace(/[\s.-]/g, "") : null;
 
         items.push({
           sourceListingId: listingId,
@@ -671,6 +678,7 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
           floors: floorsM ? Number(floorsM) : null,
           legalStatus: legalM,
           contactName: sellerName,
+          contactPhone: sellerPhone,
           notes: [
             legalM ? `Pháp lý (nguồn): ${legalM}` : null,
             frontageM ? `Mặt tiền: ${frontageM}m` : null,
