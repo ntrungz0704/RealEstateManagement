@@ -31,7 +31,12 @@ export function ViewingsPage() {
 
   const propertiesQuery = useQuery({
     queryKey: ["properties", "viewing-select", propertySearch],
-    queryFn: () => listProperties({ page: 1, pageSize: 50, keyword: propertySearch || undefined }),
+    queryFn: () =>
+      listProperties({
+        page: 1,
+        pageSize: 50,
+        ftsQuery: propertySearch.trim() || undefined,
+      }),
     enabled: showCreate,
   });
 
@@ -135,7 +140,7 @@ export function ViewingsPage() {
                 type="text"
                 value={propertySearch}
                 onChange={(e) => setPropertySearch(e.target.value)}
-                placeholder="Tìm nhanh theo mã BDS hoặc tiêu đề..."
+                placeholder="Gõ bất kỳ từ khóa: Tân Bình, BDS-5611, tên đường, dự án..."
                 className="mb-1.5 w-full rounded-md border border-border px-3 py-1.5 text-xs"
               />
               <select
@@ -144,7 +149,11 @@ export function ViewingsPage() {
                 className="w-full rounded-md border border-border px-3 py-2 text-sm"
                 required
               >
-                <option value="">-- Chọn bất động sản --</option>
+                <option value="">
+                  {propertiesQuery.isFetching
+                    ? "Đang tìm kiếm..."
+                    : `-- Chọn bất động sản (${propertiesQuery.data?.items.length ?? 0} căn hiển thị) --`}
+                </option>
                 {(propertiesQuery.data?.items ?? []).map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.code} — {p.title}
