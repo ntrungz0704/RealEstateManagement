@@ -9,13 +9,14 @@ export class PropertyApiError extends Error {
 }
 
 async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
+  const hasBody = init?.body !== undefined && init?.body !== null;
   const response = await fetch(url, {
     credentials: "include",
+    ...init,
     headers: {
-      "Content-Type": "application/json",
+      ...(hasBody ? { "Content-Type": "application/json" } : {}),
       ...(init?.headers ?? {}),
     },
-    ...init,
   });
   const body = (await response.json()) as T & {
     ok?: boolean;

@@ -41,13 +41,13 @@
       <span id="stateBadge" class="badge badge-ready">Sẵn sàng</span>
     </div>
 
-    <div id="authBox" class="box" style="margin-top:0; margin-bottom:10px;">
+    <div id="authBox" class="box hidden" style="margin-top:0; margin-bottom:10px;">
       <div id="authConnected" class="hidden" style="display:flex; align-items:center; justify-content:space-between;">
         <span id="authUserLabel" class="meta" style="margin:0; color:#065f46; font-weight:600;">Đã kết nối CRM</span>
         <button id="btnLogout" class="btn-outline" style="width:auto; margin:0; padding:4px 8px; font-size:11px;">Đăng xuất</button>
       </div>
       <div id="authForm">
-        <div class="meta" style="margin-bottom:4px; font-weight:600;">Đăng nhập RealEstate CRM cục bộ</div>
+        <div class="meta" style="margin-bottom:4px; font-weight:600;">Đăng nhập RealEstate CRM cục bộ (chỉ cần khi gửi thẳng vào DB)</div>
         <div class="row2">
           <input id="loginUser" placeholder="Tài khoản (admin)" value="admin" />
           <input id="loginPass" type="password" placeholder="Mật khẩu" />
@@ -60,18 +60,49 @@
 
     <div class="box" style="margin-top:6px;">
       <div class="meta" style="font-weight:700; margin-bottom:4px; color:#0f172a;">Quét dữ liệu tự động (1 nút duy nhất)</div>
-      <div id="l3PageInfo" class="meta" style="margin-bottom:6px; color:#0369a1;">Đang nhận diện trang...</div>
-      <select id="l3CategorySelect" class="hidden" style="width:100%; padding:6px; border:1px solid #cbd5e1; border-radius:5px; font-size:12px; margin-bottom:6px;">
-        <option value="https://batdongsan.com.vn/nha-dat-ban">Nhà đất bán (Toàn quốc)</option>
-        <option value="https://batdongsan.com.vn/nha-dat-ban-tp-hcm">Nhà đất bán — TP. Hồ Chí Minh</option>
-        <option value="https://batdongsan.com.vn/nha-dat-ban-ha-noi">Nhà đất bán — Hà Nội</option>
-        <option value="https://batdongsan.com.vn/nha-dat-cho-thue">Nhà đất cho thuê (Toàn quốc)</option>
+      <div id="l3PageInfo" class="meta" style="margin-bottom:6px; color:#0369a1;">Chọn khu vực hoặc quét trang hiện tại:</div>
+      <select id="l3CategorySelect" style="width:100%; padding:6px; border:1px solid #cbd5e1; border-radius:5px; font-size:12px; margin-bottom:6px;">
+        <option value="">— Quét đúng trang đang mở —</option>
+        <optgroup label="Batdongsan.com.vn">
+          <option value="https://batdongsan.com.vn/nha-dat-ban-tp-hcm">BDS — Bán TP. Hồ Chí Minh</option>
+          <option value="https://batdongsan.com.vn/nha-dat-ban-ha-noi">BDS — Bán Hà Nội</option>
+          <option value="https://batdongsan.com.vn/nha-dat-ban-da-nang">BDS — Bán Đà Nẵng</option>
+          <option value="https://batdongsan.com.vn/nha-dat-cho-thue-tp-hcm">BDS — Cho thuê TP. Hồ Chí Minh</option>
+          <option value="https://batdongsan.com.vn/nha-dat-cho-thue-ha-noi">BDS — Cho thuê Hà Nội</option>
+        </optgroup>
+        <optgroup label="Nhà Tốt (nhatot.com)">
+          <option value="https://www.nhatot.com/mua-ban-bat-dong-san-tp-ho-chi-minh">Nhà Tốt — Bán TP. Hồ Chí Minh</option>
+          <option value="https://www.nhatot.com/mua-ban-bat-dong-san-ha-noi">Nhà Tốt — Bán Hà Nội</option>
+          <option value="https://www.nhatot.com/thue-bat-dong-san-tp-ho-chi-minh">Nhà Tốt — Cho thuê TP.HCM</option>
+        </optgroup>
+        <optgroup label="Alonhadat.com.vn">
+          <option value="https://alonhadat.com.vn/nha-dat/can-ban/nha-dat/2/ho-chi-minh.html">Alonhadat — Bán TP. Hồ Chí Minh</option>
+          <option value="https://alonhadat.com.vn/nha-dat/can-ban/nha-dat/1/ha-noi.html">Alonhadat — Bán Hà Nội</option>
+        </optgroup>
+        <optgroup label="Mogi.vn">
+          <option value="https://mogi.vn/ho-chi-minh/mua-nha-dat">Mogi — Bán TP. Hồ Chí Minh</option>
+          <option value="https://mogi.vn/ha-noi/mua-nha-dat">Mogi — Bán Hà Nội</option>
+        </optgroup>
+        <optgroup label="Homedy.com">
+          <option value="https://homedy.com/ban-nha-dat-tp-ho-chi-minh">Homedy — Bán TP. Hồ Chí Minh</option>
+          <option value="https://homedy.com/ban-nha-dat-ha-noi">Homedy — Bán Hà Nội</option>
+        </optgroup>
+        <optgroup label="Muaban.net">
+          <option value="https://muaban.net/bat-dong-san/ban-nha-dat-ho-chi-minh">Muaban.net — Bán TP. Hồ Chí Minh</option>
+          <option value="https://muaban.net/bat-dong-san/ban-nha-dat-ha-noi">Muaban.net — Bán Hà Nội</option>
+        </optgroup>
       </select>
-      <div class="row2" style="align-items:center;">
-        <input id="l3MaxPages" type="number" min="1" max="10" value="3" placeholder="Số trang (1-10)" />
-        <button id="btnStartL3" class="btn-primary" style="margin:0; padding:8px;">Bắt đầu quét</button>
+      <input id="l3MaxPages" type="hidden" value="10" />
+      <label style="display:flex; align-items:center; gap:6px; margin:4px 0 6px; font-weight:500; cursor:pointer;">
+        <input id="chkDeltaOnly" type="checkbox" checked style="width:auto; margin:0;" />
+        <span>Chỉ lấy tin MỚI & tin CẬP NHẬT (tự dừng khi gặp tin cũ)</span>
+      </label>
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; font-size:11px; color:#64748b;">
+        <span id="scanMemStats">Bộ nhớ: 0 tin đã quét</span>
+        <a id="btnClearMem" href="#" style="color:#b91c1c; text-decoration:none; font-weight:600;">Xóa bộ nhớ</a>
       </div>
-      <button id="btnStopL3" class="btn-outline hidden" style="color:#b91c1c; border-color:#fecaca;">Dừng quét ngay</button>
+      <button id="btnStartL3" class="btn-primary" style="margin:0; padding:8px;">Bắt đầu quét tự động</button>
+      <button id="btnStopL3" class="btn-outline hidden" style="color:#b91c1c; border-color:#fecaca;">Dừng & Xuất dữ liệu đã quét</button>
       <div id="l3Progress" class="meta hidden" style="margin-top:6px; margin-bottom:0; color:#1d4ed8; font-weight:600;"></div>
     </div>
 
@@ -128,6 +159,7 @@
       <button id="btnConfirmCreate" class="btn-primary">2a. Xác nhận tạo BĐS mới</button>
       <button id="btnConfirmLink" class="btn-success hidden">2b. Liên kết BĐS trùng (không ghi đè)</button>
     </div>
+    <script src="lib/xlsx-writer.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>

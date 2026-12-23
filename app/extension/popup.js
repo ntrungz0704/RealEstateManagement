@@ -81,16 +81,27 @@ el("btnLogout").addEventListener("click", () => {
     }
     const u = new URL(tab.url);
     const host = u.hostname.toLowerCase().trim().replace(/\.+$/, "");
-    const supported =
+    const isDedicated =
       u.protocol === "https:" &&
       (host === "nhatot.com" ||
         host.endsWith(".nhatot.com") ||
         host === "nha.chotot.com" ||
         host === "batdongsan.com.vn" ||
-        host.endsWith(".batdongsan.com.vn"));
-    el("siteInfo").textContent = supported
-      ? `Website được hỗ trợ: ${host}. Nhấn nút bên dưới để trích xuất.`
-      : `Trang hiện tại (${host}) chưa nằm trong danh sách hỗ trợ (nhatot.com, batdongsan.com.vn).`;
+        host.endsWith(".batdongsan.com.vn") ||
+        host === "alonhadat.com.vn" ||
+        host.endsWith(".alonhadat.com.vn") ||
+        host === "mogi.vn" ||
+        host.endsWith(".mogi.vn") ||
+        host === "homedy.com" ||
+        host.endsWith(".homedy.com") ||
+        host === "muaban.net" ||
+        host.endsWith(".muaban.net"));
+    const supported = u.protocol === "https:";
+    el("siteInfo").textContent = isDedicated
+      ? `Nhận diện chuẩn: ${host} (Adapter chuyên biệt + Universal Auto-Parser).`
+      : supported
+        ? `Chế độ Tự động nhận diện (Universal Auto-Parser): ${host} — sẵn sàng tự bóc tách!`
+        : `Trang hiện tại (${host}) — hãy mở 1 website HTTPS hoặc chọn nhanh sàn BĐS bên dưới.`;
 
     if (supported && tab.id) {
       try {
@@ -108,16 +119,15 @@ el("btnLogout").addEventListener("click", () => {
           const safeMax = Math.min(remaining, 10);
           el("l3MaxPages").max = String(safeMax);
           el("l3MaxPages").value = String(Math.min(3, safeMax));
-          if (pg.cardsOnPage === 0 && host.includes("batdongsan.com.vn")) {
-            el("l3CategorySelect").classList.remove("hidden");
-            el("l3MaxPages").max = "10";
-            el("l3MaxPages").value = "3";
+          const isHomePage = u.pathname === "/" || u.pathname === "";
+          if (isHomePage && host.includes("batdongsan.com.vn")) {
+            el("l3CategorySelect").value = "https://batdongsan.com.vn/nha-dat-ban-tp-hcm";
             el("l3PageInfo").textContent =
-              "Bạn đang ở Trang chủ — chọn chuyên mục con bên dưới rồi bấm Bắt đầu quét:";
+              "Chọn khu vực muốn quét bên dưới rồi bấm Bắt đầu quét tự động:";
           } else {
-            el("l3CategorySelect").classList.add("hidden");
+            el("l3CategorySelect").value = "";
             el("l3PageInfo").textContent =
-              `Trang ${pg.currentPage} / ${total} trang (phát hiện ~${pg.cardsOnPage} tin trên trang này — chọn quét 1..${safeMax} trang)`;
+              `Trang ${pg.currentPage} / ${total} trang (phát hiện ~${pg.cardsOnPage} tin trên trang này)`;
           }
         }
       } catch {
@@ -384,13 +394,47 @@ el("btnExtractBatch").addEventListener("click", async () => {
   }
 });
 
+function downloadXlsxLocal(items) {
+  const headers = [
+    "Tiêu đề", "Loại giao dịch", "Loại hình", "Giá bán", "Diện tích",
+    "Địa chỉ", "Phường/Xã", "Quận/Huyện", "Tỉnh/Thành", "Ghi chú",
+    "Link nguồn", "Link ảnh", "Mã nguồn",
+  ];
+  const rows = items.map((it) => [
+    it.title ?? "",
+    it.transactionType === "RENT" ? "Cho thuê" : it.transactionType === "SALE" ? "Bán" : "",
+    it.propertyTypeCode ?? "",
+    typeof it.priceVnd === "number" ? it.priceVnd : "",
+    typeof it.areaSqm === "number" ? it.areaSqm : "",
+    it.fullAddress ?? "",
+    it.ward ?? "",
+    it.district ?? "",
+    it.province ?? "",
+    it.notes ?? "",
+    it.sourceUrl ?? "",
+    (it.imageUrls ?? []).join(" | "),
+    it.sourceListingId ?? "",
+  ]);
+  const blob = window.__REM_BUILD_XLSX_BLOB__(headers, rows, "DanhSachBDS");
+  const fileName = `RealEstate_AutoScan_${new Date().toISOString().slice(0, 10)}_${items.length}tin.xlsx`;
+  const dlUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = dlUrl;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(dlUrl);
+  return fileName;
+}
+
 el("btnExportBatch").addEventListener("click", () => {
   clearMessages();
   const checked = Array.from(el("batchList").querySelectorAll("input[type='checkbox']:checked"))
     .map((cb) => currentBatchItems[Number(cb.dataset.idx)])
     .filter(Boolean);
   if (checked.length === 0) {
-    showError("Vui lòng chọn ít nhất 1 tin để xuất Excel.");
+    showError("Vui lòng chọn ít nhất 1 tin để xuất file.");
     return;
   }
   setState("Đang xuất Excel", "badge-working");
@@ -398,7 +442,11 @@ el("btnExportBatch").addEventListener("click", () => {
     { type: "EXTENSION_EXPORT_BATCH_XLSX", items: checked },
     (res) => {
       if (!res?.ok || !res.base64) {
-        showError(res?.error ?? "Xuất Excel L2 thất bại.");
+        const xlsxName = downloadXlsxLocal(checked);
+        setState("Đã xuất Excel", "badge-done");
+        el("resultBox").textContent =
+          `Đã xuất thành công ${checked.length} tin ra file Excel ${xlsxName} (không cần đăng nhập)! Bạn nạp thẳng vào /collection/import.`;
+        el("resultBox").classList.remove("hidden");
         return;
       }
       const bin = atob(res.base64);
@@ -483,9 +531,28 @@ function pollL3State() {
         );
         setState("Cần kiểm tra", "badge-review");
       }
+      refreshScanMemoryStats();
     }
   });
 }
+
+function refreshScanMemoryStats() {
+  chrome.runtime.sendMessage({ type: "SCAN_MEMORY_STATS" }, (res) => {
+    const count = res?.count ?? 0;
+    const node = el("scanMemStats");
+    if (node) node.textContent = `Bộ nhớ: ${count.toLocaleString("vi-VN")} tin đã quét`;
+  });
+}
+refreshScanMemoryStats();
+
+el("btnClearMem").addEventListener("click", (e) => {
+  e.preventDefault();
+  chrome.runtime.sendMessage({ type: "SCAN_MEMORY_CLEAR" }, () => {
+    refreshScanMemoryStats();
+    el("l3Progress").classList.remove("hidden");
+    el("l3Progress").textContent = "Đã xóa bộ nhớ — lần quét tới sẽ lấy lại từ đầu.";
+  });
+});
 
 // Check if L3 job is already running or finished when reopening popup
 pollL3State();
@@ -500,19 +567,17 @@ el("btnStartL3").addEventListener("click", async () => {
   el("confirmBox").classList.add("hidden");
   el("batchBox").classList.add("hidden");
 
-  const maxPages = Math.min(Math.max(Number(el("l3MaxPages").value) || 3, 1), 10);
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id) {
     showError("Không xác định được tab hiện tại.");
     return;
   }
 
-  const startUrl = !el("l3CategorySelect").classList.contains("hidden")
-    ? el("l3CategorySelect").value
-    : null;
+  const startUrl = el("l3CategorySelect").value || null;
+  const deltaOnly = Boolean(el("chkDeltaOnly")?.checked);
 
   chrome.runtime.sendMessage(
-    { type: "L3_START", tabId: tab.id, maxPages, startUrl },
+    { type: "L3_START", tabId: tab.id, startUrl, deltaOnly },
     (res) => {
       if (!res?.ok) {
         showError(res?.error ?? "Không thể bắt đầu quét L3.");

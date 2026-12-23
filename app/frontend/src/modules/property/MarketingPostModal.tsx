@@ -12,6 +12,10 @@ import {
 } from "lucide-react";
 import type { PropertyProfile } from "./property.api";
 import {
+  listPropertyImages,
+  type UnifiedPropertyImageItem,
+} from "./propertyImage.api";
+import {
   MARKETING_AUDIENCE_LABELS,
   MARKETING_PLATFORM_LABELS,
   MARKETING_PURPOSE_LABELS,
@@ -70,6 +74,28 @@ export function MarketingPostModal({
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [propertyImages, setPropertyImages] = useState<UnifiedPropertyImageItem[]>([]);
+  const [selectedImageIds, setSelectedImageIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!property) return;
+    let cancelled = false;
+    listPropertyImages(property.id)
+      .then((items) => {
+        if (cancelled) return;
+        const list = Array.isArray(items) ? items : [];
+        setPropertyImages(list);
+        setSelectedImageIds(
+          list.filter((i) => i.canUseForMarketing).slice(0, 6).map((i) => i.id),
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setPropertyImages([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [property?.id]);
 
   useEffect(() => {
     if (!property) return;
@@ -514,6 +540,80 @@ export function MarketingPostModal({
                     onChange={(e) => setCta(e.target.value)}
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
                   />
+                </div>
+
+                {/* WP-IMAGE-02: Authorized-only Marketing Image Picker */}
+                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <span className="text-xs font-semibold text-slate-800">
+                      Hình ảnh đính kèm Marketing (chỉ ảnh đã xác minh quyền)
+                    </span>
+                    <span className="text-[11px] text-slate-500">
+                      Đã chọn: {selectedImageIds.length} ảnh
+                    </span>
+                  </div>
+                  {(() => {
+                    const authorized = propertyImages.filter((i) => i.canUseForMarketing);
+                    const blockedCount = propertyImages.length - authorized.length;
+                    return (
+                      <div className="space-y-2">
+                        {authorized.length === 0 ? (
+                          <div className="text-xs text-slate-500">
+                            Chưa có ảnh nào được phép dùng cho Marketing. Hãy tải ảnh do bạn sở hữu trong Thư viện hình ảnh BĐS.
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                            {authorized.map((img) => {
+                              const checked = selectedImageIds.includes(img.id);
+                              return (
+                                <button
+                                  key={img.id}
+                                  type="button"
+                                  onClick={() =>
+                                    setSelectedImageIds((prev) =>
+                                      prev.includes(img.id)
+                                        ? prev.filter((id) => id !== img.id)
+                                        : [...prev, img.id],
+                                    )
+                                  }
+                                  className={`relative overflow-hidden rounded-md border-2 text-left transition ${
+                                    checked
+                                      ? "border-blue-600 ring-2 ring-blue-100"
+                                      : "border-slate-200 opacity-75 hover:opacity-100"
+                                  }`}
+                                >
+                                  {img.localUrl ? (
+                                    <img
+                                      src={img.localUrl}
+                                      alt={img.fileName ?? "Ảnh BĐS"}
+                                      className="h-14 w-full object-cover"
+                                    />
+                                  ) : (
+                                    <div className="flex h-14 items-center justify-center bg-slate-100 text-[10px] text-slate-500">
+                                      Ảnh hợp lệ
+                                    </div>
+                                  )}
+                                  {checked && (
+                                    <span className="absolute right-1 top-1 rounded-full bg-blue-600 p-0.5 text-white">
+                                      <Check className="h-2.5 w-2.5" />
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                        {blockedCount > 0 && (
+                          <div className="flex items-center gap-1.5 rounded-md bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800 border border-amber-200">
+                            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                            <span>
+                              {blockedCount} ảnh nguồn đang bị chặn cho Marketing (mặc định fail-closed PERMISSION_REQUIRED).
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               </>
             )}

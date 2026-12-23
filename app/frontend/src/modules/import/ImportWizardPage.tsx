@@ -348,30 +348,36 @@ export function ImportWizardPage() {
               có <strong>Tiêu đề BĐS</strong>).
             </div>
 
-            <div>
-              <label
-                htmlFor="import-property-type-select"
-                className="mb-1 block text-sm font-medium text-slate-700"
-              >
-                Loại hình BĐS mặc định (để hiển thị Trường tùy chỉnh)
-              </label>
-              <select
-                id="import-property-type-select"
-                value={defaultPropertyTypeCode}
-                onChange={(e) => handlePropertyTypeChange(e.target.value)}
-                className="w-full max-w-xs rounded-md border border-slate-300 px-2.5 py-1.5 text-sm"
-              >
-                {(propertyTypesQuery.data?.items ?? []).length > 0 ? (
-                  propertyTypesQuery.data!.items.map((t) => (
-                    <option key={t.code} value={t.code}>
-                      {t.displayName}
-                    </option>
-                  ))
-                ) : (
-                  <option value="TOWNHOUSE">Nhà phố</option>
-                )}
-              </select>
-            </div>
+            {Object.values(mappings).includes("propertyTypeCode") ? (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800">
+                ✓ Hệ thống đã tự động nhận diện đầy đủ cấu trúc tệp Excel (bao gồm cột <strong>Loại hình BĐS</strong> riêng theo từng dòng: Nhà phố, Căn hộ, Biệt thự, Đất nền...). Bạn không cần chọn loại hình mặc định — hãy bấm <strong>Tiếp tục: Xem trước & Kiểm tra</strong> ngay bên dưới!
+              </div>
+            ) : (
+              <div>
+                <label
+                  htmlFor="import-property-type-select"
+                  className="mb-1 block text-sm font-medium text-slate-700"
+                >
+                  Loại hình BĐS mặc định (chỉ dùng khi tệp không có cột Loại hình)
+                </label>
+                <select
+                  id="import-property-type-select"
+                  value={defaultPropertyTypeCode}
+                  onChange={(e) => handlePropertyTypeChange(e.target.value)}
+                  className="w-full max-w-xs rounded-md border border-slate-300 px-2.5 py-1.5 text-sm"
+                >
+                  {(propertyTypesQuery.data?.items ?? []).length > 0 ? (
+                    propertyTypesQuery.data!.items.map((t) => (
+                      <option key={t.code} value={t.code}>
+                        {t.displayName}
+                      </option>
+                    ))
+                  ) : (
+                    <option value="TOWNHOUSE">Nhà phố</option>
+                  )}
+                </select>
+              </div>
+            )}
 
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-sm">

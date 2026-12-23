@@ -96,10 +96,11 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
 
   return (
     <>
-      {/* Desktop/Laptop Fixed Sticky Navy Sidebar (264px) at >= 1024px */}
-      <aside className="sticky top-0 hidden h-screen w-[264px] shrink-0 border-r border-slate-800 bg-[#0f172a] lg:block">
+      {/* Desktop/Laptop Fixed Navy Sidebar (264px) at >= 1024px — immune to modal overflow:hidden */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden h-screen w-[264px] border-r border-slate-800 bg-[#0f172a] lg:block">
         {navContent}
       </aside>
+      <div className="hidden w-[264px] shrink-0 lg:block" aria-hidden="true" />
 
       {/* Mobile/Tablet Drawer at < 1024px */}
       {mobileOpen && (
