@@ -643,12 +643,28 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
                 ? "LAND_PLOT"
                 : null;
         const snippet = `${title} ${cardText}`;
+        const dimMatch = snippet.match(/(\d+(?:[.,]\d+)?)\s*m?\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*m?/i);
         const frontageM =
           snippet.match(/mặt tiền\s*(\d+(?:[.,]\d+)?)\s*m/i)?.[1] ??
-          snippet.match(/\((\d+(?:[.,]\d+)?)\s*m?\s*[x×]\s*\d+/i)?.[1] ??
+          dimMatch?.[1] ??
           null;
-        const floorsM = snippet.match(/(\d+)\s*tầng/i)?.[1] ?? null;
+        const depthM =
+          snippet.match(/(?:chiều sâu|dài)\s*(\d+(?:[.,]\d+)?)\s*m/i)?.[1] ??
+          dimMatch?.[2] ??
+          null;
+        const floorsM = snippet.match(/(\d+)\s*(?:tầng|lầu)/i)?.[1] ?? null;
+        const bedroomsM =
+          card.querySelector(".re__card-config-bedroom")?.textContent?.match(/(\d+)/)?.[1] ??
+          snippet.match(/(\d+)\s*(?:pn|phòng ngủ)/i)?.[1] ??
+          null;
+        const bathroomsM =
+          card.querySelector(".re__card-config-toilet")?.textContent?.match(/(\d+)/)?.[1] ??
+          snippet.match(/(\d+)\s*(?:wc|toilet|phòng tắm)/i)?.[1] ??
+          null;
         const legalM = snippet.match(/sổ hồng riêng|sổ hồng sẵn|sổ hồng|sổ đỏ|hợp đồng mua bán|hđmb/i)?.[0] ?? null;
+        const commissionM =
+          snippet.match(/(?:hoa hồng|trích thưởng|hh)\s*:?\s*(\d+(?:[.,]\d+)?\s*(?:%|tr|triệu))/i)?.[1] ??
+          null;
         const sellerName =
           card.querySelector(".re__card-published-info-agent-profile-name, [class*='agent-name']")?.textContent?.trim() ??
           null;
@@ -659,6 +675,12 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
         const phoneMatch =
           `${rawPhoneAttr} ${snippet}`.match(/\b(0(?:3|5|7|8|9)\d[\s.-]?\d{3}[\s.-]?\d{3,4})\b/);
         const sellerPhone = phoneMatch ? phoneMatch[1].replace(/[\s.-]/g, "") : null;
+        const parsedPrice = parsePriceVnd(priceText);
+        const parsedArea = parseAreaSqm(areaText);
+        const pricePerSqmText =
+          parsedPrice && parsedArea
+            ? `${Math.round((parsedPrice / parsedArea / 1e6) * 10) / 10} tr/m²`
+            : null;
 
         items.push({
           sourceListingId: listingId,
@@ -668,17 +690,23 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
           title,
           transactionType,
           propertyTypeCode,
-          priceVnd: parsePriceVnd(priceText),
-          areaSqm: parseAreaSqm(areaText),
+          priceVnd: parsedPrice,
+          pricePerSqmText,
+          areaSqm: parsedArea,
           fullAddress: address,
           ward,
           district,
           province,
           frontageM: frontageM ? Number(frontageM.replace(",", ".")) : null,
+          depthM: depthM ? Number(depthM.replace(",", ".")) : null,
           floors: floorsM ? Number(floorsM) : null,
+          bedrooms: bedroomsM ? Number(bedroomsM) : null,
+          bathrooms: bathroomsM ? Number(bathroomsM) : null,
           legalStatus: legalM,
+          commissionRaw: commissionM,
           contactName: sellerName,
           contactPhone: sellerPhone,
+          scrapedAt: new Date().toISOString().slice(0, 19).replace("T", " "),
           notes: [
             legalM ? `Pháp lý (nguồn): ${legalM}` : null,
             frontageM ? `Mặt tiền: ${frontageM}m` : null,

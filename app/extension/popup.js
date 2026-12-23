@@ -396,30 +396,37 @@ el("btnExtractBatch").addEventListener("click", async () => {
 
 function downloadXlsxLocal(items) {
   const headers = [
-    "Tiêu đề", "Loại giao dịch", "Loại hình", "Giá bán", "Diện tích",
+    "Tiêu đề", "Loại giao dịch", "Loại hình", "Giá bán", "Đơn giá / m2", "Diện tích",
+    "Mặt tiền (m)", "Chiều sâu (m)", "Số tầng", "Phòng ngủ", "WC",
+    "Pháp lý", "Trích thưởng", "Đầu chủ", "SĐT Đầu chủ",
     "Địa chỉ", "Phường/Xã", "Quận/Huyện", "Tỉnh/Thành",
-    "Mặt tiền (m)", "Số tầng", "Pháp lý", "Đầu chủ", "SĐT Đầu chủ",
-    "Ghi chú", "Link nguồn", "Link ảnh", "Mã nguồn",
+    "Ghi chú", "Link nguồn", "Link ảnh", "Mã nguồn", "Thời điểm quét",
   ];
   const rows = items.map((it) => [
     it.title ?? "",
     it.transactionType === "RENT" ? "Cho thuê" : it.transactionType === "SALE" ? "Bán" : "",
     it.propertyTypeCode === "LAND" ? "LAND_PLOT" : (it.propertyTypeCode ?? ""),
     typeof it.priceVnd === "number" ? it.priceVnd : "",
+    it.pricePerSqmText ?? "",
     typeof it.areaSqm === "number" ? it.areaSqm : "",
+    typeof it.frontageM === "number" ? it.frontageM : "",
+    typeof it.depthM === "number" ? it.depthM : "",
+    typeof it.floors === "number" ? it.floors : "",
+    typeof it.bedrooms === "number" ? it.bedrooms : "",
+    typeof it.bathrooms === "number" ? it.bathrooms : "",
+    it.legalStatus ?? "",
+    it.commissionRaw ?? "",
+    it.contactName ?? "",
+    it.contactPhone ?? "",
     it.fullAddress ?? "",
     it.ward ?? "",
     it.district ?? "",
     it.province ?? "",
-    typeof it.frontageM === "number" ? it.frontageM : "",
-    typeof it.floors === "number" ? it.floors : "",
-    it.legalStatus ?? "",
-    it.contactName ?? "",
-    it.contactPhone ?? "",
     it.notes ?? "",
     it.sourceUrl ?? "",
     (it.imageUrls ?? []).join(" | "),
     it.sourceListingId ?? "",
+    it.scrapedAt ?? new Date().toISOString().slice(0, 19).replace("T", " "),
   ]);
   const blob = window.__REM_BUILD_XLSX_BLOB__(headers, rows, "DanhSachBDS");
   const fileName = `RealEstate_AutoScan_${new Date().toISOString().slice(0, 10)}_${items.length}tin.xlsx`;
