@@ -65,8 +65,42 @@ export const THIENKHOI_29COL_PRESET: ImportPresetDefinition = {
   },
 };
 
+export const EXTENSION_24COL_PRESET: ImportPresetDefinition = {
+  id: "extension-24col-v1",
+  version: "1.0.0",
+  label: "Extension AutoScan Excel (24 cột — v1)",
+  requiredColumns: ["Tiêu đề", "Link nguồn", "Trích thưởng"],
+  columnMappings: {
+    "Tiêu đề": "title",
+    "Loại giao dịch": "transactionType",
+    "Loại hình": "propertyTypeCode",
+    "Giá bán": "priceVnd",
+    "Đơn giá / m2": "",
+    "Diện tích": "areaSqm",
+    "Mặt tiền (m)": "custom:frontage_m",
+    "Chiều sâu (m)": "custom:depth_m",
+    "Số tầng": "custom:floors",
+    "Phòng ngủ": "custom:bedrooms",
+    WC: "custom:bathrooms",
+    "Pháp lý": "custom:source_tags",
+    "Trích thưởng": "custom:commission_info",
+    "Đầu chủ": "custom:owner_manager_info",
+    "SĐT Đầu chủ": "custom:source_category",
+    "Địa chỉ": "addressLine",
+    "Phường/Xã": "ward",
+    "Quận/Huyện": "district",
+    "Tỉnh/Thành": "province",
+    "Ghi chú": "notes",
+    "Link nguồn": "externalUrl",
+    "Link ảnh": "imageUrls",
+    "Mã nguồn": "custom:source_code",
+    "Thời điểm quét": "custom:scraped_at",
+  },
+};
+
 export const IMPORT_PRESETS: Record<string, ImportPresetDefinition> = {
   [THIENKHOI_29COL_PRESET.id]: THIENKHOI_29COL_PRESET,
+  [EXTENSION_24COL_PRESET.id]: EXTENSION_24COL_PRESET,
 };
 
 export function stripBom(header: string): string {
