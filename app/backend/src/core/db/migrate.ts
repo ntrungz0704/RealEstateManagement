@@ -919,6 +919,33 @@ export async function applyFinanceMigrations(client: Client): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_fin_tx_property
     ON financial_transactions(property_id)
   `);
+
+  // Additive backward-compatible column guards for legacy databases created before WP-11C hardening
+  const ensureColumns = async (
+    table: string,
+    cols: Array<{ name: string; def: string }>,
+  ) => {
+    const info = await client.execute(`PRAGMA table_info(${table})`);
+    const existing = new Set(info.rows.map((r) => String(r.name ?? r[1] ?? "")));
+    for (const c of cols) {
+      if (!existing.has(c.name)) {
+        await client.execute(`ALTER TABLE ${table} ADD COLUMN ${c.name} ${c.def}`);
+      }
+    }
+  };
+
+  await ensureColumns("deal_commissions", [
+    { name: "rate_bps", def: "INTEGER" },
+  ]);
+  await ensureColumns("commission_receipts", [
+    { name: "idempotency_key", def: "TEXT" },
+    { name: "status", def: "TEXT NOT NULL DEFAULT 'ACTIVE'" },
+    { name: "voided_at", def: "TEXT" },
+    { name: "void_reason", def: "TEXT" },
+  ]);
+  await ensureColumns("financial_transactions", [
+    { name: "status", def: "TEXT NOT NULL DEFAULT 'ACTIVE'" },
+  ]);
 }
 
 export async function applyMarketingMigrations(client: Client): Promise<void> {
