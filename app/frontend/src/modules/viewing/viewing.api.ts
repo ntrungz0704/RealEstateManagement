@@ -4,7 +4,11 @@ export type ViewingOutcome =
 export interface PropertyViewingRecord {
   id: string;
   propertyId: string;
+  propertyCode?: string | null;
+  propertyTitle?: string | null;
   customerId: string;
+  customerName?: string | null;
+  customerPhone?: string | null;
   appointmentId: string | null;
   dealId: string | null;
   viewedAt: string;
@@ -64,7 +68,11 @@ export async function listViewingsApi(params?: {
 
 export async function createViewingApi(input: {
   propertyId: string;
+  propertyCode?: string | null;
+  propertyTitle?: string | null;
   customerId: string;
+  customerName?: string | null;
+  customerPhone?: string | null;
   appointmentId?: string | null;
   dealId?: string | null;
   viewedAt: string;

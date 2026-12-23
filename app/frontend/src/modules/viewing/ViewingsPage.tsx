@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { listCustomers } from "../customer/customerApi";
 import { listDealsApi } from "../deal/deal.api";
@@ -400,11 +401,25 @@ export function ViewingsPage() {
                 <tbody className="divide-y divide-border">
                   {viewingsQuery.data!.items.map((v) => (
                     <tr key={v.id} className="hover:bg-slate-50">
-                      <td className="whitespace-nowrap px-4 py-3">
-                        {v.propertyId}
+                      <td className="max-w-xs px-4 py-3">
+                        <Link
+                          to={`/properties/${v.propertyId}`}
+                          className="block truncate font-medium text-blue-700 hover:underline"
+                          title={v.propertyTitle ?? v.propertyId}
+                        >
+                          {v.propertyCode ? `${v.propertyCode} — ${v.propertyTitle ?? ""}` : v.propertyId}
+                        </Link>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
-                        {v.customerId}
+                        <Link
+                          to="/customers"
+                          className="font-medium text-slate-800 hover:text-blue-700 hover:underline"
+                        >
+                          {v.customerName ?? v.customerId}
+                        </Link>
+                        {v.customerPhone && (
+                          <span className="ml-1.5 text-xs text-slate-500">({v.customerPhone})</span>
+                        )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
                         <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium">

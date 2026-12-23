@@ -203,10 +203,18 @@ export class ViewingService {
     const whereClause = and(...conditions);
     const offset = (query.page - 1) * query.pageSize;
 
-    const [items, countRows] = await Promise.all([
+    const [rawItems, countRows] = await Promise.all([
       this.db
-        .select()
+        .select({
+          viewing: propertyViewings,
+          propertyCode: properties.code,
+          propertyTitle: properties.title,
+          customerName: customers.fullName,
+          customerPhone: customers.phone,
+        })
         .from(propertyViewings)
+        .leftJoin(properties, eq(propertyViewings.propertyId, properties.id))
+        .leftJoin(customers, eq(propertyViewings.customerId, customers.id))
         .where(whereClause)
         .orderBy(desc(propertyViewings.viewedAt), desc(propertyViewings.id))
         .limit(query.pageSize)
@@ -216,6 +224,14 @@ export class ViewingService {
         .from(propertyViewings)
         .where(whereClause),
     ]);
+
+    const items = rawItems.map((r) => ({
+      ...r.viewing,
+      propertyCode: r.propertyCode ?? null,
+      propertyTitle: r.propertyTitle ?? null,
+      customerName: r.customerName ?? null,
+      customerPhone: r.customerPhone ?? null,
+    }));
 
     return {
       items,
