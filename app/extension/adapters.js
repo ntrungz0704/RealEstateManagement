@@ -518,35 +518,45 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
     return Number.isFinite(num) && num > 0 ? num : null;
   };
 
+  const inferProvince = (text, pageUrl) => {
+    const src = `${text || ""} ${pageUrl || ""}`.toLowerCase();
+    if (/tp-hcm|ho-chi-minh|hồ chí minh|tphcm|quận\s*([1-9]|1[0-2])\b|q\.\s*([1-9]|1[0-2])\b|thủ đức|bình thạnh|gò vấp|tân bình|tân phú|phú nhuận|bình tân|bình chánh|hóc môn|củ chi|nhà bè|cần giờ/i.test(src)) {
+      return "TP. Hồ Chí Minh";
+    }
+    if (/ha-noi|hà nội|cầu giấy|đống đa|ba đình|hoàn kiếm|tây hồ|thanh xuân|hoàng mai|long biên|hà đông|từ liêm|gia lâm|đông anh|hoài đức/i.test(src)) {
+      return "Hà Nội";
+    }
+    if (/da-nang|đà nẵng|hải châu|sơn trà|ngũ hành sơn|liên chiểu|cẩm lệ/i.test(src)) {
+      return "Đà Nẵng";
+    }
+    return null;
+  };
+
   const splitAddress = (addr, pageUrl) => {
-    if (!addr) return { ward: null, district: null, province: null };
+    if (!addr) return { ward: null, district: null, province: inferProvince("", pageUrl) };
     const clean = addr.trim();
-    // Pattern: "Q. Bình Thạnh (P. Bình Lợi Trung mới)" or "TP. Thủ Đức (P. Tam Bình mới)"
+    // Pattern: "Q. Bình Thạnh (P. Bình Lợi Trung mới)" or "Quận 9 (P. Long Bình mới)"
     const parenMatch = clean.match(/^([^(]+?)\s*\(([^)]+)\)$/);
     if (parenMatch) {
       const district = parenMatch[1].trim();
       const ward = parenMatch[2].replace(/\s*mới$/i, "").trim();
-      const uLower = (pageUrl || "").toLowerCase();
-      const province = uLower.includes("tp-hcm") || uLower.includes("ho-chi-minh")
-        ? "TP. Hồ Chí Minh"
-        : uLower.includes("ha-noi")
-          ? "Hà Nội"
-          : uLower.includes("da-nang")
-            ? "Đà Nẵng"
-            : null;
-      return { ward, district, province };
+      return { ward, district, province: inferProvince(clean, pageUrl) };
     }
     const parts = clean.split(",").map((s) => s.trim()).filter(Boolean);
     if (parts.length === 1) {
-      const uLower = (pageUrl || "").toLowerCase();
-      const province = uLower.includes("tp-hcm") || uLower.includes("ho-chi-minh")
-        ? "TP. Hồ Chí Minh"
-        : uLower.includes("ha-noi")
-          ? "Hà Nội"
-          : null;
-      return { ward: null, district: parts[0], province };
+      return { ward: null, district: parts[0], province: inferProvince(clean, pageUrl) };
     }
-    const province = parts.length >= 1 ? parts[parts.length - 1] : null;
+    const last = parts[parts.length - 1];
+    const inferred = inferProvince(clean, pageUrl);
+    const hasExplicitProvince = /hồ chí minh|hà nội|đà nẵng|bình dương|đồng nai|long an|tỉnh|tp\./i.test(last);
+    if (!hasExplicitProvince && inferred) {
+      return {
+        ward: parts.length >= 2 ? parts[0] : null,
+        district: parts[parts.length - 1],
+        province: inferred,
+      };
+    }
+    const province = parts.length >= 1 ? parts[parts.length - 1] : inferred;
     const district = parts.length >= 2 ? parts[parts.length - 2] : null;
     const ward = parts.length >= 3 ? parts[parts.length - 3] : null;
     return { ward, district, province };
@@ -1090,9 +1100,10 @@ window.__REM_DETECT_PAGINATION__ = function detectPaginationInfo() {
     });
 
   const maxPage = Math.max(...Array.from(pageNumbers));
-  const cardsOnPage = document.querySelectorAll(
-    ".js__card, .re__card-full, [prid], a[href*='.htm'] h3",
-  ).length;
+  const bdsCards = document.querySelectorAll(".js__card.re__card-full, .js__card[prid]").length;
+  const cardsOnPage =
+    bdsCards ||
+    document.querySelectorAll(".content-item, .props li, .product-item, a[href*='.htm'] h3").length;
 
   return {
     currentPage,
