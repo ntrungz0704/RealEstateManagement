@@ -444,15 +444,21 @@ export function CustomersPage() {
                     const currentIdx = editingRecord
                       ? CUSTOMER_PIPELINE_STAGES.indexOf(editingRecord.pipelineStage)
                       : -1;
-                    const isBackward =
-                      Boolean(editingRecord) &&
-                      currentIdx >= 0 &&
-                      s !== "LOST" &&
-                      idx < currentIdx;
+                    const isTerminal =
+                      editingRecord?.pipelineStage === "WON" ||
+                      editingRecord?.pipelineStage === "LOST";
+                    const isAllowed =
+                      !editingRecord ||
+                      s === editingRecord.pipelineStage ||
+                      (!isTerminal && (s === "LOST" || idx === currentIdx + 1));
                     return (
-                      <option key={s} value={s} disabled={isBackward}>
+                      <option key={s} value={s} disabled={!isAllowed}>
                         {PIPELINE_STAGE_LABELS[s]}
-                        {isBackward ? " (đã qua)" : ""}
+                        {!isAllowed && idx < currentIdx
+                          ? " (đã qua)"
+                          : !isAllowed && idx > currentIdx + 1
+                            ? " (chưa tới bước)"
+                            : ""}
                       </option>
                     );
                   })}

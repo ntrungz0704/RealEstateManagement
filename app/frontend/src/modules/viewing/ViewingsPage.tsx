@@ -514,11 +514,24 @@ export function ViewingsPage() {
                   onChange={(e) => setEditOutcome(e.target.value as ViewingOutcome)}
                   className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
                 >
-                  {(Object.keys(VIEWING_OUTCOME_LABELS) as ViewingOutcome[]).map((o) => (
-                    <option key={o} value={o}>
-                      {VIEWING_OUTCOME_LABELS[o]}
-                    </option>
-                  ))}
+                  {(["CONSIDERING", "INTERESTED", "OFFERED", "NOT_SUITABLE"] as ViewingOutcome[]).map((o, idx) => {
+                    const order: ViewingOutcome[] = ["CONSIDERING", "INTERESTED", "OFFERED", "NOT_SUITABLE"];
+                    const curIdx = order.indexOf(editingViewing.outcome);
+                    const isTerminal = editingViewing.outcome === "OFFERED" || editingViewing.outcome === "NOT_SUITABLE";
+                    const isAllowed =
+                      o === editingViewing.outcome ||
+                      (!isTerminal && (o === "NOT_SUITABLE" || idx === curIdx + 1));
+                    return (
+                      <option key={o} value={o} disabled={!isAllowed}>
+                        {VIEWING_OUTCOME_LABELS[o]}
+                        {!isAllowed && idx < curIdx
+                          ? " (đã qua)"
+                          : !isAllowed && idx > curIdx + 1
+                            ? " (chưa tới bước)"
+                            : ""}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
               <div>
