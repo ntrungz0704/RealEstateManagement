@@ -41,13 +41,13 @@
       <span id="stateBadge" class="badge badge-ready">Sẵn sàng</span>
     </div>
 
-    <div id="authBox" class="box" style="margin-top:0; margin-bottom:10px;">
+    <div id="authBox" class="box hidden" style="margin-top:0; margin-bottom:10px;">
       <div id="authConnected" class="hidden" style="display:flex; align-items:center; justify-content:space-between;">
         <span id="authUserLabel" class="meta" style="margin:0; color:#065f46; font-weight:600;">Đã kết nối CRM</span>
         <button id="btnLogout" class="btn-outline" style="width:auto; margin:0; padding:4px 8px; font-size:11px;">Đăng xuất</button>
       </div>
       <div id="authForm">
-        <div class="meta" style="margin-bottom:4px; font-weight:600;">Đăng nhập RealEstate CRM cục bộ</div>
+        <div class="meta" style="margin-bottom:4px; font-weight:600;">Đăng nhập RealEstate CRM cục bộ (chỉ cần khi gửi thẳng vào DB)</div>
         <div class="row2">
           <input id="loginUser" placeholder="Tài khoản (admin)" value="admin" />
           <input id="loginPass" type="password" placeholder="Mật khẩu" />
@@ -60,12 +60,14 @@
 
     <div class="box" style="margin-top:6px;">
       <div class="meta" style="font-weight:700; margin-bottom:4px; color:#0f172a;">Quét dữ liệu tự động (1 nút duy nhất)</div>
-      <div id="l3PageInfo" class="meta" style="margin-bottom:6px; color:#0369a1;">Đang nhận diện trang...</div>
-      <select id="l3CategorySelect" class="hidden" style="width:100%; padding:6px; border:1px solid #cbd5e1; border-radius:5px; font-size:12px; margin-bottom:6px;">
+      <div id="l3PageInfo" class="meta" style="margin-bottom:6px; color:#0369a1;">Chọn khu vực hoặc quét trang hiện tại:</div>
+      <select id="l3CategorySelect" style="width:100%; padding:6px; border:1px solid #cbd5e1; border-radius:5px; font-size:12px; margin-bottom:6px;">
+        <option value="">— Quét đúng trang đang mở —</option>
         <option value="https://batdongsan.com.vn/nha-dat-ban-tp-hcm">Nhà đất bán — TP. Hồ Chí Minh</option>
         <option value="https://batdongsan.com.vn/nha-dat-ban-ha-noi">Nhà đất bán — Hà Nội</option>
-        <option value="https://batdongsan.com.vn/nha-dat-ban">Nhà đất bán (Toàn quốc)</option>
-        <option value="https://batdongsan.com.vn/nha-dat-cho-thue">Nhà đất cho thuê (Toàn quốc)</option>
+        <option value="https://batdongsan.com.vn/nha-dat-ban-da-nang">Nhà đất bán — Đà Nẵng</option>
+        <option value="https://batdongsan.com.vn/nha-dat-cho-thue-tp-hcm">Nhà đất cho thuê — TP. Hồ Chí Minh</option>
+        <option value="https://batdongsan.com.vn/nha-dat-cho-thue-ha-noi">Nhà đất cho thuê — Hà Nội</option>
       </select>
       <input id="l3MaxPages" type="hidden" value="10" />
       <button id="btnStartL3" class="btn-primary" style="margin:0; padding:8px;">Bắt đầu quét tự động</button>

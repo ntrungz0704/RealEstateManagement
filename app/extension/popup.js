@@ -110,15 +110,13 @@ el("btnLogout").addEventListener("click", () => {
           el("l3MaxPages").value = String(Math.min(3, safeMax));
           const isHomePage = u.pathname === "/" || u.pathname === "";
           if (isHomePage && host.includes("batdongsan.com.vn")) {
-            el("l3CategorySelect").classList.remove("hidden");
-            el("l3MaxPages").max = "10";
-            el("l3MaxPages").value = "3";
+            el("l3CategorySelect").value = "https://batdongsan.com.vn/nha-dat-ban-tp-hcm";
             el("l3PageInfo").textContent =
-              "Bạn đang ở Trang chủ — chọn chuyên mục con bên dưới rồi bấm Bắt đầu quét:";
+              "Chọn khu vực muốn quét bên dưới rồi bấm Bắt đầu quét tự động:";
           } else {
-            el("l3CategorySelect").classList.add("hidden");
+            el("l3CategorySelect").value = "";
             el("l3PageInfo").textContent =
-              `Trang ${pg.currentPage} / ${total} trang (phát hiện ~${pg.cardsOnPage} tin trên trang này — chọn quét 1..${safeMax} trang)`;
+              `Trang ${pg.currentPage} / ${total} trang (phát hiện ~${pg.cardsOnPage} tin trên trang này)`;
           }
         }
       } catch {
@@ -385,21 +383,68 @@ el("btnExtractBatch").addEventListener("click", async () => {
   }
 });
 
+function downloadCsvFallback(items) {
+  const esc = (v) => {
+    let s = v == null ? "" : String(v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return `"${s.replace(/"/g, '""')}"`;
+  };
+  const headers = [
+    "Tiêu đề", "Loại giao dịch", "Loại hình", "Giá bán", "Diện tích",
+    "Địa chỉ", "Phường/Xã", "Quận/Huyện", "Tỉnh/Thành", "Ghi chú",
+    "Link nguồn", "Link ảnh", "Mã nguồn",
+  ];
+  const lines = [headers.map(esc).join(",")];
+  for (const it of items) {
+    lines.push([
+      it.title,
+      it.transactionType === "RENT" ? "Cho thuê" : it.transactionType === "SALE" ? "Bán" : "",
+      it.propertyTypeCode ?? "",
+      it.priceVnd ?? "",
+      it.areaSqm ?? "",
+      it.fullAddress ?? "",
+      it.ward ?? "",
+      it.district ?? "",
+      it.province ?? "",
+      it.notes ?? "",
+      it.sourceUrl ?? "",
+      (it.imageUrls ?? []).join(" | "),
+      it.sourceListingId ?? "",
+    ].map(esc).join(","));
+  }
+  const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+  const fileName = `RealEstate_AutoScan_${new Date().toISOString().slice(0, 10)}_${items.length}tin.csv`;
+  const dlUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = dlUrl;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(dlUrl);
+  return fileName;
+}
+
 el("btnExportBatch").addEventListener("click", () => {
   clearMessages();
   const checked = Array.from(el("batchList").querySelectorAll("input[type='checkbox']:checked"))
     .map((cb) => currentBatchItems[Number(cb.dataset.idx)])
     .filter(Boolean);
   if (checked.length === 0) {
-    showError("Vui lòng chọn ít nhất 1 tin để xuất Excel.");
+    showError("Vui lòng chọn ít nhất 1 tin để xuất file.");
     return;
   }
-  setState("Đang xuất Excel", "badge-working");
+  setState("Đang xuất file", "badge-working");
   chrome.runtime.sendMessage(
     { type: "EXTENSION_EXPORT_BATCH_XLSX", items: checked },
     (res) => {
       if (!res?.ok || !res.base64) {
-        showError(res?.error ?? "Xuất Excel L2 thất bại.");
+        // Export directly in browser as UTF-8 CSV (opens natively in Excel & /collection/import without login!)
+        const csvName = downloadCsvFallback(checked);
+        setState("Đã xuất", "badge-done");
+        el("resultBox").textContent =
+          `Đã xuất thành công ${checked.length} tin ra file ${csvName} (không cần đăng nhập)! Bạn nạp thẳng vào /collection/import.`;
+        el("resultBox").classList.remove("hidden");
         return;
       }
       const bin = atob(res.base64);
@@ -508,9 +553,7 @@ el("btnStartL3").addEventListener("click", async () => {
     return;
   }
 
-  const startUrl = !el("l3CategorySelect").classList.contains("hidden")
-    ? el("l3CategorySelect").value
-    : null;
+  const startUrl = el("l3CategorySelect").value || null;
 
   chrome.runtime.sendMessage(
     { type: "L3_START", tabId: tab.id, maxPages, startUrl },
