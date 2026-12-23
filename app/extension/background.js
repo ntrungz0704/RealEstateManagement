@@ -5,6 +5,15 @@ const ALLOWED_BACKEND_ORIGINS = new Set([
 ]);
 const SESSION_KEY = "rem_ext_session";
 
+const l3Job = {
+  running: false,
+  stopRequested: false,
+  currentPage: 0,
+  maxPages: 0,
+  statusText: "",
+  items: [],
+};
+
 function resolveOrigin(backendOrigin) {
   return typeof backendOrigin === "string" &&
     ALLOWED_BACKEND_ORIGINS.has(backendOrigin)
@@ -154,5 +163,173 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === "EXTENSION_EXPORT_BATCH_XLSX") {
+    const origin = resolveOrigin(message.backendOrigin);
+    getSession()
+      .then(async (session) => {
+        if (!session?.token) {
+          sendResponse({
+            ok: false,
+            error: "Chưa đăng nhập Extension. Vui lòng đăng nhập tài khoản CRM ở trên.",
+          });
+          return;
+        }
+        const res = await fetch(`${origin}/api/v1/collection/export-batch-xlsx`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.token}`,
+          },
+          body: JSON.stringify({ items: message.items }),
+        });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => null);
+          sendResponse({
+            ok: false,
+            error: errData?.error?.message ?? `Xuất Excel thất bại (HTTP ${res.status}).`,
+          });
+          return;
+        }
+        const buf = await res.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let binary = "";
+        for (let i = 0; i < bytes.byteLength; i++) {
+          binary += String.fromCharCode(bytes[i]);
+        }
+        sendResponse({
+          ok: true,
+          base64: btoa(binary),
+          fileName: `RealEstate_L3_Batch_${new Date().toISOString().slice(0, 10)}_${message.items.length}tin.xlsx`,
+        });
+      })
+      .catch(() => {
+        sendResponse({
+          ok: false,
+          error: `Không thể kết nối tới backend cục bộ (${origin}).`,
+        });
+      });
+    return true;
+  }
+
+  if (message.type === "L3_GET_STATE") {
+    sendResponse({
+      ok: true,
+      state: {
+        running: l3Job.running,
+        currentPage: l3Job.currentPage,
+        maxPages: l3Job.maxPages,
+        statusText: l3Job.statusText,
+        itemsCount: l3Job.items.length,
+        items: l3Job.running ? [] : l3Job.items,
+      },
+    });
+    return false;
+  }
+
+  if (message.type === "L3_STOP") {
+    l3Job.stopRequested = true;
+    l3Job.statusText = "Đang dừng theo yêu cầu người dùng...";
+    sendResponse({ ok: true });
+    return false;
+  }
+
+  if (message.type === "L3_START") {
+    if (l3Job.running) {
+      sendResponse({ ok: false, error: "Đang có tiến trình quét chạy." });
+      return false;
+    }
+    runL3BackgroundJob(message.tabId, message.maxPages, message.startUrl);
+    sendResponse({ ok: true });
+    return false;
+  }
+
   return false;
 });
+
+function waitTabComplete(tabId, timeoutMs = 15000) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      chrome.tabs.onUpdated.removeListener(listener);
+      resolve();
+    };
+    const listener = (id, info) => {
+      if (id === tabId && info.status === "complete") {
+        setTimeout(finish, 1500);
+      }
+    };
+    chrome.tabs.onUpdated.addListener(listener);
+    setTimeout(finish, timeoutMs);
+  });
+}
+
+async function runL3BackgroundJob(tabId, maxPagesInput, startUrl) {
+  const maxPages = Math.min(Math.max(Number(maxPagesInput) || 3, 1), 10);
+  l3Job.running = true;
+  l3Job.stopRequested = false;
+  l3Job.currentPage = 0;
+  l3Job.maxPages = maxPages;
+  l3Job.items = [];
+  const seenKeys = new Set();
+
+  try {
+    if (typeof startUrl === "string" && startUrl.startsWith("https://")) {
+      l3Job.statusText = `Đang mở chuyên mục ${startUrl}...`;
+      await chrome.tabs.update(tabId, { url: startUrl });
+      await waitTabComplete(tabId);
+    }
+
+    for (let page = 1; page <= maxPages; page++) {
+      if (l3Job.stopRequested) break;
+      l3Job.currentPage = page;
+      l3Job.statusText = `Đang quét trang ${page}/${maxPages} — Đã gom ${l3Job.items.length} tin (chạy ngầm, có thể đóng popup)...`;
+
+      await chrome.scripting.executeScript({
+        target: { tabId },
+        files: ["adapters.js"],
+      });
+      const [{ result }] = await chrome.scripting.executeScript({
+        target: { tabId },
+        func: () => window.__REM_EXTRACT_LISTING_PAGE__(40),
+      });
+
+      if (!result || !result.supported) {
+        l3Job.statusText = result?.error ?? "Trang không hỗ trợ quét L3.";
+        break;
+      }
+
+      let added = 0;
+      for (const item of result.items ?? []) {
+        const key = item.sourceListingId
+          ? `${item.sourceWebsite}:${item.sourceListingId}`
+          : item.sourceUrl;
+        if (seenKeys.has(key)) continue;
+        seenKeys.add(key);
+        l3Job.items.push(item);
+        added += 1;
+      }
+
+      if (added === 0 || page === maxPages || l3Job.stopRequested) break;
+
+      const [{ result: nextUrl }] = await chrome.scripting.executeScript({
+        target: { tabId },
+        func: () => window.__REM_FIND_NEXT_PAGE_URL__(),
+      });
+      if (!nextUrl) break;
+
+      l3Job.statusText = `Xong trang ${page}/${maxPages} (tổng ${l3Job.items.length} tin). Chờ 2.5s rồi sang trang ${page + 1}...`;
+      await new Promise((r) => setTimeout(r, 2500));
+      if (l3Job.stopRequested) break;
+
+      await chrome.tabs.update(tabId, { url: nextUrl });
+      await waitTabComplete(tabId);
+    }
+    l3Job.statusText = `Hoàn tất L3: ${l3Job.items.length} tin duy nhất (${l3Job.currentPage}/${maxPages} trang). Bấm "Xuất Excel (.xlsx)" bên dưới!`;
+  } catch (err) {
+    l3Job.statusText = `Lỗi L3: ${err instanceof Error ? err.message : "Không thể tiếp tục"}`;
+  } finally {
+    l3Job.running = false;
+  }
+}
