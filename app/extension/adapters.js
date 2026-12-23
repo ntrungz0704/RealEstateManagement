@@ -562,6 +562,19 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
     return { ward, district, province };
   };
 
+  const collectCardImages = (card) =>
+    Array.from(
+      new Set(
+        Array.from(card.querySelectorAll(".re__card-image img, img"))
+          .map((el) => normalizeHref(el.getAttribute("data-src") || el.getAttribute("src")))
+          .filter(
+            (u) =>
+              Boolean(u) &&
+              !/avatar|logo|icon|favicon|sprite|placeholder|\.svg(\?|$)|\.ico(\?|$)/i.test(u),
+          ),
+      ),
+    ).slice(0, 12);
+
   const seenKeys = new Set();
   const items = [];
   let failedCards = 0;
@@ -603,10 +616,17 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
           card.querySelector(".re__card-location span:last-child, .re__card-location")?.textContent?.trim()?.replace(/^·\s*/, "") ?? null;
         const { ward, district, province } = splitAddress(address, url);
 
-        const imgEl = card.querySelector("img");
-        const imgUrl = normalizeHref(
-          imgEl?.getAttribute("data-src") || imgEl?.getAttribute("src"),
-        );
+        const cardImgUrls = Array.from(
+          new Set(
+            Array.from(card.querySelectorAll(".re__card-image img, img"))
+              .map((el) => normalizeHref(el.getAttribute("data-src") || el.getAttribute("src")))
+              .filter(
+                (u) =>
+                  Boolean(u) &&
+                  !/avatar|logo|icon|favicon|sprite|placeholder|\.svg(\?|$)|\.ico(\?|$)/i.test(u),
+              ),
+          ),
+        ).slice(0, 12);
         const pathLower = new URL(sourceUrl).pathname.toLowerCase();
         const transactionType = pathLower.startsWith("/cho-thue-")
           ? "RENT"
@@ -660,7 +680,7 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
           ]
             .filter(Boolean)
             .join(" | "),
-          imageUrls: imgUrl ? [imgUrl] : [],
+          imageUrls: collectCardImages(card),
           rawExtracted: { priceText, areaText },
         });
       } catch {
@@ -730,7 +750,7 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
           notes: [priceText ? `Giá gốc: ${priceText}` : null, areaText ? `DT gốc: ${areaText}` : null]
             .filter(Boolean)
             .join(" | "),
-          imageUrls: imgUrl ? [imgUrl] : [],
+          imageUrls: collectCardImages(linkEl),
           rawExtracted: { priceText, areaText },
         });
       } catch {
@@ -779,7 +799,7 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
           district,
           province,
           notes: [priceText ? `Giá gốc: ${priceText}` : null, areaText ? `DT gốc: ${areaText}` : null].filter(Boolean).join(" | "),
-          imageUrls: imgUrl ? [imgUrl] : [],
+          imageUrls: collectCardImages(card),
           rawExtracted: { priceText, areaText },
         });
       } catch {
@@ -828,7 +848,7 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
           district,
           province,
           notes: [priceText ? `Giá gốc: ${priceText}` : null, areaText ? `DT gốc: ${areaText}` : null].filter(Boolean).join(" | "),
-          imageUrls: imgUrl ? [imgUrl] : [],
+          imageUrls: collectCardImages(card),
           rawExtracted: { priceText, areaText },
         });
       } catch {
@@ -883,7 +903,7 @@ window.__REM_EXTRACT_LISTING_PAGE__ = function extractListingPageCards(maxItems 
           district,
           province,
           notes: [priceText ? `Giá gốc: ${priceText}` : null, areaText ? `DT gốc: ${areaText}` : null].filter(Boolean).join(" | "),
-          imageUrls: imgUrl ? [imgUrl] : [],
+          imageUrls: collectCardImages(card),
           rawExtracted: { priceText, areaText },
         });
       } catch {

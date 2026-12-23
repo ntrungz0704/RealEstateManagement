@@ -182,9 +182,21 @@ export function PropertyGallerySection({
                 <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium">
                   {IMAGE_ORIGIN_LABELS[item.originType]}
                 </span>
-                <span className="text-slate-400">
-                  {IMAGE_ROLE_LABELS[item.imageRole]}
-                </span>
+                {item.sourceListingUrl ? (
+                  <a
+                    href={item.sourceListingUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex shrink-0 items-center gap-0.5 font-medium text-blue-600 hover:underline"
+                    title="Mở tin gốc trên sàn"
+                  >
+                    Tin gốc <ExternalLink className="h-2.5 w-2.5" />
+                  </a>
+                ) : (
+                  <span className="text-slate-400">
+                    {IMAGE_ROLE_LABELS[item.imageRole]}
+                  </span>
+                )}
               </div>
             </div>
           );
