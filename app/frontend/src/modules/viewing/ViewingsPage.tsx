@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { listCustomers } from "../customer/customerApi";
+import { listProperties } from "../property/property.api";
 import {
   createViewingApi,
   listViewingsApi,
@@ -12,6 +14,7 @@ export function ViewingsPage() {
   const queryClient = useQueryClient();
   const [outcomeFilter, setOutcomeFilter] = useState<ViewingOutcome | "">("");
   const [showCreate, setShowCreate] = useState(false);
+  const [propertySearch, setPropertySearch] = useState("");
   const [propertyId, setPropertyId] = useState("");
   const [customerId, setCustomerId] = useState("");
   const [appointmentId, setAppointmentId] = useState("");
@@ -24,6 +27,18 @@ export function ViewingsPage() {
   const viewingsQuery = useQuery({
     queryKey: ["viewings", outcomeFilter],
     queryFn: () => listViewingsApi({ outcome: outcomeFilter }),
+  });
+
+  const propertiesQuery = useQuery({
+    queryKey: ["properties", "viewing-select", propertySearch],
+    queryFn: () => listProperties({ page: 1, pageSize: 50, keyword: propertySearch || undefined }),
+    enabled: showCreate,
+  });
+
+  const customersQuery = useQuery({
+    queryKey: ["customers", "viewing-select"],
+    queryFn: () => listCustomers({ page: 1, pageSize: 100 }),
+    enabled: showCreate,
   });
 
   const createMutation = useMutation({
@@ -114,27 +129,46 @@ export function ViewingsPage() {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div>
               <label className="mb-1 block text-sm font-medium">
-                ID Bất động sản *
+                Bất động sản *
               </label>
               <input
                 type="text"
+                value={propertySearch}
+                onChange={(e) => setPropertySearch(e.target.value)}
+                placeholder="Tìm nhanh theo mã BDS hoặc tiêu đề..."
+                className="mb-1.5 w-full rounded-md border border-border px-3 py-1.5 text-xs"
+              />
+              <select
                 value={propertyId}
                 onChange={(e) => setPropertyId(e.target.value)}
                 className="w-full rounded-md border border-border px-3 py-2 text-sm"
                 required
-              />
+              >
+                <option value="">-- Chọn bất động sản --</option>
+                {(propertiesQuery.data?.items ?? []).map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.code} — {p.title}
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">
-                ID Khách hàng *
+                Khách hàng *
               </label>
-              <input
-                type="text"
+              <select
                 value={customerId}
                 onChange={(e) => setCustomerId(e.target.value)}
                 className="w-full rounded-md border border-border px-3 py-2 text-sm"
                 required
-              />
+              >
+                <option value="">-- Chọn khách hàng --</option>
+                {(customersQuery.data?.items ?? []).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.fullName} {c.phone ? `(${c.phone})` : ""}
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">
