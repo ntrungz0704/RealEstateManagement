@@ -1,7 +1,8 @@
 # RealEstateManagement — Personal Real Estate Brokerage Operating System
 
-> **Trạng thái quản trị (`main`):** `bf2538fd73eae9290157d8397b1cbc8b942a9291` (đồng bộ sau closeout `WP-IMAGE-01F` & `Customer Name/Location Separation` ngày 2026-12-22)  
-> **Triển khai sản xuất (Production Deployment):** Chưa cấp phép — vận hành cục bộ (`127.0.0.1`).
+> **Baseline đã kiểm chứng (`main`):** `b74e107ba257e87a1f0fb005bd632d99b60ecd5f` (sau `WP-IMAGE-02`, `WP-EXT-01/02`, và `Universal Master QA Remediation` PR #35 ngày 2026-12-24)  
+> **Trạng thái Clone-to-Run:** `PASS WITH LIMITATIONS` (đã xác minh clone sạch, `npm ci`, build, khởi tạo SQLite mới, First-Time Setup, persistence sau restart và `52/52` frontend tests trên Windows 11; chưa kiểm chứng trên VM Windows tách rời).  
+> **Triển khai sản xuất (Production Deployment):** Vận hành cục bộ (`127.0.0.1`) — chưa deploy cloud.
 
 ---
 
@@ -13,87 +14,153 @@
 - **Free-first:** Ưu tiên công cụ mã nguồn mở, không phụ thuộc thuê bao SaaS/cloud.
 - **Single-user:** Một tài khoản quản trị cục bộ (`username/password`), không multi-tenant.
 - **Vietnamese-first:** Giao diện và chuẩn hóa dữ liệu tiếng Việt.
-- **Desktop-first, responsive:** Tối ưu làm việc hàng ngày trên desktop, hỗ trợ responsive.
-- **Không phải marketplace, không phải nền tảng đăng tin công khai, không phải SaaS cloud-first.**
+- **Desktop-first, responsive:** Đã kiểm chứng responsive & accessibility trên Mobile (`375×812`), Tablet (`768×1024`), Laptop (`1280×800`) và Desktop (`1440×900`).
+- **Không phải marketplace công khai, không phải SaaS multi-tenant.**
 
 ---
 
-## 2. Technology Stack (Đã xác minh từ mã nguồn)
+## 2. Technology Stack
 
 - **Frontend (`app/frontend`):** React 19, TypeScript, Vite 6, Tailwind CSS, TanStack Query, TanStack Table, React Router 7, Lucide Icons, Vitest + Testing Library.
 - **Backend (`app/backend`):** Node.js, TypeScript, Fastify 5 (`@fastify/cors`, `@fastify/multipart`), Drizzle ORM, `@libsql/client` (SQLite WAL + FTS5), Zod, Vitest.
+- **Browser Extension (`app/extension`):** Chrome / Edge / Cốc Cốc Manifest V3 extension hỗ trợ trích xuất tin đăng BĐS và xuất file Excel `.xlsx` cục bộ.
 - **Data Import & Media:** `exceljs ^4.4.0`, `papaparse ^5.7.2`, `sharp ^0.35.6` (WebP thumbnail cache).
 
 ---
 
-## 3. Luồng nghiệp vụ cốt lõi (Core Workflow)
+## 3. Luồng nghiệp vụ & Trạng thái các phân hệ
 
 ```text
-Collection / Excel Import → Property Management → Customer CRM → Customer Fit Score → Shortlist → Marketing Studio → Viewings → Deals → Commission & Finance
+Browser Extension / Web Scanner / Excel-CSV Import → Canonical Ingestion & TQ-01 Duplicate Check → Property Management → Customer CRM → Customer Fit Score → Shortlist → Marketing Studio → Viewings → Deals → Commission & Finance
 ```
 
-- **Đã triển khai & kiểm thử:** Auth, Property Management (12 loại hình, 6 trạng thái khả dụng, 4 trạng thái xác minh, FTS5 tiếng Việt, lịch sử), Source Management, Customer CRM, Customer Fit Score, Shortlist, Viewings, Deals, Backup/Restore.
-- **Đã triển khai, chưa nghiệm thu (`NOT_ACCEPTED`):** Finance & Commission (`WP-11C` — chờ UAT nghiệm thu chính thức từ Project Owner).
-- **Triển khai một phần (`PARTIALLY_IMPLEMENTED`):** Excel/CSV Import, Web Scanner (`WP-08`), Property Image Intelligence (`WP-IMAGE-01A–01E`), Marketing Studio, Operational Dashboard.
-- **Chưa triển khai (`NOT_STARTED` / `PLANNED` / `DEFERRED`):** Multi-participant Commission (`WP-FIN-02`), Dashboard Cashflow Integration (`WP-DASH-02`), Workbook Structure Analyzer (`WP-EXCEL-02A/02B`), Multi-website Adapters (`WP-WEB-01A–01D`), Marketing Image Picker (`WP-IMAGE-01G`), Existing Property Image Backfill (`WP-IMAGE-01H`), Event-driven Cross-module Automation (`WP-AUTO-01`), Browser Extension (`WP-EXT-01A–01D` — `DEFERRED`).
+| Phân hệ | Trạng thái thực tế tại `b74e107` |
+|---|---|
+| **Auth & Security** | Đã triển khai & kiểm thử (First-Time Setup `/setup`, session cookie `HttpOnly; SameSite=Strict`, lockout chống brute-force, `ALLOWED_EXTENSION_IDS` fail-closed). |
+| **Property Management (`/properties`)** | Đã triển khai & kiểm thử (12 loại hình, 6 trạng thái khả dụng, 4 trạng thái xác minh, FTS5 tiếng Việt, lịch sử thay đổi, tùy biến cột bảng). |
+| **Source Management (`/sources`)** | Đã triển khai & kiểm thử (CRUD nguồn hàng, soft-delete, theo dõi xuất xứ). |
+| **Customer CRM, Fit Score & Shortlist** | Đã triển khai & kiểm thử (tách tên/địa bàn, chấm điểm phù hợp, shortlist so sánh). |
+| **Viewings & Deals (`/viewings`, `/deals`)** | Đã triển khai & kiểm thử (lịch xem nhà thực tế tách biệt lịch hẹn, quản lý giao dịch theo giai đoạn, ràng buộc chuyển trạng thái tuần tự). |
+| **Finance & Commission (`/finance`)** | Đã triển khai (thiết lập hoa hồng `rate_bps` 0–10000, VND integer, ghi nhận thu từng phần, hủy `void` không hard-delete, sổ thu chi, `GET /api/v1/finance/summary`). *Lưu ý: Chia hoa hồng chi tiết cho nhiều người (`WP-FIN-02`) chưa triển khai.* |
+| **Property Image Intelligence & Marketing Studio** | Đã triển khai (`property_images` với 5 chiều quyền fail-closed, SSRF protection, WebP thumbnail cache, Marketing Studio template xác định, và Authorized Marketing Image Picker `WP-IMAGE-02`). |
+| **Data Ingestion (Excel/CSV & Web Scanner)** | Đã triển khai (Excel/CSV multi-sheet & auto-header detection, chunk import 200 dòng có idempotency, Web Scanner có phân loại lỗi `ANTI_BOT_CHALLENGE`, `FETCH_TIMEOUT`, `RATE_LIMITED`, v.v.). |
+| **Browser Extension (`app/extension`)** | Đã triển khai (Manifest V3 cho Chrome/Edge/Cốc Cốc, hỗ trợ 6 adapter BĐS Việt Nam + Universal Auto-Parser, Fingerprint Delta Scan, và xuất `.xlsx` cục bộ). |
+| **Backup & Restore (`/settings`)** | Đã triển khai (sao lưu/khôi phục SQLite cục bộ). |
 
 ---
 
-## 4. Trạng thái chi tiết các phân hệ trọng tâm
+## 4. Hướng dẫn cài đặt & khởi chạy từ đầu (Windows Clone-to-Run)
 
-### 4.1. Property Image Intelligence
-- **Đã có trên `main` (`WP-IMAGE-01A–01F`, PR #25–#28 + merge `1acb4b5`):** Bảng `property_images` với 5 chiều quyền độc lập (`authorizationStatus`, `displayPermission`, `cachePermission`, `retentionPermission`, `commercialReusePermission`), `ImageFetchService` chống SSRF/DNS-rebinding + kiểm tra magic bytes, `ThumbnailCacheService` WebP LRU 500 MB (`Cache-Control: no-store`), Gallery UI, review ảnh khi thu thập, và đọc cột URL ảnh tường minh từ Excel/CSV (`WP-IMAGE-01F`).
-- **Chưa triển khai:** `WP-IMAGE-01G` (chọn ảnh đã cấp quyền thương mại cho Marketing Studio), `WP-IMAGE-01H` (backfill ảnh cho kho BĐS hiện hữu).
+### 4.1. Yêu cầu môi trường (Prerequisites)
 
-### 4.2. Marketing Studio
-- **Đã có:** Bộ sinh nội dung **template xác định (`DETERMINISTIC_TEMPLATE`)** — **không phải AI/LLM** — hỗ trợ 5 nền tảng (`FACEBOOK_GROUPS`, `ZALO`, `TIKTOK`, `CHOTOT`, `BATDONGSAN`), 6 mục đích, 10 nhóm khách hàng, kiểm tra chất lượng biên tập/pháp lý và lưu bản nháp (`marketing_drafts`). Đăng bài/gửi tin hoàn toàn thủ công.
-- **Chưa có:** Marketing Workspace tập trung (`WP-MKT-01`), chọn ảnh thương mại (`WP-IMAGE-01G`/`WP-MKT-02`), lịch nội dung/chiến dịch (`WP-MKT-04`), theo dõi hiệu quả (`WP-MKT-05`).
+- **Hệ điều hành:** Windows 10 / Windows 11 (PowerShell 5.1+ hoặc Windows Terminal).
+- **Node.js:** Khuyến nghị **Node.js 22 LTS trở lên** (đã xác minh chạy ổn định trên Node `v26.14.0` / npm `11.21.3`).
+- **Git:** Phiên bản mới nhất.
 
-### 4.3. Finance & Commission (`NOT_ACCEPTED`)
-- **Đã có:** Thiết lập hoa hồng (`rate_bps` 0–10000, VND kiểu integer, `splitOutVnd <= expectedGrossVnd`), ghi nhận thu hoa hồng từng phần, hủy/hoàn tác (`void`, không hard-delete), sổ thu chi (`financial_transactions`) và tổng hợp dòng tiền (`getCashflowSummary`).
-- **Giới hạn & Chưa có:** Chưa có nghiệm thu UAT chính thức (`WP-11C-UAT`); **chưa hỗ trợ chia hoa hồng chi tiết cho nhiều người** (hiện chỉ có 1 cột tổng `split_out_vnd` — thuộc `WP-FIN-02`); **chưa tích hợp dòng tiền vào Dashboard** (`WP-DASH-02`).
+### 4.2. Clone & cài đặt dependencies
 
-### 4.4. Data Ingestion (Excel/CSV & Web Scanner)
-- **Excel/CSV hiện tại:** Hỗ trợ `.xlsx` và `.csv` (tối đa 10 MB), preset Thiên Khôi 29 cột, import theo chunk 200 dòng có idempotency. **Giới hạn:** chỉ đọc sheet đầu tiên, header cố định dòng 1, mất hyperlink, chưa xử lý merged cells và ảnh nhúng (`WP-EXCEL-02A/02B`).
-- **Web Scanner hiện tại:** Chỉ có `generic-html.adapter.ts` fallback cho quét 1 URL; **chưa có adapter riêng cho từng website BĐS** (`WP-WEB-01A–01D`).
-- **Browser Extension:** `DEFERRED` (chỉ xem xét sau khi kiểm chứng Web Scanner trên website thực tế).
+```powershell
+git clone https://github.com/ntrungz0704/RealEstateManagement.git
+cd RealEstateManagement
+npm ci
+```
 
----
+### 4.3. Cấu hình biến môi trường
 
-## 5. Cài đặt & Chạy phát triển (Installation & Development)
+Sao chép file mẫu cấu hình cho backend (tùy chọn — nếu không tạo `.env`, backend vẫn dùng giá trị mặc định an toàn cho `127.0.0.1:3001`):
 
-Scripts xác minh từ [package.json](package.json):
+```powershell
+Copy-Item app\backend\.env.example app\backend\.env
+```
 
-```bash
-# Chạy backend cục bộ (Fastify)
+Các biến chính trong `app/backend/.env.example`:
+- `HOST=127.0.0.1` (giữ nguyên cho chế độ local-first)
+- `PORT=3001`
+- `DATABASE_PATH=./data/db/app.sqlite`
+- `ALLOWED_EXTENSION_IDS=` *(chỉ cần điền ID 32 ký tự của Extension khi muốn kết nối Browser Extension trực tiếp vào backend)*
+
+### 4.4. Build & Khởi tạo Database mới
+
+Database SQLite (`app/backend/data/db/app.sqlite`) được **tự động khởi tạo cùng toàn bộ 39 bảng, chỉ mục, WAL mode và FTS5** ngay trong lần khởi động đầu tiên của backend — không cần chạy lệnh migrate thủ công.
+
+```powershell
+# Build cả backend và frontend
+npm run build
+```
+
+### 4.5. Khởi chạy ứng dụng
+
+Mở **2 cửa sổ PowerShell** tại thư mục gốc `RealEstateManagement`:
+
+```powershell
+# Cửa sổ 1 — Chạy Backend (http://127.0.0.1:3001)
 npm run dev:backend
+```
 
-# Chạy frontend cục bộ (Vite — http://127.0.0.1:5173)
+```powershell
+# Cửa sổ 2 — Chạy Frontend (http://127.0.0.1:5173)
 npm run dev:frontend
+```
 
-# Kiểm tra kiểu dữ liệu (Typecheck)
+Kiểm tra nhanh backend health:
+```powershell
+Invoke-RestMethod http://127.0.0.1:3001/api/v1/health
+```
+Kết quả mong đợi: `status: "ok"`, `database.ok: true`, `journalMode: "wal"`, `foreignKeys: 1`, `fts5Supported: true`.
+
+### 4.6. Thiết lập lần đầu (First-Time Setup)
+
+1. Mở trình duyệt và truy cập `http://127.0.0.1:5173`.
+2. Trên database mới, ứng dụng tự động chuyển sang màn hình **Thiết lập tài khoản quản trị lần đầu (`/setup`)**.
+3. Tạo tài khoản `username` và mật khẩu (tối thiểu 8 ký tự, có chữ hoa, chữ thường, số, ký tự đặc biệt).
+4. Đăng nhập và bắt đầu sử dụng các phân hệ.
+
+### 4.7. Cài đặt Browser Extension (Tùy chọn)
+
+1. Mở `chrome://extensions` (Chrome), `edge://extensions` (Edge) hoặc `coccoc://extensions` (Cốc Cốc).
+2. Bật **Developer mode (Chế độ dành cho nhà phát triển)**.
+3. Chọn **Load unpacked (Tải tiện ích đã giải nén)** và trỏ tới thư mục `app/extension`.
+4. Nếu cần gửi dữ liệu trực tiếp về backend local, sao chép **ID 32 ký tự** của Extension vào `ALLOWED_EXTENSION_IDS=<extension-id>` trong `app/backend/.env` rồi khởi động lại backend.
+
+---
+
+## 5. Lệnh kiểm thử & kiểm tra chất lượng
+
+```powershell
+# Typecheck toàn bộ workspace
 npm run typecheck
 
-# Chạy kiểm thử (Vitest)
+# Chạy unit/integration tests (backend + frontend)
 npm run test
 
-# Build backend & frontend
+# Chạy riêng frontend tests (52 tests)
+npm test --workspace=app/frontend
+
+# Build production
 npm run build
 ```
 
 ---
 
-## 6. Giới hạn & Quy tắc an toàn (Limitations & Safety)
+## 6. Xử lý sự cố thường gặp (Troubleshooting)
 
-- **Human Review & Confirm bắt buộc:** Không tự động merge hoặc ghi đè hồ sơ BĐS đã xác minh.
-- **Image Permission Fail-Closed:** Mọi ảnh phát hiện từ nguồn ngoài mặc định `PERMISSION_REQUIRED` / `NOT_ALLOWED`; không tự động tải hàng loạt, không tự chọn ảnh đại diện, không tự cấp quyền tái sử dụng thương mại.
-- **Không tự động đăng bài marketing hoặc gửi tin nhắn khách hàng.**
-- **Không vượt tường đăng nhập, CAPTCHA, Cloudflare hoặc cơ chế chống bot.**
-- **Không suy diễn pháp lý hoặc quy hoạch** ngoài dữ liệu nguồn đã ghi nhận.
+- **Cổng `3001` hoặc `5173` đang bị chiếm:** Đổi `PORT` trong `app/backend/.env` hoặc tắt tiến trình Node cũ đang chạy nền.
+- **Lỗi đăng nhập sau nhiều lần thử sai:** Cơ chế chống brute-force mặc định khóa `15` phút sau `5` lần sai (`LOGIN_MAX_ATTEMPTS=5`, `LOGIN_LOCKOUT_MINUTES=15`).
+- **Extension không gửi được dữ liệu về backend:** Kiểm tra đã cấu hình đúng `ALLOWED_EXTENSION_IDS` trong `app/backend/.env` và đã khởi động lại backend.
+- **Không thấy dữ liệu trên máy mới:** Đây là ứng dụng local-first; bản clone mới bắt đầu với database trống sạch, bạn có thể nhập dữ liệu qua `/collection/import` (Excel/CSV) hoặc khôi phục file backup SQLite tại `/settings`.
 
 ---
 
-## 7. Tài liệu quản trị & Roadmap
+## 7. Quy tắc an toàn (Safety Boundaries)
+
+- **Human Review & Confirm bắt buộc:** Không tự động merge hoặc ghi đè hồ sơ BĐS đã xác minh.
+- **Image Permission Fail-Closed:** Mọi ảnh phát hiện từ nguồn ngoài mặc định `PERMISSION_REQUIRED` / `NOT_ALLOWED`; không tự động cấp quyền tái sử dụng thương mại.
+- **Không tự động đăng bài marketing hoặc gửi tin nhắn khách hàng.**
+- **Không vượt tường đăng nhập, CAPTCHA, Cloudflare hoặc cơ chế chống bot.**
+
+---
+
+## 8. Tài liệu quản trị & Roadmap
 
 - [CONTINUOUS_MVP_COMPLETION_TRACKER.md](docs/roadmap/CONTINUOUS_MVP_COMPLETION_TRACKER.md)
 - [WP-GOV-01_FINAL_AUDIT_REPORT.md](docs/roadmap/WP-GOV-01_FINAL_AUDIT_REPORT.md)
