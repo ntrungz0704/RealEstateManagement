@@ -373,10 +373,30 @@ export function mapAndNormalizeRow(
       if (val === "") continue;
 
       if (fieldDef.valueType === "NUMBER") {
-        const cleanedNum = normText(val).match(
-          /^(-?\d+(?:[.,]\d+)?)(?:\s*\/\s*\d+(?:[.,]\d+)?)?\s*(?:m|mét|met|m2|m²|tầng|tang|lầu|lau|pn|wc|phòng|phong|%|năm|nam)?$/i,
-        );
-        const num = cleanedNum ? Number(cleanedNum[1]!.replace(",", ".")) : NaN;
+        const normalizedVal = normText(val);
+        let num: number = NaN;
+        if (
+          fieldKey === "floors" &&
+          (normalizedVal === "đất" ||
+            normalizedVal === "dat" ||
+            normalizedVal === "đất trống" ||
+            normalizedVal === "dat trong")
+        ) {
+          num = 0;
+        } else if (
+          fieldKey === "floors" &&
+          (normalizedVal === "cấp 4" ||
+            normalizedVal === "cap 4" ||
+            normalizedVal === "trệt" ||
+            normalizedVal === "tret")
+        ) {
+          num = 1;
+        } else {
+          const cleanedNum = normalizedVal.match(
+            /^(-?\d+(?:[.,]\d+)?)(?:\s*\/\s*\d+(?:[.,]\d+)?)?\s*(?:m|mét|met|m2|m²|tầng|tang|lầu|lau|pn|wc|phòng|phong|%|năm|nam)?$/i,
+          );
+          num = cleanedNum ? Number(cleanedNum[1]!.replace(",", ".")) : NaN;
+        }
         if (!Number.isFinite(num)) {
           errors.push({
             rowNumber,
