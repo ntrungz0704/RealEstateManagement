@@ -30,21 +30,21 @@ export const vi = {
     closeMenu: "Đóng menu điều hướng",
   },
   quickActions: {
-    unavailableNotice:
-      "Chức năng tạo mới sẽ khả dụng khi module tương ứng được triển khai.",
-    addProperty: "Thêm BĐS mới (Sắp có)",
-    addCustomer: "Thêm Khách hàng mới (Sắp có)",
-    logInteraction: "Ghi nhận tương tác (Sắp có)",
-    importExcel: "Nhập BĐS từ Excel/CSV (Sắp có)",
-    crawlUrl: "Thu thập từ URL (Sắp có)",
+    sectionTitle: "Thao tác nhanh",
+    addProperty: "Thêm BĐS mới",
+    addCustomer: "Thêm Khách hàng mới",
+    logViewing: "Ghi nhận lượt xem BĐS",
+    createDeal: "Tạo Giao dịch (Deal)",
+    importExcel: "Nhập BĐS từ Excel/CSV",
+    crawlUrl: "Thu thập từ URL",
   },
   searchModal: {
     title: "Tìm kiếm toàn hệ thống",
     placeholder: "Nhập từ khóa tìm kiếm BĐS, khách hàng hoặc nguồn hàng...",
     close: "Đóng",
-    emptyTitle: "Chưa có dữ liệu tìm kiếm khả dụng",
+    emptyTitle: "Không tìm thấy kết quả phù hợp",
     emptyDescription:
-      "Các module dữ liệu nghiệp vụ (Kho BĐS, Nguồn hàng, Khách hàng) chưa được triển khai trong giai đoạn PBI-002.",
+      "Thử nhập từ khóa khác như mã BĐS, địa chỉ, tên khách hàng hoặc tên nguồn hàng.",
     searching: "Đang tìm kiếm...",
   },
   notifications: {

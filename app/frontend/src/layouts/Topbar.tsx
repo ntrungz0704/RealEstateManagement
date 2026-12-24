@@ -170,28 +170,62 @@ export function Topbar({
             <div
               role="menu"
               aria-label={vi.topbar.quickActions}
-              className="absolute right-0 mt-1.5 w-64 rounded-lg border border-border-subtle bg-surface p-2 shadow-lg"
+              className="absolute right-0 z-50 mt-1.5 w-60 rounded-lg border border-border-subtle bg-surface p-1.5 shadow-lg"
             >
-              <p className="px-2 py-1 text-[11px] text-text-muted">
-                {vi.quickActions.unavailableNotice}
+              <p className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-text-muted">
+                {vi.quickActions.sectionTitle}
               </p>
-              <ul className="mt-1 space-y-0.5 text-xs text-text-muted">
-                <li className="rounded px-2 py-1.5 opacity-60">
+              <div className="mt-0.5 flex flex-col gap-0.5 text-xs">
+                <Link
+                  role="menuitem"
+                  to="/properties"
+                  onClick={() => setQuickOpen(false)}
+                  className="rounded-md px-2.5 py-2 font-medium text-text-primary hover:bg-subtle"
+                >
                   {vi.quickActions.addProperty}
-                </li>
-                <li className="rounded px-2 py-1.5 opacity-60">
+                </Link>
+                <Link
+                  role="menuitem"
+                  to="/customers"
+                  onClick={() => setQuickOpen(false)}
+                  className="rounded-md px-2.5 py-2 font-medium text-text-primary hover:bg-subtle"
+                >
                   {vi.quickActions.addCustomer}
-                </li>
-                <li className="rounded px-2 py-1.5 opacity-60">
-                  {vi.quickActions.logInteraction}
-                </li>
-                <li className="rounded px-2 py-1.5 opacity-60">
+                </Link>
+                <Link
+                  role="menuitem"
+                  to="/viewings"
+                  onClick={() => setQuickOpen(false)}
+                  className="rounded-md px-2.5 py-2 font-medium text-text-primary hover:bg-subtle"
+                >
+                  {vi.quickActions.logViewing}
+                </Link>
+                <Link
+                  role="menuitem"
+                  to="/deals"
+                  onClick={() => setQuickOpen(false)}
+                  className="rounded-md px-2.5 py-2 font-medium text-text-primary hover:bg-subtle"
+                >
+                  {vi.quickActions.createDeal}
+                </Link>
+                <div className="my-1 border-t border-border-subtle" />
+                <Link
+                  role="menuitem"
+                  to="/collection/import"
+                  onClick={() => setQuickOpen(false)}
+                  className="rounded-md px-2.5 py-2 font-medium text-text-primary hover:bg-subtle"
+                >
                   {vi.quickActions.importExcel}
-                </li>
-                <li className="rounded px-2 py-1.5 opacity-60">
+                </Link>
+                <Link
+                  role="menuitem"
+                  to="/collection"
+                  onClick={() => setQuickOpen(false)}
+                  className="rounded-md px-2.5 py-2 font-medium text-text-primary hover:bg-subtle"
+                >
                   {vi.quickActions.crawlUrl}
-                </li>
-              </ul>
+                </Link>
+              </div>
             </div>
           )}
         </div>

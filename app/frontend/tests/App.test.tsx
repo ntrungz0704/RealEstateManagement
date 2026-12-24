@@ -96,7 +96,7 @@ describe("PBI-001 & PBI-002 Frontend AppShell, Routing & Auth", () => {
     expect(
       await screen.findByRole("dialog", { name: "Tìm kiếm toàn hệ thống" }),
     ).toBeTruthy();
-    expect(screen.getByText("Chưa có dữ liệu tìm kiếm khả dụng")).toBeTruthy();
+    expect(screen.getByText("Không tìm thấy kết quả phù hợp")).toBeTruthy();
 
     // Esc closes
     fireEvent.keyDown(window, { key: "Escape" });
