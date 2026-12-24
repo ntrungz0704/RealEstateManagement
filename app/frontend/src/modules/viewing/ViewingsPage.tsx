@@ -417,7 +417,7 @@ export function ViewingsPage() {
                     <th className="px-4 py-3">Khách hàng</th>
                     <th className="px-4 py-3">Kết quả</th>
                     <th className="px-4 py-3">Thời gian xem</th>
-                    <th className="sticky right-0 bg-slate-50 px-4 py-3 text-right">
+                    <th className="bg-slate-50 px-4 py-3 text-right lg:sticky lg:right-0">
                       Thao tác
                     </th>
                   </tr>
@@ -453,7 +453,7 @@ export function ViewingsPage() {
                       <td className="whitespace-nowrap px-4 py-3 text-text-muted">
                         {new Date(v.viewedAt).toLocaleString("vi-VN")}
                       </td>
-                      <td className="sticky right-0 whitespace-nowrap bg-white px-4 py-3 text-right">
+                      <td className="whitespace-nowrap bg-white px-4 py-3 text-right lg:sticky lg:right-0">
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"

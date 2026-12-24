@@ -128,7 +128,7 @@ export function Topbar({
         type="button"
         onClick={onOpenGlobalSearch}
         aria-label={vi.topbar.searchPlaceholder}
-        className="hidden h-10 min-w-0 shrink items-center justify-between rounded-lg border border-border-strong bg-canvas px-3.5 text-sm text-text-muted transition-colors hover:border-blue-400 hover:bg-white md:flex md:w-60 lg:w-64 xl:w-[420px] 2xl:w-[500px]"
+        className="hidden h-10 min-w-0 shrink items-center justify-between gap-2 rounded-lg border border-border-strong bg-canvas px-3.5 text-sm text-text-muted transition-colors hover:border-blue-400 hover:bg-white md:flex md:w-56 lg:w-64 xl:w-[320px] 2xl:w-[460px]"
       >
         <span className="flex min-w-0 items-center gap-2.5 overflow-hidden">
           <Search className="h-4 w-4 shrink-0 text-slate-400" />
@@ -136,7 +136,7 @@ export function Topbar({
             {vi.topbar.searchPlaceholder}
           </span>
         </span>
-        <kbd className="rounded border border-border-subtle bg-surface px-2 py-0.5 text-[11px] font-medium text-text-secondary">
+        <kbd className="shrink-0 rounded border border-border-subtle bg-surface px-2 py-0.5 text-[11px] font-medium text-text-secondary">
           {vi.topbar.searchShortcut}
         </kbd>
       </button>
