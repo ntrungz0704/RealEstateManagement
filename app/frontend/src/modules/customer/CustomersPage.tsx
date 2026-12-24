@@ -230,6 +230,7 @@ export function CustomersPage() {
       <div className="mb-4 flex flex-wrap gap-3">
         <input
           type="text"
+          aria-label="Tìm kiếm khách hàng theo tên, SĐT, email"
           value={q}
           onChange={(e) => {
             setQ(e.target.value);
@@ -239,6 +240,7 @@ export function CustomersPage() {
           className="w-64 rounded-lg border border-slate-300 px-3 py-2 text-sm"
         />
         <select
+          aria-label="Lọc theo giai đoạn khách hàng"
           value={pipelineFilter}
           onChange={(e) => {
             setPipelineFilter(e.target.value);
@@ -254,6 +256,7 @@ export function CustomersPage() {
           ))}
         </select>
         <select
+          aria-label="Lọc theo nguồn khách hàng"
           value={sourceFilter}
           onChange={(e) => {
             setSourceFilter(e.target.value);
@@ -313,21 +316,23 @@ export function CustomersPage() {
                       {PIPELINE_STAGE_LABELS[c.pipelineStage]}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-right space-x-2">
-                    <button
-                      type="button"
-                      onClick={() => openEdit(c)}
-                      className="text-xs font-medium text-slate-700 hover:underline"
-                    >
-                      Sửa
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleDelete(c.id)}
-                      className="text-xs font-medium text-red-600 hover:underline"
-                    >
-                      Xóa
-                    </button>
+                  <td className="whitespace-nowrap px-4 py-2 text-right">
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEdit(c)}
+                        className="inline-flex min-h-[28px] min-w-[36px] items-center justify-center rounded px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 hover:underline"
+                      >
+                        Sửa
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDelete(c.id)}
+                        className="inline-flex min-h-[28px] min-w-[36px] items-center justify-center rounded px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 hover:underline"
+                      >
+                        Xóa
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

@@ -1,4 +1,5 @@
 import { X } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { NavLink } from "react-router-dom";
 import { cn } from "../lib/utils";
 import { vi } from "../shared/i18n/vi";
@@ -12,6 +13,30 @@ interface SidebarProps {
 const GROUP_ORDER: NavGroupKey[] = ["workspace", "supply", "crm", "system"];
 
 export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!mobileOpen) {
+      if (previousFocusRef.current) {
+        previousFocusRef.current.focus();
+        previousFocusRef.current = null;
+      }
+      return;
+    }
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+    closeBtnRef.current?.focus();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onCloseMobile();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen, onCloseMobile]);
+
   const navContent = (
     <div className="flex h-full flex-col bg-[#0f172a] text-slate-200">
       <div className="flex h-16 items-center justify-between border-b border-slate-800/90 px-4">
@@ -42,10 +67,11 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
           </div>
         </div>
         <button
+          ref={closeBtnRef}
           type="button"
           onClick={onCloseMobile}
           aria-label={vi.topbar.closeMenu}
-          className="rounded-md p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white lg:hidden"
+          className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white lg:hidden"
         >
           <X className="h-4 w-4" />
         </button>
@@ -104,7 +130,12 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
 
       {/* Mobile/Tablet Drawer at < 1024px */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-40 flex lg:hidden">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu điều hướng"
+          className="fixed inset-0 z-40 flex lg:hidden"
+        >
           <div
             className="fixed inset-0 bg-slate-950/50"
             aria-hidden="true"

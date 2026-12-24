@@ -1264,7 +1264,7 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                         Hình ảnh
                       </th>
                     )}
-                    <th className="sticky right-0 whitespace-nowrap bg-slate-50 px-2.5 py-2.5 text-right shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)]">
+                    <th className="whitespace-nowrap bg-slate-50 px-2.5 py-2.5 text-right lg:sticky lg:right-0 lg:shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)]">
                       Thao tác
                     </th>
                   </tr>
@@ -1590,7 +1590,7 @@ export function PropertyListPage({ onSessionExpired }: PropertyListPageProps) {
                             })()}
                           </td>
                         )}
-                        <td className="sticky right-0 whitespace-nowrap bg-white px-2.5 py-2 text-right shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)]">
+                        <td className="whitespace-nowrap bg-white px-2.5 py-2 text-right lg:sticky lg:right-0 lg:shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)]">
                           <div className="inline-flex items-center gap-1">
                             <ShortlistFolderPopover
                               propertyId={prop.id}
