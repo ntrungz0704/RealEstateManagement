@@ -105,8 +105,9 @@ export function normalizeAreaSqm(raw: string): {
     return { value: null, error: "Diện tích phải lớn hơn 0." };
   }
 
+  // Support single area ("37 m²") and Thiên Khôi dual area ("54/38 m²", "87/130 m²")
   const match = lower.match(
-    /^(\d+(?:[.,]\d+)?)\s*(?:m2|m²|mét vuông|met vuong)?$/i,
+    /^(\d+(?:[.,]\d+)?)(?:\s*\/\s*\d+(?:[.,]\d+)?)?\s*(?:m2|m²|mét vuông|met vuong)?$/i,
   );
   if (!match) {
     return {
@@ -372,7 +373,10 @@ export function mapAndNormalizeRow(
       if (val === "") continue;
 
       if (fieldDef.valueType === "NUMBER") {
-        const num = Number(val.replace(",", "."));
+        const cleanedNum = normText(val).match(
+          /^(-?\d+(?:[.,]\d+)?)(?:\s*\/\s*\d+(?:[.,]\d+)?)?\s*(?:m|mét|met|m2|m²|tầng|tang|lầu|lau|pn|wc|phòng|phong|%|năm|nam)?$/i,
+        );
+        const num = cleanedNum ? Number(cleanedNum[1]!.replace(",", ".")) : NaN;
         if (!Number.isFinite(num)) {
           errors.push({
             rowNumber,
